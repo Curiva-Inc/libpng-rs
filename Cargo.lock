@@ -100,6 +100,7 @@ version = "0.1.0"
 name = "zlib-capi"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "libc",
  "rs-zlib",
 ]

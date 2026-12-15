@@ -178,7 +178,7 @@ impl Inflater {
     }
 
     // C: inflate.c:inflateResetKeep
-    fn reset_keep(&mut self) -> i32 {
+    pub fn reset_keep(&mut self) -> i32 {
         self.total_in = 0;
         self.total_out = 0;
         self.total = 0;
