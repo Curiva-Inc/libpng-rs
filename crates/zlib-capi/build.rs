@@ -3,5 +3,8 @@
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=csrc/gzprintf.c");
-    cc::Build::new().file("csrc/gzprintf.c").warnings(true).compile("zlibcapi_gzprintf");
+    cc::Build::new()
+        .file("csrc/gzprintf.c")
+        .warnings(true)
+        .compile("zlibcapi_gzprintf");
 }

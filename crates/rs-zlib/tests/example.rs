@@ -40,25 +40,45 @@ fn test_gzio() {
     let mut file = GzFile::open(&fname, "wb").expect("gzopen error");
     file.putc(b'h' as i32);
     assert_eq!(file.puts(b"ello"), 4, "gzputs err: {:?}", file.error());
-    assert_eq!(file.printf(&format!(", {}!", "hello")), 8, "gzprintf err: {:?}", file.error());
+    assert_eq!(
+        file.printf(&format!(", {}!", "hello")),
+        8,
+        "gzprintf err: {:?}",
+        file.error()
+    );
     file.seek(1, 1); // add one zero byte
     file.close();
 
     let mut file = GzFile::open(&fname, "rb").expect("gzopen error");
     let mut uncompr = vec![0u8; uncompr_len];
     uncompr[..8].copy_from_slice(b"garbage\0");
-    assert_eq!(file.read(&mut uncompr), len, "gzread err: {:?}", file.error());
+    assert_eq!(
+        file.read(&mut uncompr),
+        len,
+        "gzread err: {:?}",
+        file.error()
+    );
     assert_eq!(cstr(&uncompr), cstr(HELLO));
 
     let pos = file.seek(-8, 1);
-    assert!(pos == 6 && file.tell() == pos, "gzseek error, pos={}, gztell={}", pos, file.tell());
+    assert!(
+        pos == 6 && file.tell() == pos,
+        "gzseek error, pos={}, gztell={}",
+        pos,
+        file.tell()
+    );
     assert_eq!(file.getc(), b' ' as i32, "gzgetc error");
     assert_eq!(file.ungetc(b' ' as i32), b' ' as i32, "gzungetc error");
 
     let n = file.gets(&mut uncompr);
     assert!(n.is_some(), "gzgets err after gzseek: {:?}", file.error());
     // C: strlen(uncompr) != 7 -- the string is " hello!" followed by the file's trailing zero byte
-    assert_eq!(cstr(&uncompr).len(), 7, "gzgets err after gzseek: {:?}", file.error());
+    assert_eq!(
+        cstr(&uncompr).len(),
+        7,
+        "gzgets err after gzseek: {:?}",
+        file.error()
+    );
     assert_eq!(cstr(&uncompr), &cstr(HELLO)[6..]);
     file.close();
     let _ = std::fs::remove_file(&fname);
@@ -69,12 +89,22 @@ fn test_gzio() {
 fn deflate_small(compr_len: usize) -> Vec<u8> {
     let mut compr = vec![0u8; compr_len];
     let len = HELLO.len();
-    let mut c = Deflater::new(Z_DEFAULT_COMPRESSION, Z_DEFLATED, MAX_WBITS, DEF_MEM_LEVEL, Z_DEFAULT_STRATEGY)
-        .expect("deflateInit");
+    let mut c = Deflater::new(
+        Z_DEFAULT_COMPRESSION,
+        Z_DEFLATED,
+        MAX_WBITS,
+        DEF_MEM_LEVEL,
+        Z_DEFAULT_STRATEGY,
+    )
+    .expect("deflateInit");
     let (mut ipos, mut opos) = (0usize, 0usize);
     while c.total_in() != len as u64 && c.total_out() < compr_len as u64 {
         // force small buffers
-        let (err, ci, co) = c.deflate(&HELLO[ipos..ipos + 1], &mut compr[opos..opos + 1], Z_NO_FLUSH);
+        let (err, ci, co) = c.deflate(
+            &HELLO[ipos..ipos + 1],
+            &mut compr[opos..opos + 1],
+            Z_NO_FLUSH,
+        );
         assert_eq!(err, Z_OK, "deflate");
         ipos += ci;
         opos += co;
@@ -111,7 +141,11 @@ fn test_inflate() {
     let (mut ipos, mut opos) = (0usize, 0usize);
     while d.total_out() < uncompr_len as u64 && d.total_in() < compr_len as u64 {
         // force small buffers
-        let (err, ci, co) = d.inflate(&compr[ipos..ipos + 1], &mut uncompr[opos..opos + 1], Z_NO_FLUSH);
+        let (err, ci, co) = d.inflate(
+            &compr[ipos..ipos + 1],
+            &mut uncompr[opos..opos + 1],
+            Z_NO_FLUSH,
+        );
         ipos += ci;
         opos += co;
         if err == Z_STREAM_END {
@@ -128,8 +162,14 @@ fn test_inflate() {
 fn large_deflate(compr: &mut Vec<u8>, uncompr: &[u8]) {
     let uncompr_len = uncompr.len();
     let compr_len = compr.len();
-    let mut c = Deflater::new(Z_BEST_SPEED, Z_DEFLATED, MAX_WBITS, DEF_MEM_LEVEL, Z_DEFAULT_STRATEGY)
-        .expect("deflateInit");
+    let mut c = Deflater::new(
+        Z_BEST_SPEED,
+        Z_DEFLATED,
+        MAX_WBITS,
+        DEF_MEM_LEVEL,
+        Z_DEFAULT_STRATEGY,
+    )
+    .expect("deflateInit");
     let mut opos = 0usize;
     // At this point, uncompr is still mostly zeroes, so it should compress very well:
     let (err, ci, co) = c.deflate(uncompr, &mut compr[opos..compr_len], Z_NO_FLUSH);
@@ -138,7 +178,12 @@ fn large_deflate(compr: &mut Vec<u8>, uncompr: &[u8]) {
     opos += co;
 
     // Feed in already compressed data and switch to no compression:
-    let (r, _, co) = c.params(Z_NO_COMPRESSION, Z_DEFAULT_STRATEGY, &[], &mut compr[opos..compr_len]);
+    let (r, _, co) = c.params(
+        Z_NO_COMPRESSION,
+        Z_DEFAULT_STRATEGY,
+        &[],
+        &mut compr[opos..compr_len],
+    );
     assert_eq!(r, Z_OK);
     opos += co;
     // C: next_in = compr (the start of the output buffer), avail_in = uncomprLen/2 -- the input aliases the output
@@ -149,7 +194,12 @@ fn large_deflate(compr: &mut Vec<u8>, uncompr: &[u8]) {
     opos += co;
 
     // Switch back to compressing mode:
-    let (r, _, co) = c.params(Z_BEST_COMPRESSION, Z_FILTERED, &[], &mut compr[opos..compr_len]);
+    let (r, _, co) = c.params(
+        Z_BEST_COMPRESSION,
+        Z_FILTERED,
+        &[],
+        &mut compr[opos..compr_len],
+    );
     assert_eq!(r, Z_OK);
     opos += co;
     let (err, _, co) = c.deflate(uncompr, &mut compr[opos..compr_len], Z_NO_FLUSH);
@@ -195,7 +245,11 @@ fn test_large_deflate_and_inflate() {
         }
         assert_eq!(err, Z_OK);
     }
-    assert_eq!(d.total_out(), (2 * uncompr_len + uncompr_len / 2) as u64, "bad large inflate");
+    assert_eq!(
+        d.total_out(),
+        (2 * uncompr_len + uncompr_len / 2) as u64,
+        "bad large inflate"
+    );
 }
 
 // ===========================================================================
@@ -203,8 +257,14 @@ fn test_large_deflate_and_inflate() {
 fn flush_stream() -> Vec<u8> {
     let mut compr = vec![0u8; 60000];
     let len = HELLO.len();
-    let mut c = Deflater::new(Z_DEFAULT_COMPRESSION, Z_DEFLATED, MAX_WBITS, DEF_MEM_LEVEL, Z_DEFAULT_STRATEGY)
-        .expect("deflateInit");
+    let mut c = Deflater::new(
+        Z_DEFAULT_COMPRESSION,
+        Z_DEFLATED,
+        MAX_WBITS,
+        DEF_MEM_LEVEL,
+        Z_DEFAULT_STRATEGY,
+    )
+    .expect("deflateInit");
     let (err, ci, co) = c.deflate(&HELLO[..3], &mut compr, Z_FULL_FLUSH);
     assert_eq!(err, Z_OK, "deflate");
     assert_eq!(ci, 3);
@@ -252,8 +312,14 @@ fn test_flush_and_sync() {
 #[test]
 fn test_dict_deflate_and_inflate() {
     let mut compr = vec![0u8; 60000];
-    let mut c = Deflater::new(Z_BEST_COMPRESSION, Z_DEFLATED, MAX_WBITS, DEF_MEM_LEVEL, Z_DEFAULT_STRATEGY)
-        .expect("deflateInit");
+    let mut c = Deflater::new(
+        Z_BEST_COMPRESSION,
+        Z_DEFLATED,
+        MAX_WBITS,
+        DEF_MEM_LEVEL,
+        Z_DEFAULT_STRATEGY,
+    )
+    .expect("deflateInit");
     assert_eq!(c.set_dictionary(DICTIONARY), Z_OK, "deflateSetDictionary");
     let dict_id = c.adler();
     let (err, _, co) = c.deflate(HELLO, &mut compr, Z_FINISH);

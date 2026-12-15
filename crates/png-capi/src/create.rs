@@ -49,13 +49,13 @@ unsafe fn create_struct(
         if is_read {
             Png::create_read_struct_2(&ver, error_ptr as usize, ef, wf, mem_ptr as usize)
         } else {
-            Png::create_write_struct_2(ver.as_bytes(), error_ptr as usize, ef, wf, mem_ptr as usize)
+            Png::create_write_struct_2(&ver, error_ptr as usize, ef, wf, mem_ptr as usize)
         }
     }));
     drop(ver);
     match made {
         Ok(Some(png)) => {
-            let old = std::mem::replace(&mut (*raw).png, png);
+            let old = std::mem::replace(&mut (*raw).png, *png);
             drop(old);
             // png_set_read_fn(png_ptr, NULL, NULL) / png_set_write_fn(png_ptr, NULL, NULL, NULL): FILE* defaults.
             if is_read {
@@ -190,7 +190,7 @@ pub unsafe extern "C" fn png_destroy_read_struct(png_ptr_ptr: *mut png_structp, 
     let end_info = if end_ip.is_null() { None } else { Some(take_info(dummy, end_ip)) };
     let info = if ip.is_null() { None } else { Some(take_info(dummy, ip)) };
     let png = take_png(p, dummy);
-    let _ = catch_unwind(AssertUnwindSafe(|| Png::destroy_read_struct(png, info, end_info)));
+    let _ = catch_unwind(AssertUnwindSafe(|| Png::destroy_read_struct(Box::new(png), info.map(Box::new), end_info.map(Box::new))));
     drop(Box::from_raw(dummy));
 }
 
@@ -212,7 +212,7 @@ pub unsafe extern "C" fn png_destroy_write_struct(png_ptr_ptr: *mut png_structp,
     *png_ptr_ptr = ptr::null_mut();
     let mut info = if ip.is_null() { None } else { Some(take_info(dummy, ip)) };
     let png = take_png(p, dummy);
-    let _ = catch_unwind(AssertUnwindSafe(|| png.destroy_write_struct(info.as_mut())));
+    let _ = catch_unwind(AssertUnwindSafe(|| Box::new(png).destroy_write_struct(info.as_mut())));
     drop(info);
     drop(Box::from_raw(dummy));
 }

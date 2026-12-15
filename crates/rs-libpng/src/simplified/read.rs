@@ -249,11 +249,8 @@ fn png_image_format(png_ptr: &Png) -> u32 {
         format |= FORMAT_FLAG_COLOR;
     }
 
-    if png_ptr.color_type & PNG_COLOR_MASK_ALPHA != 0 {
-        format |= FORMAT_FLAG_ALPHA;
-    }
     // Use png_ptr here, not info_ptr, because png_handle_tRNS sets the png_struct fields.
-    else if png_ptr.num_trans > 0 {
+    if png_ptr.color_type & PNG_COLOR_MASK_ALPHA != 0 || png_ptr.num_trans > 0 {
         format |= FORMAT_FLAG_ALPHA;
     }
 
@@ -283,18 +280,14 @@ fn chromaticities_match_srgb(xy: &Xy) -> bool {
         whitey: 32900,
     };
 
-    if out_of_range(xy.whitex, srgb_xy.whitex, SRGB_TOLERANCE)
+    !(out_of_range(xy.whitex, srgb_xy.whitex, SRGB_TOLERANCE)
         || out_of_range(xy.whitey, srgb_xy.whitey, SRGB_TOLERANCE)
         || out_of_range(xy.redx, srgb_xy.redx, SRGB_TOLERANCE)
         || out_of_range(xy.redy, srgb_xy.redy, SRGB_TOLERANCE)
         || out_of_range(xy.greenx, srgb_xy.greenx, SRGB_TOLERANCE)
         || out_of_range(xy.greeny, srgb_xy.greeny, SRGB_TOLERANCE)
         || out_of_range(xy.bluex, srgb_xy.bluex, SRGB_TOLERANCE)
-        || out_of_range(xy.bluey, srgb_xy.bluey, SRGB_TOLERANCE)
-    {
-        return false;
-    }
-    true
+        || out_of_range(xy.bluey, srgb_xy.bluey, SRGB_TOLERANCE))
 }
 
 /// Is the given gamma significantly different from sRGB?  (The test used in pngrtran.c.)
@@ -784,8 +777,12 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
         P_SRGB
     };
 
+    // The initial values mirror the C declarations; every path assigns before use.
+    #[allow(unused_assignments)]
     let mut cmap_entries: u32 = 0;
+    #[allow(unused_assignments)]
     let mut output_processing: u32 = PNG_CMAP_NONE; // Output processing option
+    #[allow(unused_assignments)]
     let mut data_encoding: i32 = P_NOTSET; // Encoding libpng must produce
 
     // Background information; the background color and the index of this color in the color-map if it exists (else
@@ -2562,10 +2559,8 @@ fn png_image_read_direct(image: &mut Image, display: &mut Display) -> Result<boo
             info_format |= FORMAT_FLAG_BGR;
         }
 
-        if do_local_background == 2 {
-            if format & FORMAT_FLAG_AFIRST != 0 {
-                info_format |= FORMAT_FLAG_AFIRST;
-            }
+        if do_local_background == 2 && format & FORMAT_FLAG_AFIRST != 0 {
+            info_format |= FORMAT_FLAG_AFIRST;
         }
 
         if png_ptr.transformations & PNG_SWAP_ALPHA != 0
@@ -2694,15 +2689,16 @@ impl Image {
                     //
                     // And the component size is always 1 or 2, so make sure that the number of *bytes* that the
                     // application is saying are available does actually fit into a 32-bit number.
-                    let lim = 0xffffffffu32 / image_pixel_component_size(self.format);
-                    let lim = if check == 0 { u32::MAX } else { lim / check };
+                    let lim = (0xffffffffu32 / image_pixel_component_size(self.format))
+                        .checked_div(check)
+                        .unwrap_or(u32::MAX);
                     if self.height <= lim {
                         let cm_needed = image_colormap_size(self);
                         let cm_ok = self.format & FORMAT_FLAG_COLORMAP == 0
                             || (self.colormap_entries > 0
                                 && colormap
                                     .as_ref()
-                                    .map_or(false, |c| c.len() >= cm_needed as usize));
+                                    .is_some_and(|c| c.len() >= cm_needed as usize));
                         if cm_ok {
                             let mut display = Display {
                                 buffer,

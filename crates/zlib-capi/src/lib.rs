@@ -28,7 +28,12 @@
     non_camel_case_types,
     non_snake_case,
     clippy::missing_safety_doc,
-    clippy::not_unsafe_ptr_arg_deref
+    clippy::not_unsafe_ptr_arg_deref,
+    // c_long / c_ulong / z_off64_t are 64 bit on this LP64 target but 32 bit elsewhere: the casts that clippy
+    // sees as no-ops here are what keep the crate correct on other ABIs
+    clippy::unnecessary_cast,
+    // `b"..\0".as_ptr() as *const c_char` is kept (instead of c"..") so the crate builds on older toolchains
+    clippy::manual_c_str_literals
 )]
 
 pub mod back;
@@ -84,6 +89,59 @@ pub struct gz_header {
     pub done: c_int,
 }
 
+/// `sizeof(struct inflate_state)` / `sizeof(deflate_state)` of the C zlib 1.3.1 on LP64 (the blocks `strm->state`
+/// points at are allocated through the caller's `zalloc` with exactly these sizes, so allocators that track or limit
+/// memory, like infcover.c's, see the same requests as with the C library; checked by `cargo xtask
+/// zlib-upstream-tests` through infcover.c).
+pub(crate) const SIZEOF_INFLATE_STATE: c_uint = 7160;
+pub(crate) const SIZEOF_DEFLATE_STATE: c_uint = 5952;
+
+/// What `strm->state` points at: a block of the size of the C state structure whose first fields keep the C
+/// layout (`strm` at offset 0, `mode` / `status` at offset 8; infcover.c reads and writes `state->mode`) followed
+/// by a kind tag and the pointer to the boxed Rust state.
+#[repr(C)]
+pub(crate) struct Head {
+    pub strm: *mut z_stream,
+    pub mode: c_int,
+    pub magic: u32,
+    pub rs: *mut c_void,
+}
+
+/// C: `ZALLOC(strm, items, size)`
+pub(crate) unsafe fn zalloc(strm: *mut z_stream, items: c_uint, size: c_uint) -> *mut c_void {
+    match (*strm).zalloc {
+        Some(f) => f((*strm).opaque, items, size),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// C: `ZFREE(strm, p)` (also tolerates NULL like `TRY_FREE`)
+pub(crate) unsafe fn zfree(strm: *mut z_stream, p: *mut c_void) {
+    if p.is_null() {
+        return;
+    }
+    if let Some(f) = (*strm).zfree {
+        f((*strm).opaque, p);
+    }
+}
+
+/// The state block of `strm` if it is one of the kind `magic` (the checks of `deflateStateCheck` /
+/// `inflateStateCheck`: allocator present, state present, back pointer right).
+pub(crate) unsafe fn head_of(strm: *mut z_stream, magic: u32) -> Option<*mut Head> {
+    if strm.is_null() {
+        return None;
+    }
+    let s = &*strm;
+    if s.zalloc.is_none() || s.zfree.is_none() || s.state.is_null() {
+        return None;
+    }
+    let h = s.state as *mut Head;
+    if (*h).magic != magic || (*h).strm != strm {
+        return None;
+    }
+    Some(h)
+}
+
 /// Runs `f`, mapping a panic to `default` (the C ABI must never unwind).
 pub(crate) fn guard<R>(default: R, f: impl FnOnce() -> R) -> R {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or(default)
@@ -106,7 +164,11 @@ static ERRMSG_C: [&[u8]; 10] = [
 /// C: `ERR_MSG(err)` as a C string.
 pub(crate) fn err_msg_c(err: c_int) -> *const c_char {
     let idx = (2 - err) as isize;
-    let s: &'static [u8] = if (0..10).contains(&idx) { ERRMSG_C[idx as usize] } else { b"\0" };
+    let s: &'static [u8] = if (0..10).contains(&idx) {
+        ERRMSG_C[idx as usize]
+    } else {
+        b"\0"
+    };
     s.as_ptr() as *const c_char
 }
 
@@ -155,7 +217,9 @@ pub(crate) unsafe fn default_alloc(strm: *mut z_stream) {
 /// must be ours.
 pub(crate) unsafe fn version_ok(version: *const c_char, stream_size: c_int) -> bool {
     // SAFETY: `version` is NULL or a C string.
-    !version.is_null() && unsafe { *version } == b'1' as c_char && stream_size == std::mem::size_of::<z_stream>() as c_int
+    !version.is_null()
+        && unsafe { *version } == b'1' as c_char
+        && stream_size == std::mem::size_of::<z_stream>() as c_int
 }
 
 /// C: `zlibVersion`
@@ -186,4 +250,69 @@ pub unsafe extern "C" fn zlibCompileFlags() -> c_ulong {
 #[no_mangle]
 pub unsafe extern "C" fn zError(err: c_int) -> *const c_char {
     err_msg_c(err)
+}
+
+/// inftrees.h `code` (4 bytes)
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct code {
+    pub op: u8,
+    pub bits: u8,
+    pub val: u16,
+}
+
+/// C: inftrees.c:`inflate_table`, an internal function that is a global symbol of the static `libz.a`;
+/// infcover.c calls it directly to reach the "ENOUGH isn't enough" result. `type_` is `CODES`/`LENS`/`DISTS`
+/// (0/1/2); like in C the caller provides the table (`ENOUGH_LENS` entries for `CODES`/`LENS`, `ENOUGH_DISTS` for
+/// `DISTS`) and `work` scratch space.
+#[no_mangle]
+pub unsafe extern "C" fn inflate_table(
+    type_: c_int,
+    lens: *mut u16,
+    codes: c_uint,
+    table: *mut *mut code,
+    bits: *mut c_uint,
+    work: *mut u16,
+) -> c_int {
+    use rs_zlib::inftrees::{Code, CodeType, ENOUGH_DISTS, ENOUGH_LENS};
+    let _ = work;
+    guard(-1, || {
+        let ty = match type_ {
+            0 => CodeType::Codes,
+            1 => CodeType::Lens,
+            _ => CodeType::Dists,
+        };
+        let cap = if matches!(ty, CodeType::Dists) {
+            ENOUGH_DISTS
+        } else {
+            ENOUGH_LENS
+        } as usize;
+        let l = std::slice::from_raw_parts(lens, codes as usize);
+        let mut t = vec![Code::default(); cap];
+        let mut w = vec![0u16; (codes as usize).max(288)];
+        let mut off = 0usize;
+        let mut b = *bits;
+        let r = rs_zlib::inftrees::inflate_table(
+            ty,
+            l,
+            codes as usize,
+            &mut t,
+            &mut off,
+            &mut b,
+            &mut w,
+        );
+        *bits = b;
+        if r == 0 || off > 0 {
+            let dst = *table;
+            for (k, c) in t[..off].iter().enumerate() {
+                dst.add(k).write(code {
+                    op: c.op,
+                    bits: c.bits,
+                    val: c.val,
+                });
+            }
+            *table = dst.add(off);
+        }
+        r
+    })
 }

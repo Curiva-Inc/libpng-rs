@@ -2,11 +2,13 @@
 //! the C oracle, running libpng's own upstream C test suite against the C original and the Rust port). Test and
 //! development tooling only; nothing here is part of the port. No dependencies beyond std.
 
+mod capi_symbols;
 mod fetch;
 mod oracle_c;
 mod sha256;
 mod upstream;
 mod util;
+mod zlib_upstream;
 
 use std::process::ExitCode;
 use util::Result;
@@ -33,6 +35,16 @@ const COMMANDS: &[(&str, Cmd, &str)] = &[
         "upstream-tests",
         upstream::run_cmd,
         "libpng's own C tests vs the C original and the port (--help for flags)",
+    ),
+    (
+        "capi-symbols",
+        capi_symbols::run_cmd,
+        "png-capi symbol audit: PNG_EXPORTs of png.h (both header variants) vs `nm -D` of the cdylib [--lib P] [--release]",
+    ),
+    (
+        "zlib-upstream-tests",
+        zlib_upstream::run_cmd,
+        "zlib's own C tests/examples vs the C original and zlib-capi (--help for flags)",
     ),
     (
         "ctest-list",

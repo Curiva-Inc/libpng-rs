@@ -72,7 +72,9 @@ pub fn get_header_ver() -> &'static str {
 /// `png_get_header_version`
 // C: png.c:png_get_header_version
 pub fn get_header_version() -> &'static str {
-    PNG_HEADER_VERSION_STRING
+    // FIX (progsa): the C returns PNG_HEADER_VERSION_STRING followed by PNG_STRING_NEWLINE ("\n"), i.e. the header
+    // string plus one more newline (pngtest prints it: " library (10659): libpng version 1.6.59\n\n").
+    " libpng version 1.6.59\n\n"
 }
 /// `png_access_version_number`
 // C: png.c:png_access_version_number

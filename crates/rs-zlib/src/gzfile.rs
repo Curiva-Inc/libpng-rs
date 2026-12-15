@@ -96,9 +96,9 @@ enum InSrc {
 /// C: `gzFile` (gz_state).
 pub struct GzFile {
     // exposed contents (C: x)
-    have: u32, // number of bytes available at x.next
+    have: u32,   // number of bytes available at x.next
     next: usize, // next output data to deliver or write (offset into `out`)
-    pos: i64,  // current position in uncompressed data
+    pos: i64,    // current position in uncompressed data
     // used for both reading and writing
     mode: i32,
     io: Option<Box<dyn GzIo>>,
@@ -203,7 +203,14 @@ impl GzFile {
         Some((m, level, strategy, direct, cloexec, exclusive))
     }
 
-    fn new_state(path: &str, mode: i32, level: i32, strategy: i32, direct: i32, io: Box<dyn GzIo>) -> GzFile {
+    fn new_state(
+        path: &str,
+        mode: i32,
+        level: i32,
+        strategy: i32,
+        direct: i32,
+        io: Box<dyn GzIo>,
+    ) -> GzFile {
         let mut st = GzFile {
             have: 0,
             next: 0,
@@ -274,7 +281,14 @@ impl GzFile {
             oo.mode(0o666);
         }
         let f = oo.open(path).ok()?;
-        Some(Self::new_state(path, m, level, strategy, direct, Box::new(f)))
+        Some(Self::new_state(
+            path,
+            m,
+            level,
+            strategy,
+            direct,
+            Box::new(f),
+        ))
     }
 
     /// C: gzlib.c:gzdopen. `fd_name` is the descriptor number used for the `<fd:N>` error-message path
@@ -326,7 +340,13 @@ impl GzFile {
             return -1;
         }
         // back up and start over
-        if self.io.as_mut().unwrap().seek(SeekFrom::Start(self.start as u64)).is_err() {
+        if self
+            .io
+            .as_mut()
+            .unwrap()
+            .seek(SeekFrom::Start(self.start as u64))
+            .is_err()
+        {
             return -1;
         }
         self.gz_reset();
@@ -391,7 +411,11 @@ impl GzFile {
 
         // if reading, skip what's in output buffer (one less gzgetc() check)
         if self.mode == GZ_READ {
-            let n = if (self.have as i64) > offset { offset as u32 } else { self.have };
+            let n = if (self.have as i64) > offset {
+                offset as u32
+            } else {
+                self.have
+            };
             self.have -= n;
             self.next += n as usize;
             self.pos += n as i64;
@@ -675,7 +699,10 @@ impl GzFile {
             out_pos += used_out;
             avail_out -= used_out as u32;
             if ret == Z_STREAM_ERROR || ret == Z_NEED_DICT {
-                self.gz_error(Z_STREAM_ERROR, Some("internal error: inflate stream corrupt"));
+                self.gz_error(
+                    Z_STREAM_ERROR,
+                    Some("internal error: inflate stream corrupt"),
+                );
                 return -1;
             }
             if ret == Z_MEM_ERROR {
@@ -750,7 +777,11 @@ impl GzFile {
         while len != 0 {
             // skip over whatever is in output buffer
             if self.have != 0 {
-                let n = if (self.have as i64) > len { len as u32 } else { self.have };
+                let n = if (self.have as i64) > len {
+                    len as u32
+                } else {
+                    self.have
+                };
                 self.have -= n;
                 self.next += n as usize;
                 self.pos += n as i64;
@@ -798,7 +829,8 @@ impl GzFile {
                 if self.have < n {
                     n = self.have;
                 }
-                buf[got..got + n as usize].copy_from_slice(&self.outb[self.next..self.next + n as usize]);
+                buf[got..got + n as usize]
+                    .copy_from_slice(&self.outb[self.next..self.next + n as usize]);
                 self.next += n as usize;
                 self.have -= n;
             }
@@ -996,12 +1028,15 @@ impl GzFile {
                 }
                 // look for end-of-line in current output buffer
                 let mut n = if self.have > left { left } else { self.have };
-                let eol = self.outb[self.next..self.next + n as usize].iter().position(|&b| b == b'\n');
+                let eol = self.outb[self.next..self.next + n as usize]
+                    .iter()
+                    .position(|&b| b == b'\n');
                 if let Some(i) = eol {
                     n = i as u32 + 1;
                 }
                 // copy through end-of-line, or remainder if not found
-                buf[p..p + n as usize].copy_from_slice(&self.outb[self.next..self.next + n as usize]);
+                buf[p..p + n as usize]
+                    .copy_from_slice(&self.outb[self.next..self.next + n as usize]);
                 self.have -= n;
                 self.next += n as usize;
                 self.pos += n as i64;
@@ -1043,7 +1078,11 @@ impl GzFile {
             self.outb = Vec::new();
             self.inb = Vec::new();
         }
-        let err = if self.err == Z_BUF_ERROR { Z_BUF_ERROR } else { Z_OK };
+        let err = if self.err == Z_BUF_ERROR {
+            Z_BUF_ERROR
+        } else {
+            Z_OK
+        };
         self.gz_error(Z_OK, None);
         self.io = None; // close(fd): see DEVIATION (1) above
         self.mode = GZ_NONE;
@@ -1061,7 +1100,13 @@ impl GzFile {
             // allocate output buffer
             self.outb = vec![0u8; self.want as usize];
             // allocate deflate memory, set up for gzip compression
-            match Deflater::new(self.level, Z_DEFLATED, MAX_WBITS + 16, DEF_MEM_LEVEL, self.strategy) {
+            match Deflater::new(
+                self.level,
+                Z_DEFLATED,
+                MAX_WBITS + 16,
+                DEF_MEM_LEVEL,
+                self.strategy,
+            ) {
                 Ok(d) => self.deflater = Some(d),
                 Err(_) => {
                     self.inb = Vec::new();
@@ -1094,10 +1139,18 @@ impl GzFile {
         // write directly if requested
         if self.direct != 0 {
             while self.avail_in != 0 {
-                let put = if self.avail_in > max { max } else { self.avail_in };
+                let put = if self.avail_in > max {
+                    max
+                } else {
+                    self.avail_in
+                };
                 let s = self.next_in;
                 let r = {
-                    let src: &[u8] = if self.in_src == InSrc::User { user } else { &self.inb };
+                    let src: &[u8] = if self.in_src == InSrc::User {
+                        user
+                    } else {
+                        &self.inb
+                    };
                     self.io.as_mut().unwrap().write(&src[s..s + put as usize])
                 };
                 match r {
@@ -1130,11 +1183,21 @@ impl GzFile {
         loop {
             // write out current buffer contents if full, or if flushing, but if doing Z_FINISH then don't write
             // until we get to Z_STREAM_END
-            if self.avail_out == 0 || (flush != Z_NO_FLUSH && (flush != Z_FINISH || ret == Z_STREAM_END)) {
+            if self.avail_out == 0
+                || (flush != Z_NO_FLUSH && (flush != Z_FINISH || ret == Z_STREAM_END))
+            {
                 while self.next_out > self.next {
                     let pending = self.next_out - self.next;
-                    let put = if pending > max as usize { max } else { pending as u32 };
-                    let r = self.io.as_mut().unwrap().write(&self.outb[self.next..self.next + put as usize]);
+                    let put = if pending > max as usize {
+                        max
+                    } else {
+                        pending as u32
+                    };
+                    let r = self
+                        .io
+                        .as_mut()
+                        .unwrap()
+                        .write(&self.outb[self.next..self.next + put as usize]);
                     match r {
                         Err(e) => {
                             let m = zstrerror(&e);
@@ -1155,7 +1218,11 @@ impl GzFile {
             let had = self.avail_out;
             let (r, used_in, used_out) = {
                 let s = self.next_in;
-                let src: &[u8] = if self.in_src == InSrc::User { user } else { &self.inb };
+                let src: &[u8] = if self.in_src == InSrc::User {
+                    user
+                } else {
+                    &self.inb
+                };
                 let o = self.next_out;
                 self.deflater.as_mut().unwrap().deflate(
                     &src[s..s + self.avail_in as usize],
@@ -1169,7 +1236,10 @@ impl GzFile {
             self.next_out += used_out;
             self.avail_out -= used_out as u32;
             if ret == Z_STREAM_ERROR {
-                self.gz_error(Z_STREAM_ERROR, Some("internal error: deflate stream corrupt"));
+                self.gz_error(
+                    Z_STREAM_ERROR,
+                    Some("internal error: deflate stream corrupt"),
+                );
                 return -1;
             }
             let have = had - self.avail_out;
@@ -1197,7 +1267,11 @@ impl GzFile {
         // compress len zeros (len guaranteed > 0)
         let mut first = true;
         while len != 0 {
-            let n = if (self.size as i64) > len { len as u32 } else { self.size };
+            let n = if (self.size as i64) > len {
+                len as u32
+            } else {
+                self.size
+            };
             if first {
                 for b in &mut self.inb[..n as usize] {
                     *b = 0;
@@ -1257,7 +1331,8 @@ impl GzFile {
                 if copy as usize > len {
                     copy = len as u32;
                 }
-                self.inb[have as usize..(have + copy) as usize].copy_from_slice(&buf[bp..bp + copy as usize]);
+                self.inb[have as usize..(have + copy) as usize]
+                    .copy_from_slice(&buf[bp..bp + copy as usize]);
                 self.avail_in += copy;
                 self.pos += copy as i64;
                 bp += copy as usize;

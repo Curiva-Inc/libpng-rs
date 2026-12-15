@@ -13,7 +13,10 @@ struct Out {
     tty: Option<bool>,
 }
 
-static OUT: Mutex<Out> = Mutex::new(Out { buf: Vec::new(), tty: None });
+static OUT: Mutex<Out> = Mutex::new(Out {
+    buf: Vec::new(),
+    tty: None,
+});
 
 fn flush_locked(o: &mut Out) {
     if !o.buf.is_empty() {
@@ -94,7 +97,8 @@ pub fn err_bytes(data: &[u8]) {
 
 /// `PNG_PASS_MASK(pass, off)` (png.h)
 pub const fn png_pass_mask(pass: u32, off: u32) -> u32 {
-    ((0x110145AFu32 >> (((7 - off) - pass) << 2)) & 0xF) | ((0x01145AF0u32 >> (((7 - off) - pass) << 2)) & 0xF0)
+    ((0x110145AFu32 >> (((7 - off) - pass) << 2)) & 0xF)
+        | ((0x01145AF0u32 >> (((7 - off) - pass) << 2)) & 0xF0)
 }
 
 /// `PNG_ROW_IN_INTERLACE_PASS(y, pass)` (png.h)

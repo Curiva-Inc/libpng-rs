@@ -26,10 +26,12 @@ const Z_ERRMSG: [&str; 10] = [
 
 /// C: `ERR_MSG(err)` = `z_errmsg[Z_NEED_DICT - err]`
 pub fn err_msg(err: i32) -> &'static str {
-    Z_ERRMSG
-        .get((2 - err) as usize)
-        .copied()
-        .unwrap_or("")
+    // out-of-range codes are undefined behaviour in C (an out-of-bounds read); here they map to "" and `2 - err`
+    // cannot overflow
+    match 2i32.checked_sub(err) {
+        Some(i) if i >= 0 => Z_ERRMSG.get(i as usize).copied().unwrap_or(""),
+        _ => "",
+    }
 }
 
 /// C: `zlibVersion()`

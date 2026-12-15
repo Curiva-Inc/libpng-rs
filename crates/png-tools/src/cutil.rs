@@ -113,7 +113,10 @@ pub fn strtol0(s: &[u8]) -> (i64, usize) {
     }
     let mut base = 10u32;
     if i < s.len() && s[i] == b'0' {
-        if i + 2 < s.len() + 0 && (s[i + 1] == b'x' || s[i + 1] == b'X') && (s[i + 2] as char).is_ascii_hexdigit() {
+        if i + 2 < s.len()
+            && (s[i + 1] == b'x' || s[i + 1] == b'X')
+            && (s[i + 2] as char).is_ascii_hexdigit()
+        {
             base = 16;
             i += 2;
         } else {
@@ -190,17 +193,51 @@ pub fn strtod(s: &[u8]) -> (f64, usize) {
     if i < s.len() && (s[i] == b'+' || s[i] == b'-') {
         i += 1;
     }
-    let lower: Vec<u8> = s[i..].iter().take(8).map(|c| c.to_ascii_lowercase()).collect();
+    let lower: Vec<u8> = s[i..]
+        .iter()
+        .take(8)
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
     if lower.starts_with(b"infinity") {
         let t = std::str::from_utf8(&s[start..i + 8]).unwrap();
-        return (t.to_ascii_lowercase().parse::<f64>().unwrap_or(f64::INFINITY), i + 8);
+        return (
+            t.to_ascii_lowercase()
+                .parse::<f64>()
+                .unwrap_or(f64::INFINITY),
+            i + 8,
+        );
     }
     if lower.starts_with(b"inf") {
         let neg = start < i && s[start] == b'-';
-        return (if neg { f64::NEG_INFINITY } else { f64::INFINITY }, i + 3);
+        return (
+            if neg {
+                f64::NEG_INFINITY
+            } else {
+                f64::INFINITY
+            },
+            i + 3,
+        );
     }
     if lower.starts_with(b"nan") {
-        return (f64::NAN, i + 3);
+        // glibc also consumes an optional "(n-char-sequence)"
+        let mut j = i + 3;
+        if j < s.len() && s[j] == b'(' {
+            let mut k = j + 1;
+            while k < s.len() && (s[k].is_ascii_alphanumeric() || s[k] == b'_') {
+                k += 1;
+            }
+            if k < s.len() && s[k] == b')' {
+                j = k + 1;
+            }
+        }
+        let neg = start < i && s[start] == b'-';
+        return (if neg { -f64::NAN } else { f64::NAN }, j);
+    }
+    if i + 2 < s.len() && s[i] == b'0' && (s[i + 1] | 0x20) == b'x' {
+        if let Some((v, end)) = strtod_hex(s, i + 2) {
+            let neg = start < i && s[start] == b'-';
+            return (if neg { -v } else { v }, end);
+        }
     }
     let ds = i;
     while i < s.len() && s[i].is_ascii_digit() {
@@ -244,7 +281,11 @@ pub fn fmt_g(v: f64, prec: usize) -> String {
 /// `%g` (or `%#g` when `alt`): shortest of `%e`/`%f` after rounding to `prec` significant digits.
 pub fn fmt_g_flags(v: f64, prec: usize, alt: bool) -> String {
     if v.is_nan() {
-        return if v.is_sign_negative() { "-nan".into() } else { "nan".into() };
+        return if v.is_sign_negative() {
+            "-nan".into()
+        } else {
+            "nan".into()
+        };
     }
     if v.is_infinite() {
         return if v < 0.0 { "-inf".into() } else { "inf".into() };
@@ -290,4 +331,138 @@ pub fn fmt_g_flags(v: f64, prec: usize, alt: bool) -> String {
         }
         f
     }
+}
+
+/// `strtoul(str, &ep, base)` on a byte string: `(value, consumed)`, `consumed == 0` means no conversion.  A leading
+/// `-` negates modulo 2^64 and overflow saturates to `ULONG_MAX`, like glibc.  `base` is 0 or 2..=36.
+// C: stdlib.h:strtoul
+pub fn strtoul(s: &[u8], base: u32) -> (u64, usize) {
+    let mut i = 0;
+    while i < s.len() && matches!(s[i], b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r') {
+        i += 1;
+    }
+    let mut neg = false;
+    if i < s.len() && (s[i] == b'+' || s[i] == b'-') {
+        neg = s[i] == b'-';
+        i += 1;
+    }
+    let mut base = base;
+    let hex_prefix = i + 2 < s.len()
+        && s[i] == b'0'
+        && (s[i + 1] == b'x' || s[i + 1] == b'X')
+        && (s[i + 2] as char).is_ascii_hexdigit();
+    if base == 0 {
+        if hex_prefix {
+            base = 16;
+        } else if i < s.len() && s[i] == b'0' {
+            base = 8;
+        } else {
+            base = 10;
+        }
+    }
+    if base == 16 && hex_prefix {
+        i += 2;
+    }
+    let start = i;
+    let mut v: u128 = 0;
+    let mut sat = false;
+    while i < s.len() {
+        let d = match (s[i] as char).to_digit(base) {
+            Some(d) => d,
+            None => break,
+        };
+        if !sat {
+            v = v * base as u128 + d as u128;
+            if v > u64::MAX as u128 {
+                sat = true;
+            }
+        }
+        i += 1;
+    }
+    if i == start {
+        return (0, 0);
+    }
+    if sat {
+        return (u64::MAX, i);
+    }
+    let v = v as u64;
+    (if neg { v.wrapping_neg() } else { v }, i)
+}
+
+/// Hexadecimal floating constant after the `0x` of a `strtod` argument: `hexdigits[.hexdigits][p[+-]digits]`.
+/// Returns `(magnitude, end)`, `None` when there is no hex digit (C then converts just the `0`).
+fn strtod_hex(s: &[u8], mut i: usize) -> Option<(f64, usize)> {
+    let mut m: u64 = 0;
+    let mut exp: i64 = 0;
+    let mut ndig = 0usize;
+    let mut sticky = false;
+    let mut seen_dot = false;
+    let mut kept = 0usize;
+    while i < s.len() {
+        let c = s[i];
+        if c == b'.' && !seen_dot {
+            seen_dot = true;
+            i += 1;
+            continue;
+        }
+        let d = match (c as char).to_digit(16) {
+            Some(d) => d as u64,
+            None => break,
+        };
+        ndig += 1;
+        if kept < 15 || (kept == 0 && d == 0) {
+            if m != 0 || d != 0 {
+                kept += 1;
+            }
+            m = (m << 4) | d;
+            if seen_dot {
+                exp -= 4;
+            }
+        } else {
+            if d != 0 {
+                sticky = true;
+            }
+            if !seen_dot {
+                exp += 4;
+            }
+        }
+        i += 1;
+    }
+    if ndig == 0 {
+        return None;
+    }
+    if i < s.len() && (s[i] | 0x20) == b'p' {
+        let mut j = i + 1;
+        let mut eneg = false;
+        if j < s.len() && (s[j] == b'+' || s[j] == b'-') {
+            eneg = s[j] == b'-';
+            j += 1;
+        }
+        let es = j;
+        let mut e: i64 = 0;
+        while j < s.len() && s[j].is_ascii_digit() {
+            e = (e * 10 + (s[j] - b'0') as i64).min(1 << 20);
+            j += 1;
+        }
+        if j > es {
+            exp += if eneg { -e } else { e };
+            i = j;
+        }
+    }
+    if sticky {
+        m |= 1;
+    }
+    let mut v = m as f64;
+    let mut e = exp;
+    while e > 0 && v.is_finite() {
+        let step = e.min(1000);
+        v *= 2f64.powi(step as i32);
+        e -= step;
+    }
+    while e < 0 && v != 0.0 {
+        let step = (-e).min(1000);
+        v *= 2f64.powi(-(step as i32));
+        e += step;
+    }
+    Some((v, i))
 }
