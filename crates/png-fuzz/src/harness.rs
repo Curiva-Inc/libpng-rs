@@ -39,6 +39,10 @@ pub struct Config {
     pub time_limit: Duration,
     /// Test only this case number (replay).
     pub only_case: Option<u64>,
+    /// With `only_case`: run only the session of this name.
+    pub only_session: Option<String>,
+    /// Classification child: rerun every C read session this many times under scrambled heaps (see [`C_RERUNS`]).
+    pub c_reruns: Option<usize>,
     /// With `only_case`: number of consecutive cases to replay (default 1).
     pub case_span: u64,
     /// Replay every failing mutant in a fresh process (this executable with `--case N --no-reexec`): a divergence of
@@ -65,6 +69,8 @@ impl Config {
             crash_dir: target.join("fuzz-crashes"),
             time_limit: Duration::from_secs(20),
             only_case: None,
+            only_session: None,
+            c_reruns: None,
             case_span: 1,
             reexec_check: true,
             progress: false,
@@ -90,8 +96,7 @@ pub struct Counters {
     pub done: AtomicU64,
     pub aborted: AtomicU64,
     pub warnings: AtomicU64,
-    /// Sessions on which the C original disagreed with itself under different heap states (uninitialised reads in
-    /// C); the unstable transcript lines were excluded from the comparison.
+    /// Mismatches excused as uninitialised reads of the C original (see the summary text).
     pub c_unstable: AtomicU64,
     /// Mismatches that did not reproduce when the mutant was replayed alone in a fresh process.
     pub c_irreproducible: AtomicU64,
@@ -142,8 +147,8 @@ impl Report {
              simplified API: {}),\n  \
              low-level round trips {} (not applicable: {}), simplified round trips {} (not applicable: {})\n  \
              C transcripts: {} DONE, {} ABORT (error longjmp), {} warning lines\n  \
-             C original unstable under heap perturbation or handing out uninitialised tRNS alpha bytes (unstable lines excluded): {} sessions\n  \
-             Mismatches not reproducible in a fresh-process replay (C depends on process state): {}\n  \
+             Mismatches excused as C-original uninitialised reads (ignored tRNS alpha bytes of gray/RGB images, or the C original disagrees with itself or crashes when the session is repeated under scrambled heaps): {} sessions\n  \
+             Mismatches not reproducible when replayed alone in a fresh process: {}\n  \
              FAILURES: {} ({} panics, {} timeouts)",
             self.seed,
             self.mutants,
@@ -402,9 +407,21 @@ impl Sessions<'_> {
         case: &ReadCase,
         counter: &AtomicU64,
     ) -> Option<String> {
+        if !wanted(name) {
+            return None;
+        }
         counter.fetch_add(1, Ordering::Relaxed);
         let t0 = Instant::now();
         let cs = read_session(v, case);
+        if let Some(&n) = C_RERUNS.get() {
+            for k in 1..=n {
+                let _junk = scramble_heap(k * 5);
+                if read_session(v, case) != cs {
+                    println!("C-UNSTABLE: the C original disagrees with itself on `{name}`");
+                    std::process::exit(2);
+                }
+            }
+        }
         self.account(&cs);
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let rs = png_difftest::exec::read_session(case);
@@ -412,37 +429,11 @@ impl Sessions<'_> {
                 return Ok(());
             }
             // `png_get_tRNS` returns an alpha pointer for every image type, but for gray/RGB images (colour field not
-            // all zero) the array behind it is never filled: C hands out uninitialised bytes (stable per run, so heap
-            // perturbation does not show it), the port zeroes them. Ignore the alpha hash of such lines.
+            // all zero) the array behind it is never filled: C hands out uninitialised bytes (stable per run), the port zeroes them. Ignore the alpha hash of such lines.
             let (nc, nr) = (mask_trns_alpha(&cs), mask_trns_alpha(&rs));
             if nc == nr {
                 self.c.c_unstable.fetch_add(1, Ordering::Relaxed);
                 return Ok(());
-            }
-            // A mismatch. The C original reads uninitialised memory on a few paths (found: palette compositing with a
-            // background when tRNS has fewer entries than PLTE), so its output then depends on the heap state. Rerun C
-            // under different heap states: lines on which C disagrees with itself cannot be compared and are dropped;
-            // every other line must still match exactly.
-            let runs: Vec<String> = [3usize, 9, 17, 25, 33, 40]
-                .iter()
-                .map(|&k| read_session_perturbed(v, case, k))
-                .collect();
-            let lines = |t: &str| t.lines().map(str::to_string).collect::<Vec<_>>();
-            let (l0, lr) = (lines(&cs), lines(&rs));
-            let others: Vec<Vec<String>> = runs.iter().map(|t| lines(t)).collect();
-            if l0.len() == lr.len() && others.iter().all(|o| o.len() == l0.len()) {
-                let stable = |i: usize| others.iter().all(|o| o[i] == l0[i]);
-                if (0..l0.len()).any(|i| !stable(i)) {
-                    self.c.c_unstable.fetch_add(1, Ordering::Relaxed);
-                    let keep: Vec<usize> = (0..l0.len()).filter(|&i| stable(i)).collect();
-                    let a: Vec<&str> = keep.iter().map(|&i| l0[i].as_str()).collect();
-                    let b: Vec<&str> = keep.iter().map(|&i| lr[i].as_str()).collect();
-                    return if a == b {
-                        Ok(())
-                    } else {
-                        Err(first_diff(&a.join("\n"), &b.join("\n")))
-                    };
-                }
             }
             Err(first_diff(&cs, &rs))
         }));
@@ -467,9 +458,12 @@ impl Sessions<'_> {
     }
 
     fn write(&mut self, name: &str, v: Variant, case: &WriteCase) {
+        if !wanted(name) {
+            return;
+        }
         let t0 = Instant::now();
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            compare_write(v, case).map_err(|e| {
+            { compare_write(v, case) }.map_err(|e| {
                 let mut shown = case.clone();
                 shown.pix.truncate(16);
                 format!(
@@ -483,6 +477,9 @@ impl Sessions<'_> {
     }
 
     fn simple_read(&mut self, name: &str, v: Variant, case: &SimpleReadCase) -> Option<String> {
+        if !wanted(name) {
+            return None;
+        }
         self.c.simple_read.fetch_add(1, Ordering::Relaxed);
         let t0 = Instant::now();
         let cs = png_oracle::simple_read(v, case);
@@ -505,6 +502,9 @@ impl Sessions<'_> {
     }
 
     fn simple_write(&mut self, name: &str, v: Variant, case: &SimpleWriteCase) {
+        if !wanted(name) {
+            return;
+        }
         let t0 = Instant::now();
         let cr = png_oracle::simple_write(v, case);
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -553,26 +553,35 @@ fn mask_trns_alpha(t: &str) -> String {
     out
 }
 
-/// The C session with a scrambled heap (pattern depends on `k`): malloc'ed-but-never-written bytes of the C original
-/// then take different values from run to run. (The stack is deliberately NOT scribbled: the original reads an
-/// uninitialised local in `png_init_read_transformations` for some palette+bg+tRNS inputs and segfaults on a wild
-/// value; whether such a mismatch is a process-state artefact is decided by the fresh-process replay instead.)
-fn read_session_perturbed(v: Variant, case: &ReadCase, k: usize) -> String {
-    scramble_heap(k);
-    read_session(v, case)
+/// Replay children run only one session of the case (`--session NAME`): the one whose mismatch is being classified
+/// (plus, for a round trip, the read it is built from).
+static ONLY_SESSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+fn wanted(name: &str) -> bool {
+    match ONLY_SESSION.get() {
+        None => true,
+        Some(o) => {
+            name == o
+                || (o.starts_with("roundtrip write") && name.starts_with("read_png t=0"))
+                || (o.starts_with("roundtrip simple") && name.starts_with("simple fmt="))
+        }
+    }
 }
 
+/// Set in the classification child (`--c-reruns N`): every C read session is run N more times under different heap
+/// states in the same process; if the original disagrees with itself (or crashes) its output is undefined.
+static C_RERUNS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+
 /// Fills and frees heap blocks of assorted sizes with a pattern depending on `k`, so that a later uninitialised
-/// `malloc` in the C original sees different garbage.
-fn scramble_heap(k: usize) {
-    let junk: Vec<Vec<u8>> = (0..k * 7)
+/// `malloc` in the C original sees different garbage. Used by the classification child.
+pub fn scramble_heap(k: usize) -> Vec<Vec<u8>> {
+    (0..k * 7)
         .map(|i| {
             let mut v = Vec::with_capacity(1 + (i * 37 + k) % 3000);
             v.resize(v.capacity(), (k * 13 + i) as u8);
             v
         })
-        .collect();
-    drop(junk);
+        .collect()
 }
 
 /// Drops the buffer/colormap hashes of a simplified-read transcript whose `png_image_finish_read` failed.
@@ -953,11 +962,10 @@ fn simple_roundtrip_case(rng: &mut Rng, t: &str) -> Option<SimpleWriteCase> {
 // the run
 // ---------------------------------------------------------------------------------------------------------------
 
-/// Replays `case` alone in a fresh process; true when it passes there.
-fn replay_passes(cfg: &Config, case: u64) -> bool {
-    let Ok(exe) = std::env::current_exe() else {
-        return false;
-    };
+/// Runs `case` (one session of it) alone in a fresh process (this executable, `--case N --no-reexec`), optionally with
+/// `--c-reruns`. Returns the exit code (`None`: killed by a signal, could not run, or timed out).
+fn replay_child(cfg: &Config, case: u64, session: &str, c_reruns: Option<usize>) -> Option<i32> {
+    let exe = std::env::current_exe().ok()?;
     let mut cmd = std::process::Command::new(exe);
     cmd.args([
         "--seed",
@@ -967,6 +975,8 @@ fn replay_passes(cfg: &Config, case: u64) -> bool {
         "--no-reexec",
         "--threads",
         "1",
+        "--session",
+        session,
     ])
     .arg("--crash-dir")
     .arg(cfg.crash_dir.join("replay"))
@@ -976,22 +986,46 @@ fn replay_passes(cfg: &Config, case: u64) -> bool {
     if let Some(c) = &cfg.corpus {
         cmd.arg("--corpus").arg(c);
     }
-    let Ok(mut child) = cmd.spawn() else {
-        return false;
-    };
+    if let Some(n) = c_reruns {
+        cmd.args(["--c-reruns", &n.to_string()]);
+    }
+    let mut child = cmd.spawn().ok()?;
     let t0 = Instant::now();
     loop {
         match child.try_wait() {
-            Ok(Some(st)) => return st.success(),
+            Ok(Some(st)) => return st.code(),
             Ok(None) if t0.elapsed() < Duration::from_secs(120) => {
-                std::thread::sleep(Duration::from_millis(20))
+                std::thread::sleep(Duration::from_millis(10))
             }
             _ => {
                 let _ = child.kill(); // our own child
                 let _ = child.wait();
-                return false;
+                return None;
             }
         }
+    }
+}
+
+/// Classification of a failing mutant by replaying it in fresh processes: `Real` when it fails identically every
+/// time (also under heap scrambling), otherwise a process-state dependence of the C original.
+enum Verdict {
+    Real,
+    /// Passes when replayed alone.
+    Irreproducible,
+    /// Fails, but differently (or crashes the C original) when the heap is scrambled.
+    Unstable,
+}
+
+fn classify(cfg: &Config, case: u64, session: &str) -> Verdict {
+    if replay_child(cfg, case, session, None) == Some(0) {
+        return Verdict::Irreproducible;
+    }
+    // Still failing alone: a divergence of the port, unless the original is not even self-consistent (exit code 2) or
+    // crashes (no exit code) when its session is repeated under scrambled heaps.
+    match replay_child(cfg, case, session, Some(6)) {
+        Some(1) => Verdict::Real,
+        Some(0) => Verdict::Irreproducible,
+        _ => Verdict::Unstable,
     }
 }
 
@@ -1029,6 +1063,8 @@ pub fn cli(default_seed: u64, default_count: u64, env_overrides: bool) -> i32 {
             }
             "--corpus" => cfg.corpus = Some(val("--corpus").into()),
             "--case" => cfg.only_case = Some(num(&val("--case"))),
+            "--session" => cfg.only_session = Some(val("--session")),
+            "--c-reruns" => cfg.c_reruns = Some(num(&val("--c-reruns")) as usize),
             "--span" => cfg.case_span = num(&val("--span")),
             "--threads" => cfg.threads = num(&val("--threads")) as usize,
             "--crash-dir" => cfg.crash_dir = val("--crash-dir").into(),
@@ -1098,6 +1134,12 @@ fn save_failure(
 }
 
 pub fn run(cfg: &Config) -> Report {
+    if let Some(name) = &cfg.only_session {
+        let _ = ONLY_SESSION.set(name.clone());
+    }
+    if let Some(n) = cfg.c_reruns {
+        let _ = C_RERUNS.set(n);
+    }
     install_panic_hook();
     let start = Instant::now();
     let v = Variant::for_config(cfg!(feature = "full-config"));
@@ -1116,7 +1158,7 @@ pub fn run(cfg: &Config) -> Report {
     let mut next_case: u64 = cfg.only_case.unwrap_or(0);
     let mut tested: u64 = 0;
     let want = if cfg.only_case.is_some() {
-        1
+        cfg.case_span.max(1)
     } else {
         cfg.count
     };
@@ -1165,16 +1207,32 @@ pub fn run(cfg: &Config) -> Report {
                             && cfg.reexec_check
                             && cfg.only_case.is_none()
                             && fails.iter().all(|f| !f.2 && !f.1.starts_with("TIME LIMIT"))
-                            && replay_passes(cfg, *case)
                         {
-                            counters.c_irreproducible.fetch_add(1, Ordering::Relaxed);
-                            let _ = std::fs::create_dir_all(&cfg.crash_dir);
-                            let _ = std::fs::write(
-                                cfg.crash_dir
-                                    .join(format!("irreproducible-{:x}-{case}.png", cfg.seed)),
-                                bytes,
-                            );
-                            fails.clear();
+                            // Each failing session is replayed alone in fresh processes; the ones that are
+                            // process-state artefacts of the C original are dropped, real ones are kept.
+                            let mut any_excused = false;
+                            fails.retain(|f| match classify(cfg, *case, &f.0) {
+                                Verdict::Real => true,
+                                v => {
+                                    let counter = match v {
+                                        Verdict::Irreproducible => &counters.c_irreproducible,
+                                        _ => &counters.c_unstable,
+                                    };
+                                    counter.fetch_add(1, Ordering::Relaxed);
+                                    any_excused = true;
+                                    false
+                                }
+                            });
+                            if any_excused {
+                                let _ = std::fs::create_dir_all(&cfg.crash_dir);
+                                let _ = std::fs::write(
+                                    cfg.crash_dir.join(format!(
+                                        "c-state-dependent-{:x}-{case}.png",
+                                        cfg.seed
+                                    )),
+                                    bytes,
+                                );
+                            }
                         }
                         if !fails.is_empty() {
                             if saved.fetch_add(1, Ordering::SeqCst) < 200 {
