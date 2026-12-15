@@ -23,6 +23,8 @@ pub unsafe fn raise(p: png_structp, val: c_int) -> ! {
 /// raised after a successful call (DEVIATION in docs/deviations.md); a panic is reported and treated as `png_error`.
 #[inline(never)]
 pub unsafe fn run_core<T>(p: png_structp, f: impl FnOnce(&mut PngS) -> rs_libpng::Result<T>) -> Result<T, c_int> {
+    let marker = 0u8;
+    crate::shim::png_rs_trim(&marker as *const u8 as *const c_void);
     let s = &mut *p;
     match catch_unwind(AssertUnwindSafe(|| f(&mut *s))) {
         Ok(Ok(v)) => match (*p).png.pending_jump.take() {

@@ -6,7 +6,9 @@
 //! `None` and is skipped like C does. Every local with a destructor is gone before an error is raised (see `util::api`).
 use crate::ffi::*;
 use crate::util::*;
-use rs_libpng::{png_rowbytes, Png, PNG_FLAG_ROW_INIT, PNG_FREE_ROWS, PNG_INFO_IDAT, PNG_INTERLACE};
+use rs_libpng::{
+    png_rowbytes, Png, PNG_FLAG_ROW_INIT, PNG_FREE_ROWS, PNG_INFO_IDAT, PNG_INTERLACE,
+};
 
 /// Number of bytes of one row of the output image (`png_get_rowbytes()` after `png_read_update_info`).
 ///
@@ -79,7 +81,12 @@ pub unsafe extern "C" fn png_read_row(png_ptr: png_structp, row: *mut u8, displa
 
 // C: pngread.c:png_read_rows
 #[no_mangle]
-pub unsafe extern "C" fn png_read_rows(png_ptr: png_structp, row: *mut *mut u8, display_row: *mut *mut u8, num_rows: u32) {
+pub unsafe extern "C" fn png_read_rows(
+    png_ptr: png_structp,
+    row: *mut *mut u8,
+    display_row: *mut *mut u8,
+    num_rows: u32,
+) {
     api(png_ptr, (), |s| {
         if row.is_null() && display_row.is_null() {
             return Ok(());
@@ -87,7 +94,12 @@ pub unsafe extern "C" fn png_read_rows(png_ptr: png_structp, row: *mut *mut u8, 
         for i in 0..num_rows as usize {
             let len = out_rowbytes(&s.png);
             // SAFETY: the tables hold `num_rows` pointers to output-row buffers.
-            let (r, d) = unsafe { (row_mut(table_entry(row, i), len), row_mut(table_entry(display_row, i), len)) };
+            let (r, d) = unsafe {
+                (
+                    row_mut(table_entry(row, i), len),
+                    row_mut(table_entry(display_row, i), len),
+                )
+            };
             s.png.read_row(r, d)?;
         }
         Ok(())
@@ -142,7 +154,12 @@ pub unsafe extern "C" fn png_read_end(png_ptr: png_structp, info_ptr: png_infop)
 
 // C: pngread.c:png_read_png
 #[no_mangle]
-pub unsafe extern "C" fn png_read_png(png_ptr: png_structp, info_ptr: png_infop, transforms: i32, _params: *mut std::os::raw::c_void) {
+pub unsafe extern "C" fn png_read_png(
+    png_ptr: png_structp,
+    info_ptr: png_infop,
+    transforms: i32,
+    _params: *mut std::os::raw::c_void,
+) {
     if png_ptr.is_null() || info_ptr.is_null() {
         return;
     }
@@ -160,7 +177,9 @@ pub unsafe extern "C" fn png_read_png(png_ptr: png_structp, info_ptr: png_infop,
                     // SAFETY: the application's table holds `height` row buffers of `rowbytes` bytes.
                     let dst = unsafe { *user_rows.add(n) };
                     if !dst.is_null() {
-                        unsafe { std::ptr::copy_nonoverlapping(src.as_ptr(), dst, rb.min(src.len())) };
+                        unsafe {
+                            std::ptr::copy_nonoverlapping(src.as_ptr(), dst, rb.min(src.len()))
+                        };
                     }
                 }
             }

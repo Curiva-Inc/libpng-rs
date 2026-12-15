@@ -16,28 +16,61 @@
 #include <stdlib.h>
 
 struct png_rs_guard {
-   struct png_rs_guard *prev;
    const void *png;
+   size_t idx; /* position in the thread's guard stack */
    jmp_buf jb;
 };
 
-static __thread struct png_rs_guard *png_rs_guard_top;
+/* The guard stack lives in thread-local heap memory (not linked through the C frames), so that guards whose frames
+ * were skipped by an application longjmp can be recognised and dropped without reading their dead frames. */
+struct png_rs_entry {
+   const void *png;
+   struct png_rs_guard *g;
+};
+static __thread struct png_rs_entry *png_rs_stack;
+static __thread size_t png_rs_depth, png_rs_cap;
+
+/* A callback may longjmp straight to the application's jmp_buf (longjmp(png_jmpbuf(png_ptr), v)), skipping the
+ * wrapper frame that owns its guard.  Such a guard is dead: its frame lies below (the stack grows down) the frame
+ * of whoever runs now.  Dead guards are dropped before the guard stack is used or extended. */
+void png_rs_trim(const void *sp)
+{
+   while (png_rs_depth > 0 && (const char *)png_rs_stack[png_rs_depth - 1].g <= (const char *)sp)
+      png_rs_depth--;
+}
+
+static void png_rs_push(struct png_rs_guard *g)
+{
+   if (png_rs_depth == png_rs_cap)
+   {
+      size_t nc = png_rs_cap ? png_rs_cap * 2 : 16;
+      struct png_rs_entry *n = (struct png_rs_entry *)realloc(png_rs_stack, nc * sizeof *n);
+      if (n == NULL)
+         abort();
+      png_rs_stack = n;
+      png_rs_cap = nc;
+   }
+   g->idx = png_rs_depth;
+   png_rs_stack[png_rs_depth].png = g->png;
+   png_rs_stack[png_rs_depth].g = g;
+   png_rs_depth++;
+}
 
 /* GUARD_BEGIN/GUARD_END: `png` identifies the png_struct, `jv` receives the longjmp value. */
 #define GUARD_BEGIN(png_) \
    struct png_rs_guard g; \
    volatile int v; \
+   png_rs_trim(__builtin_frame_address(0)); \
    g.png = (png_); \
-   g.prev = png_rs_guard_top; \
    if ((v = setjmp(g.jb)) != 0) { \
-      png_rs_guard_top = g.prev; \
+      png_rs_depth = g.idx; \
       *jv = v; \
       return 1; \
    } \
-   png_rs_guard_top = &g;
+   png_rs_push(&g);
 
 #define GUARD_END() \
-   png_rs_guard_top = g.prev; \
+   png_rs_depth = g.idx; \
    *jv = 0; \
    return 0;
 
@@ -45,11 +78,12 @@ static __thread struct png_rs_guard *png_rs_guard_top;
  * application's jmp_buf through its longjmp function, else abort() (PNG_ABORT). */
 void png_rs_raise(void *png, void (*longjmp_fn)(void *, int), void *buf, int val)
 {
-   struct png_rs_guard *g;
-   for (g = png_rs_guard_top; g != NULL; g = g->prev)
+   size_t i;
+   png_rs_trim(__builtin_frame_address(0));
+   for (i = png_rs_depth; i > 0; i--)
    {
-      if (g->png == png)
-         longjmp(g->jb, val != 0 ? val : 1);
+      if (png_rs_stack[i - 1].png == png)
+         longjmp(png_rs_stack[i - 1].g->jb, val != 0 ? val : 1);
    }
    if (longjmp_fn != NULL && buf != NULL)
       longjmp_fn(buf, val);

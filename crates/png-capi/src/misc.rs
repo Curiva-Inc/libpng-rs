@@ -12,6 +12,7 @@ pub unsafe extern "C" fn png_set_sig_bytes(png_ptr: png_structp, num_bytes: c_in
 // C: png.c:png_reset_zstream
 #[no_mangle]
 pub unsafe extern "C" fn png_reset_zstream(png_ptr: png_structp) -> c_int {
-    api(png_ptr, rs_zlib::Z_STREAM_ERROR, |s| Ok(s.png.reset_zstream()))
+    api(png_ptr, rs_zlib::Z_STREAM_ERROR, |s| {
+        Ok(s.png.reset_zstream())
+    })
 }
-

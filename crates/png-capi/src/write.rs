@@ -12,7 +12,10 @@ use std::os::raw::{c_int, c_void};
 
 /// Bytes of one input row of the writer.
 fn usr_rowbytes(p: &Png) -> usize {
-    png_rowbytes(usize::from(p.usr_channels).wrapping_mul(usize::from(p.usr_bit_depth)), p.usr_width as usize)
+    png_rowbytes(
+        usize::from(p.usr_channels).wrapping_mul(usize::from(p.usr_bit_depth)),
+        p.usr_width as usize,
+    )
 }
 
 /// The application's input row at `row` (empty for NULL).
@@ -41,7 +44,9 @@ fn write_table(png: &mut Png, image: *mut *mut u8) -> rs_libpng::Result<()> {
 // C: pngwrite.c:png_write_info_before_PLTE
 #[no_mangle]
 pub unsafe extern "C" fn png_write_info_before_PLTE(png_ptr: png_structp, info_ptr: png_infop) {
-    api_info(png_ptr, info_ptr, (), |png, i| png.write_info_before_plte(&i.info))
+    api_info(png_ptr, info_ptr, (), |png, i| {
+        png.write_info_before_plte(&i.info)
+    })
 }
 
 // C: pngwrite.c:png_write_info
@@ -116,7 +121,12 @@ pub unsafe extern "C" fn png_set_filter(png_ptr: png_structp, method: c_int, fil
 
 // C: pngwrite.c:png_write_png
 #[no_mangle]
-pub unsafe extern "C" fn png_write_png(png_ptr: png_structp, info_ptr: png_infop, transforms: c_int, _params: *mut c_void) {
+pub unsafe extern "C" fn png_write_png(
+    png_ptr: png_structp,
+    info_ptr: png_infop,
+    transforms: c_int,
+    _params: *mut c_void,
+) {
     api_info(png_ptr, info_ptr, (), |png, i| {
         if !png.write_png_begin(&mut i.info, transforms)? {
             return Ok(());
@@ -148,7 +158,12 @@ unsafe fn chunk_name(name: *const u8) -> [u8; 4] {
 
 // C: pngwutil.c:png_write_chunk
 #[no_mangle]
-pub unsafe extern "C" fn png_write_chunk(png_ptr: png_structp, name: *const u8, data: *const u8, length: usize) {
+pub unsafe extern "C" fn png_write_chunk(
+    png_ptr: png_structp,
+    name: *const u8,
+    data: *const u8,
+    length: usize,
+) {
     api(png_ptr, (), |s| {
         let n = unsafe { chunk_name(name) };
         s.png.write_chunk(&n, unsafe { slice_of(data, length) })
@@ -166,8 +181,14 @@ pub unsafe extern "C" fn png_write_chunk_start(png_ptr: png_structp, name: *cons
 
 // C: pngwutil.c:png_write_chunk_data
 #[no_mangle]
-pub unsafe extern "C" fn png_write_chunk_data(png_ptr: png_structp, data: *const u8, length: usize) {
-    api(png_ptr, (), |s| s.png.write_chunk_data(unsafe { slice_of(data, length) }))
+pub unsafe extern "C" fn png_write_chunk_data(
+    png_ptr: png_structp,
+    data: *const u8,
+    length: usize,
+) {
+    api(png_ptr, (), |s| {
+        s.png.write_chunk_data(unsafe { slice_of(data, length) })
+    })
 }
 
 // C: pngwutil.c:png_write_chunk_end
