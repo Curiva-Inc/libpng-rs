@@ -728,43 +728,13 @@ fn run_prog(
     timeout: Duration,
     append: bool,
 ) -> Result<Exec> {
-    let open = |p: &Path| {
-        fs::OpenOptions::new()
-            .create(true)
-            .write(true)
-            .append(append)
-            .truncate(!append)
-            .open(p)
-            .ctx(format!("open {}", p.display()))
-    };
-    let mut child = Command::new(bin)
-        .args(args)
-        .current_dir(cwd)
-        .stdin(Stdio::null())
-        .stdout(Stdio::from(open(out)?))
-        .stderr(Stdio::from(open(err)?))
-        .spawn()
-        .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
-    let start = Instant::now();
-    loop {
-        match child.try_wait().ctx("wait")? {
-            Some(st) => {
-                return Ok(Exec {
-                    code: st.code(),
-                    timed_out: false,
-                })
-            }
-            None if start.elapsed() > timeout => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Ok(Exec {
-                    code: None,
-                    timed_out: true,
-                });
-            }
-            None => std::thread::sleep(Duration::from_millis(10)),
-        }
-    }
+    let mut cmd = Command::new(bin);
+    cmd.args(args).current_dir(cwd).stdin(Stdio::null());
+    let r = exec_to_files(&mut cmd, out, err, append, timeout)?;
+    Ok(Exec {
+        code: r.code,
+        timed_out: r.timed_out,
+    })
 }
 
 fn safe_name(n: &str) -> String {
@@ -885,7 +855,7 @@ fn tail_lines(run_root: &Path, name: &str, n: usize) -> String {
     let (so, se) = out_paths(run_root, name);
     let mut text = String::new();
     for p in [so, se] {
-        text.push_str(&fs::read_to_string(&p).map(|s| s).unwrap_or_default());
+        text.push_str(&fs::read_to_string(&p).unwrap_or_default());
         if !text.is_empty() && !text.ends_with('\n') {
             text.push('\n');
         }

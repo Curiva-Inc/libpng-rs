@@ -12,10 +12,11 @@ pub const ZLIB_TAG: &str = "v1.3.1";
 pub const ZLIB_COMMIT: &str = "51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf";
 
 /// The full PngSuite (Willem van Schaik, 2017jul19 release) and the SHA-256 of its tarball.
-const PNGSUITE_URL: &str = "http://www.schaik.com/pngsuite/PngSuite-2017jul19.tgz";
-const PNGSUITE_SHA256: &str = "0294b244c95a8342c01b00010cf34abdcabc7c6a34fd0fe1bd963917537bfdc8";
+pub const PNGSUITE_URL: &str = "http://www.schaik.com/pngsuite/PngSuite-2017jul19.tgz";
+pub const PNGSUITE_SHA256: &str =
+    "0294b244c95a8342c01b00010cf34abdcabc7c6a34fd0fe1bd963917537bfdc8";
 /// Number of `.png` files in that tarball.
-const PNGSUITE_PNG_COUNT: usize = 176;
+pub const PNGSUITE_PNG_COUNT: usize = 176;
 
 fn expect_no_args(cmd: &str, args: &[String]) -> Result<()> {
     if args.is_empty() {

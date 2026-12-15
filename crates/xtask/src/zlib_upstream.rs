@@ -1074,12 +1074,8 @@ fn exec(
     ld: Option<&Path>,
     timeout: Duration,
 ) -> Result<(Option<i32>, bool)> {
-    let open = |p: &Path| fs::File::create(p).ctx(format!("create {}", p.display()));
     let mut c = Command::new(bin);
-    c.args(args)
-        .current_dir(cwd)
-        .stdout(Stdio::from(open(out)?))
-        .stderr(Stdio::from(open(err)?));
+    c.args(args).current_dir(cwd);
     match stdin {
         Some(p) => {
             c.stdin(Stdio::from(
@@ -1093,21 +1089,8 @@ fn exec(
     if let Some(l) = ld {
         c.env("LD_LIBRARY_PATH", l);
     }
-    let mut child = c
-        .spawn()
-        .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
-    let start = Instant::now();
-    loop {
-        match child.try_wait().ctx("wait")? {
-            Some(st) => return Ok((st.code(), false)),
-            None if start.elapsed() > timeout => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Ok((None, true));
-            }
-            None => std::thread::sleep(Duration::from_millis(5)),
-        }
-    }
+    let r = exec_to_files(&mut c, out, err, false, timeout)?;
+    Ok((r.code, r.timed_out))
 }
 
 fn run_case(c: &Case, b: &Built, timeout: Duration) -> Result<Outcome> {
