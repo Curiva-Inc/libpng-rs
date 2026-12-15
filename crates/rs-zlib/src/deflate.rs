@@ -1167,7 +1167,7 @@ impl Deflater {
             }
             cur_match = self.prev[(cur_match & wmask) as usize] as u32;
             if cur_match > limit {
-                chain_length -= 1;
+                chain_length = chain_length.wrapping_sub(1); // C: unsigned, max_chain 0 wraps (deflateTune accepts 0)
                 if chain_length != 0 {
                     continue;
                 }
