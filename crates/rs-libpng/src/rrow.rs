@@ -27,8 +27,16 @@ pub struct RrowState {
 fn pass_mask(pass: u32, depth: u32, display: bool, png_order: bool) -> u32 {
     let depth = if depth == 1 || depth == 2 { depth } else { 4 };
     let copy = |x: u32| -> bool {
-        let (hi, lo) = if display { (0xff0f_ff33u32, 0xff55_ff00u32) } else { (0x8008_8822u32, 0xaa55_ff00u32) };
-        let v = if pass < 4 { hi >> ((3 - pass) * 8 + (7 - x)) } else { lo >> ((7 - pass) * 8 + (7 - x)) };
+        let (hi, lo) = if display {
+            (0xff0f_ff33u32, 0xff55_ff00u32)
+        } else {
+            (0x8008_8822u32, 0xaa55_ff00u32)
+        };
+        let v = if pass < 4 {
+            hi >> ((3 - pass) * 8 + (7 - x))
+        } else {
+            lo >> ((7 - pass) * 8 + (7 - x))
+        };
         v & 1 != 0
     };
     let mut sum = 0u32;
@@ -62,7 +70,8 @@ fn combine_row_inner(
     if pixel_depth == 0 {
         return Err("internal row logic error");
     }
-    if info_rowbytes != 0 && info_rowbytes != png_rowbytes(pixel_depth as usize, row_width as usize) {
+    if info_rowbytes != 0 && info_rowbytes != png_rowbytes(pixel_depth as usize, row_width as usize)
+    {
         return Err("internal row size calculation error");
     }
     if row_width == 0 {
@@ -105,7 +114,7 @@ fn combine_row_inner(
             let mut si = 0usize;
             loop {
                 let mut m = mask;
-                mask = (m >> 8) | (m << 24);
+                mask = m.rotate_right(8);
                 m &= 0xff;
                 if m != 0 {
                     if m != 0xff {
@@ -204,7 +213,11 @@ pub fn do_read_interlace(row_info: &mut RowInfo, row: &mut [u8], pass: i32, tran
     // `row[idx]` with a negative / out of range index is never dereferenced by the C (it only steps past the start
     // after the last pixel); `rd`/`wr` make that explicit.
     fn rd(row: &[u8], i: isize) -> u8 {
-        if i >= 0 { row.get(i as usize).copied().unwrap_or(0) } else { 0 }
+        if i >= 0 {
+            row.get(i as usize).copied().unwrap_or(0)
+        } else {
+            0
+        }
     }
     fn wr(row: &mut [u8], i: isize, v: u8) {
         if i >= 0 {
@@ -331,8 +344,12 @@ pub fn do_read_interlace(row_info: &mut RowInfo, row: &mut [u8], pass: i32, tran
         }
         _ => {
             let pixel_bytes = usize::from(row_info.pixel_depth >> 3);
-            let mut sp = (width as isize).wrapping_sub(1).wrapping_mul(pixel_bytes as isize);
-            let mut dp = (final_width as isize).wrapping_sub(1).wrapping_mul(pixel_bytes as isize);
+            let mut sp = (width as isize)
+                .wrapping_sub(1)
+                .wrapping_mul(pixel_bytes as isize);
+            let mut dp = (final_width as isize)
+                .wrapping_sub(1)
+                .wrapping_mul(pixel_bytes as isize);
             for _ in 0..width {
                 let mut v = [0u8; 8]; // pixel_depth does not exceed 64
                 let n = pixel_bytes.min(8);
@@ -459,16 +476,24 @@ pub fn init_filter_functions(png: &mut Png) {
     png.rr.read_filter[usize::from(PNG_FILTER_VALUE_UP) - 1] = Some(read_filter_row_up);
     png.rr.read_filter[usize::from(PNG_FILTER_VALUE_AVG) - 1] = Some(read_filter_row_avg);
     if bpp == 1 {
-        png.rr.read_filter[usize::from(PNG_FILTER_VALUE_PAETH) - 1] = Some(read_filter_row_paeth_1byte_pixel);
+        png.rr.read_filter[usize::from(PNG_FILTER_VALUE_PAETH) - 1] =
+            Some(read_filter_row_paeth_1byte_pixel);
     } else {
-        png.rr.read_filter[usize::from(PNG_FILTER_VALUE_PAETH) - 1] = Some(read_filter_row_paeth_multibyte_pixel);
+        png.rr.read_filter[usize::from(PNG_FILTER_VALUE_PAETH) - 1] =
+            Some(read_filter_row_paeth_multibyte_pixel);
     }
 }
 
 /// `png_read_filter_row(pp, row_info, row, prev_row, filter)`; `row`/`prev_row` start at the first data byte. The
 /// dispatch point the simd worker hooks (via `png.rr.read_filter`).
 // C: pngrutil.c:png_read_filter_row
-pub fn read_filter_row(png: &mut Png, row_info: &RowInfo, row: &mut [u8], prev_row: &[u8], filter: u8) {
+pub fn read_filter_row(
+    png: &mut Png,
+    row_info: &RowInfo,
+    row: &mut [u8],
+    prev_row: &[u8],
+    filter: u8,
+) {
     if filter > PNG_FILTER_VALUE_NONE && filter < PNG_FILTER_VALUE_LAST {
         if png.rr.read_filter[0].is_none() {
             init_filter_functions(png);
@@ -483,7 +508,11 @@ impl Png {
     /// `png_read_IDAT_data(png_ptr, output, avail_out)`: loop reading IDATs and decompressing into
     /// `output[..avail_out]`; `output == None` is the NULL form that swallows the rest of the stream.
     // C: pngrutil.c:png_read_IDAT_data
-    pub fn read_idat_data(&mut self, mut output: Option<&mut [u8]>, avail_out: usize) -> Result<()> {
+    pub fn read_idat_data(
+        &mut self,
+        mut output: Option<&mut [u8]>,
+        avail_out: usize,
+    ) -> Result<()> {
         let has_output = output.is_some();
         let mut avail_out = if has_output { avail_out } else { 0 };
         let mut out_pos = 0usize;
@@ -541,7 +570,9 @@ impl Png {
             if ret == Z_STREAM_END {
                 self.mode |= PNG_AFTER_IDAT;
                 self.flags |= PNG_FLAG_ZSTREAM_ENDED;
-                if self.zstream.input.len().saturating_sub(self.zstream.in_pos) > 0 || self.idat_size > 0 {
+                if self.zstream.input.len().saturating_sub(self.zstream.in_pos) > 0
+                    || self.idat_size > 0
+                {
                     self.chunk_benign_error("Extra compressed data")?;
                 }
                 break;
@@ -594,7 +625,10 @@ impl Png {
 
     /// `memset(png_ptr->prev_row, 0, png_ptr->rowbytes + 1)`
     fn clear_prev_row(&mut self) {
-        let n = self.rowbytes.saturating_add(1).min(self.big_prev_row.len().saturating_sub(ROW_OFF));
+        let n = self
+            .rowbytes
+            .saturating_add(1)
+            .min(self.big_prev_row.len().saturating_sub(ROW_OFF));
         if self.big_prev_row.len() >= ROW_OFF {
             for b in self.big_prev_row[ROW_OFF..ROW_OFF + n].iter_mut() {
                 *b = 0;
@@ -618,10 +652,13 @@ impl Png {
                     break;
                 }
                 let p = usize::from(self.pass);
-                self.iwidth = (self.width + u32::from(PNG_PASS_INC[p]) - 1 - u32::from(PNG_PASS_START[p]))
-                    / u32::from(PNG_PASS_INC[p]);
+                self.iwidth =
+                    (self.width + u32::from(PNG_PASS_INC[p]) - 1 - u32::from(PNG_PASS_START[p]))
+                        / u32::from(PNG_PASS_INC[p]);
                 if self.transformations & PNG_INTERLACE == 0 {
-                    self.num_rows = (self.height + u32::from(PNG_PASS_YINC[p]) - 1 - u32::from(PNG_PASS_YSTART[p]))
+                    self.num_rows = (self.height + u32::from(PNG_PASS_YINC[p])
+                        - 1
+                        - u32::from(PNG_PASS_YSTART[p]))
                         / u32::from(PNG_PASS_YINC[p]);
                 } else {
                     break; // libpng deinterlacing sees every row
@@ -644,14 +681,16 @@ impl Png {
         self.init_read_transformations()?;
         if self.interlaced != 0 {
             if self.transformations & PNG_INTERLACE == 0 {
-                self.num_rows = (self.height + u32::from(PNG_PASS_YINC[0]) - 1 - u32::from(PNG_PASS_YSTART[0]))
-                    / u32::from(PNG_PASS_YINC[0]);
+                self.num_rows =
+                    (self.height + u32::from(PNG_PASS_YINC[0]) - 1 - u32::from(PNG_PASS_YSTART[0]))
+                        / u32::from(PNG_PASS_YINC[0]);
             } else {
                 self.num_rows = self.height;
             }
             let p = usize::from(self.pass).min(6);
-            self.iwidth = (self.width + u32::from(PNG_PASS_INC[p]) - 1 - u32::from(PNG_PASS_START[p]))
-                / u32::from(PNG_PASS_INC[p]);
+            self.iwidth =
+                (self.width + u32::from(PNG_PASS_INC[p]) - 1 - u32::from(PNG_PASS_START[p]))
+                    / u32::from(PNG_PASS_INC[p]);
         } else {
             self.num_rows = self.height;
             self.iwidth = self.width;
@@ -693,7 +732,9 @@ impl Png {
         if self.transformations & PNG_FILLER != 0 {
             if self.color_type == PNG_COLOR_TYPE_GRAY {
                 max_pixel_depth = if max_pixel_depth <= 8 { 16 } else { 32 };
-            } else if self.color_type == PNG_COLOR_TYPE_RGB || self.color_type == PNG_COLOR_TYPE_PALETTE {
+            } else if self.color_type == PNG_COLOR_TYPE_RGB
+                || self.color_type == PNG_COLOR_TYPE_PALETTE
+            {
                 max_pixel_depth = if max_pixel_depth <= 32 { 32 } else { 64 };
             }
         }
@@ -705,7 +746,11 @@ impl Png {
             {
                 max_pixel_depth = if max_pixel_depth <= 16 { 32 } else { 64 };
             } else if max_pixel_depth <= 8 {
-                max_pixel_depth = if self.color_type == PNG_COLOR_TYPE_RGB_ALPHA { 32 } else { 24 };
+                max_pixel_depth = if self.color_type == PNG_COLOR_TYPE_RGB_ALPHA {
+                    32
+                } else {
+                    24
+                };
             } else if self.color_type == PNG_COLOR_TYPE_RGB_ALPHA {
                 max_pixel_depth = 64;
             } else {
@@ -714,7 +759,8 @@ impl Png {
         }
 
         if self.transformations & (PNG_USER_TRANSFORM as u32) != 0 {
-            let user_pixel_depth = u32::from(self.user_transform_depth) * u32::from(self.user_transform_channels);
+            let user_pixel_depth =
+                u32::from(self.user_transform_depth) * u32::from(self.user_transform_channels);
             if user_pixel_depth > max_pixel_depth {
                 max_pixel_depth = user_pixel_depth;
             }
@@ -726,7 +772,9 @@ impl Png {
 
         // Align the width on the next larger 8 pixels, add a byte and a pixel for safety.
         let mut row_bytes = (self.width.wrapping_add(7) & !7u32) as usize;
-        row_bytes = png_rowbytes(max_pixel_depth as usize, row_bytes) + 1 + ((max_pixel_depth as usize + 7) >> 3);
+        row_bytes = png_rowbytes(max_pixel_depth as usize, row_bytes)
+            + 1
+            + ((max_pixel_depth as usize + 7) >> 3);
 
         if row_bytes + 48 > self.old_big_row_buf_size {
             self.big_row_buf = Vec::new();
