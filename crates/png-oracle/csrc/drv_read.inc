@@ -236,7 +236,7 @@ uint8_t *DRV_FN(read)(const DReadCase *c, size_t *outlen)
    s->data = c->data; s->len = c->len;
    s->verbose = (c->flags & RF_VERBOSE) != 0;
    s->passes = 1;
-   s->png = png_create_read_struct(PNG_LIBPNG_VER_STRING, s, on_error, on_warning);
+   s->png = png_create_read_struct_2(PNG_LIBPNG_VER_STRING, s, on_error, on_warning, NULL, drv_zalloc, drv_zfree);
    s->info = png_create_info_struct(s->png);
    s->end_info = png_create_info_struct(s->png);
    if (setjmp(png_jmpbuf(s->png)) == 0) {

@@ -1342,9 +1342,17 @@ fn prog_body(log: &Log, sh: &Sh, png: &mut Png, info: &mut Info, c: &ReadCase) -
     sh.borrow_mut().prog_rows_null = c.flags & RF_PROG_ROWS_NULL != 0;
     let post = c.post.clone();
     let flags = c.flags;
+    // The C row callback reads the interlace type from the application's info struct, which libpng has filled in
+    // by then. Here `info` is borrowed by `png_process_data`, so the callbacks track it: set in the info callback (a
+    // feed that delivers the whole file in one `png_process_data` call never returns in between) and re-synced after
+    // each call below.
+    let il_cell: Rc<RefCell<u8>> = Rc::new(RefCell::new(0));
+    let il2 = il_cell.clone();
+    let il1 = il_cell.clone();
     let (l1, s1) = (log.clone(), sh.clone());
     let info_fn: ProgInfoFn = Box::new(move |png: &mut Png, info: &mut Info| {
         tp!(l1, "PI\n");
+        *il1.borrow_mut() = info.interlace_type;
         s1.borrow_mut().info_cb_seen = true;
         dump_info(&l1, png, info, "info")?;
         apply_ops(&l1, &s1, png, info, &post, false)?;

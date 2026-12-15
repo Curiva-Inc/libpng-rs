@@ -130,6 +130,21 @@ static void on_flush(png_structp png)
 }
 
 /* Finish a session: hand the transcript to the caller. */
+/* libpng's own allocations (png_read_png row buffers, progressive row buffers, ...) are uninitialised, and
+ * png_combine_row keeps the destination's padding bits of a partial last byte, so the original's output would depend on
+ * the malloc state (undefined behaviour in the reference, not a behaviour to port). Zeroing allocations make the
+ * reference deterministic; the Rust port allocates zero-filled buffers. Used by every session of the driver. */
+static png_voidp drv_zalloc(png_structp png, png_alloc_size_t n)
+{
+   (void)png;
+   return calloc(1, n ? (size_t)n : 1);
+}
+static void drv_zfree(png_structp png, png_voidp p)
+{
+   (void)png;
+   free(p);
+}
+
 static uint8_t *finish_trace(S *s, size_t *outlen)
 {
    *outlen = s->t.len;

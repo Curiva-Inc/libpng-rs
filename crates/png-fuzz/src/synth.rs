@@ -5,8 +5,9 @@ use crate::pngfile::*;
 use crate::prng::Rng;
 
 pub const ANCILLARY: &[&[u8; 4]] = &[
-    b"gAMA", b"cHRM", b"sRGB", b"iCCP", b"cICP", b"mDCV", b"cLLI", b"sBIT", b"bKGD", b"hIST", b"pHYs", b"oFFs",
-    b"pCAL", b"sCAL", b"sPLT", b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME", b"tRNS", b"PLTE", b"juNk", b"vpAg",
+    b"gAMA", b"cHRM", b"sRGB", b"iCCP", b"cICP", b"mDCV", b"cLLI", b"sBIT", b"bKGD", b"hIST",
+    b"pHYs", b"oFFs", b"pCAL", b"sCAL", b"sPLT", b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME",
+    b"tRNS", b"PLTE", b"juNk", b"vpAg",
 ];
 
 pub fn channels(ctype: u8) -> usize {
@@ -22,7 +23,7 @@ pub fn channels(ctype: u8) -> usize {
 
 pub fn rowbytes(width: u32, depth: u8, ctype: u8) -> usize {
     let pd = depth as usize * channels(ctype);
-    (width as usize * pd + 7) / 8
+    (width as usize * pd).div_ceil(8)
 }
 
 /// Row geometry of each Adam7 pass: (width, height) (zero-size passes omitted).
@@ -33,8 +34,16 @@ pub fn adam7(width: u32, height: u32) -> Vec<(u32, u32)> {
     const YI: [u32; 7] = [8, 8, 8, 4, 4, 2, 2];
     let mut v = Vec::new();
     for p in 0..7 {
-        let w = if width > XS[p] { (width - XS[p] + XI[p] - 1) / XI[p] } else { 0 };
-        let h = if height > YS[p] { (height - YS[p] + YI[p] - 1) / YI[p] } else { 0 };
+        let w = if width > XS[p] {
+            (width - XS[p]).div_ceil(XI[p])
+        } else {
+            0
+        };
+        let h = if height > YS[p] {
+            (height - YS[p]).div_ceil(YI[p])
+        } else {
+            0
+        };
         if w > 0 && h > 0 {
             v.push((w, h));
         }
@@ -51,9 +60,21 @@ fn valid_depth(rng: &mut Rng, ctype: u8) -> u8 {
 }
 
 /// Raw (filtered) image data of a valid image: random pixels, filter type chosen per row.
-pub fn image_data(rng: &mut Rng, width: u32, height: u32, depth: u8, ctype: u8, interlace: u8, npal: usize) -> Vec<u8> {
+pub fn image_data(
+    rng: &mut Rng,
+    width: u32,
+    height: u32,
+    depth: u8,
+    ctype: u8,
+    interlace: u8,
+    npal: usize,
+) -> Vec<u8> {
     let mut out = Vec::new();
-    let passes: Vec<(u32, u32)> = if interlace == 1 { adam7(width, height) } else { vec![(width, height)] };
+    let passes: Vec<(u32, u32)> = if interlace == 1 {
+        adam7(width, height)
+    } else {
+        vec![(width, height)]
+    };
     for (w, h) in passes {
         let rb = rowbytes(w, depth, ctype);
         for _ in 0..h {
@@ -71,11 +92,23 @@ pub fn image_data(rng: &mut Rng, width: u32, height: u32, depth: u8, ctype: u8, 
 }
 
 fn text_key(rng: &mut Rng) -> Vec<u8> {
-    let names: &[&[u8]] = &[b"Title", b"Author", b"Comment", b"Software", b"Description", b"Raw profile type exif"];
+    let names: &[&[u8]] = &[
+        b"Title",
+        b"Author",
+        b"Comment",
+        b"Software",
+        b"Description",
+        b"Raw profile type exif",
+    ];
     let mut k = rng.pick(names).to_vec();
     if rng.chance(1, 8) {
         k.push(b' ');
-        k.extend_from_slice(&rng.rbytes(4).iter().map(|b| b'a' + b % 26).collect::<Vec<_>>());
+        k.extend_from_slice(
+            &rng.rbytes(4)
+                .iter()
+                .map(|b| b'a' + b % 26)
+                .collect::<Vec<_>>(),
+        );
     }
     k
 }
@@ -118,7 +151,11 @@ pub fn ancillary_body(rng: &mut Rng, ty: &[u8; 4], ctype: u8, depth: u8, npal: u
             let base = [31270u32, 32900, 64000, 33000, 30000, 60000, 15000, 6000];
             let mut v = Vec::new();
             for (i, b) in base.iter().enumerate() {
-                let x = if rng.chance(1, 6) { rng.below(100000) as u32 } else { *b };
+                let x = if rng.chance(1, 6) {
+                    rng.below(100000) as u32
+                } else {
+                    *b
+                };
                 let _ = i;
                 v.extend(be32(x));
             }
@@ -133,7 +170,12 @@ pub fn ancillary_body(rng: &mut Rng, ty: &[u8; 4], ctype: u8, depth: u8, npal: u
             v.extend(zlib_stored(&prof));
             v
         }
-        b"cICP" => vec![*rng.pick(&[1u8, 9, 12, 0]), *rng.pick(&[1u8, 13, 16, 18, 0]), 0, rng.below(2) as u8],
+        b"cICP" => vec![
+            *rng.pick(&[1u8, 9, 12, 0]),
+            *rng.pick(&[1u8, 13, 16, 18, 0]),
+            0,
+            rng.below(2) as u8,
+        ],
         b"mDCV" => {
             let mut v = Vec::new();
             for _ in 0..8 {
@@ -259,18 +301,30 @@ pub fn ancillary_body(rng: &mut Rng, ty: &[u8; 4], ctype: u8, depth: u8, npal: u
             v
         }
         b"eXIf" => {
-            let mut v = if rng.chance(1, 2) { b"MM\0*".to_vec() } else { b"II*\0".to_vec() };
+            let mut v = if rng.chance(1, 2) {
+                b"MM\0*".to_vec()
+            } else {
+                b"II*\0".to_vec()
+            };
             v.extend(rng.rbytes(30));
             v
         }
         b"tIME" => {
             let mut v = be16(*rng.pick(&[2026u16, 1999, 0, 65535]));
-            v.extend_from_slice(&[1 + rng.below(13) as u8, 1 + rng.below(32) as u8, rng.below(25) as u8, rng.below(61) as u8, rng.below(62) as u8]);
+            v.extend_from_slice(&[
+                1 + rng.below(13) as u8,
+                1 + rng.below(32) as u8,
+                rng.below(25) as u8,
+                rng.below(61) as u8,
+                rng.below(62) as u8,
+            ]);
             v
         }
         b"tRNS" => match ctype {
             0 => be16(rng.below(1 << depth.min(16)) as u16),
-            2 => (0..3).flat_map(|_| be16(rng.below(1 << depth.min(16)) as u16)).collect(),
+            2 => (0..3)
+                .flat_map(|_| be16(rng.below(1 << depth.min(16)) as u16))
+                .collect(),
             3 => (0..rng.below(npal + 1)).map(|_| rng.byte()).collect(),
             _ => rng.rbytes(8),
         },
@@ -289,7 +343,11 @@ pub fn synth_png(rng: &mut Rng) -> Vec<u8> {
     let width = 1 + rng.below(wmax) as u32;
     let height = 1 + rng.below(hmax) as u32;
     let interlace = rng.below(2) as u8;
-    let npal = if ctype == 3 { 1 + rng.below(1usize << depth.min(8)) } else { 0 };
+    let npal = if ctype == 3 {
+        1 + rng.below(1usize << depth.min(8))
+    } else {
+        0
+    };
     let mut chunks = vec![ihdr(width, height, depth, ctype, interlace)];
     let mut pre = Vec::new();
     let mut post = Vec::new();
@@ -316,10 +374,16 @@ pub fn synth_png(rng: &mut Rng) -> Vec<u8> {
     }
     chunks.extend(pre);
     if ctype == 3 {
-        chunks.push(Chunk::new(b"PLTE", (0..npal * 3).map(|_| rng.byte()).collect()));
+        chunks.push(Chunk::new(
+            b"PLTE",
+            (0..npal * 3).map(|_| rng.byte()).collect(),
+        ));
     } else if (ctype == 2 || ctype == 6) && rng.chance(1, 4) {
         let n = 1 + rng.below(256);
-        chunks.push(Chunk::new(b"PLTE", (0..n * 3).map(|_| rng.byte()).collect()));
+        chunks.push(Chunk::new(
+            b"PLTE",
+            (0..n * 3).map(|_| rng.byte()).collect(),
+        ));
     }
     for t in [b"tRNS", b"bKGD", b"hIST"] {
         if rng.chance(1, 3) && (t != b"hIST" || ctype == 3) {
@@ -328,8 +392,16 @@ pub fn synth_png(rng: &mut Rng) -> Vec<u8> {
     }
     let raw = image_data(rng, width, height, depth, ctype, interlace, npal);
     let z = zlib_stored(&raw);
-    let piece = if rng.chance(1, 3) { 1 + rng.below(40) } else { 0 };
-    let mut tmp = Parsed { sig: SIG.to_vec(), chunks: Vec::new(), tail: Vec::new() };
+    let piece = if rng.chance(1, 3) {
+        1 + rng.below(40)
+    } else {
+        0
+    };
+    let mut tmp = Parsed {
+        sig: SIG.to_vec(),
+        chunks: Vec::new(),
+        tail: Vec::new(),
+    };
     set_idat_stream(&mut tmp, &z, piece);
     chunks.extend(tmp.chunks);
     chunks.extend(post);

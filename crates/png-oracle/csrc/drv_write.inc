@@ -80,7 +80,7 @@ uint8_t *DRV_FN(write)(const DWriteCase *c, size_t *tracelen, uint8_t **bytes, s
    s->is_write = 1;
    s->passes = 1;
    s->verbose = (c->flags & WF_VERBOSE) != 0;
-   s->png = png_create_write_struct(PNG_LIBPNG_VER_STRING, s, on_error, on_warning);
+   s->png = png_create_write_struct_2(PNG_LIBPNG_VER_STRING, s, on_error, on_warning, NULL, drv_zalloc, drv_zfree);
    s->info = png_create_info_struct(s->png);
    s->end_info = png_create_info_struct(s->png);
    if (setjmp(png_jmpbuf(s->png)) == 0) {

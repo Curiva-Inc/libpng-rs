@@ -47,6 +47,7 @@ dependencies = [
 name = "png-fuzz"
 version = "0.1.0"
 dependencies = [
+ "png-difftest",
  "png-oracle",
  "rs-libpng",
 ]
