@@ -509,17 +509,17 @@ impl Png {
 
         // Tell libpng to strip 16-bit/color files down to 8 bits per color.
         if transforms & PNG_TRANSFORM_SCALE_16 != 0 {
-            self.set_scale_16();
+            self.set_scale_16()?;
         }
 
         // If both SCALE and STRIP are required pngrtran will effectively cancel the latter by doing SCALE first.
         if transforms & PNG_TRANSFORM_STRIP_16 != 0 {
-            self.set_strip_16();
+            self.set_strip_16()?;
         }
 
         // Strip alpha bytes from the input data without combining with the background (not recommended).
         if transforms & PNG_TRANSFORM_STRIP_ALPHA != 0 {
-            self.set_strip_alpha();
+            self.set_strip_alpha()?;
         }
 
         // Extract multiple pixels with bit depths of 1, 2, or 4 from a single byte into separate bytes.
@@ -534,7 +534,7 @@ impl Png {
 
         // Expand paletted colors into true RGB triplets, grayscale to 8 bits, tRNS to alpha.
         if transforms & PNG_TRANSFORM_EXPAND != 0 {
-            self.set_expand();
+            self.set_expand()?;
         }
 
         // We don't handle background color or gamma transformation or quantizing.
@@ -572,12 +572,12 @@ impl Png {
 
         // Added at libpng-1.2.41: expand grayscale image to RGB
         if transforms & PNG_TRANSFORM_GRAY_TO_RGB != 0 {
-            self.set_gray_to_rgb();
+            self.set_gray_to_rgb()?;
         }
 
         // Added at libpng-1.5.4
         if transforms & PNG_TRANSFORM_EXPAND_16 != 0 {
-            self.set_expand_16();
+            self.set_expand_16()?;
         }
 
         // We don't handle adding filler bytes.
