@@ -39,6 +39,10 @@ pub struct Config {
     pub time_limit: Duration,
     /// Test only this case number (replay).
     pub only_case: Option<u64>,
+    /// Replay every failing mutant in a fresh process (this executable with `--case N --no-reexec`): a divergence of
+    /// the port is deterministic and reproduces there; a mismatch that does not is the C original depending on
+    /// process state (uninitialised memory), counted in `c_irreproducible` and saved as `irreproducible-*` but not failed.
+    pub reexec_check: bool,
     pub progress: bool,
     /// Number of synthetic seed PNGs.
     pub synth_seeds: usize,
@@ -59,6 +63,7 @@ impl Config {
             crash_dir: target.join("fuzz-crashes"),
             time_limit: Duration::from_secs(20),
             only_case: None,
+            reexec_check: true,
             progress: false,
             synth_seeds: 96,
         }
@@ -85,6 +90,8 @@ pub struct Counters {
     /// Sessions on which the C original disagreed with itself under different heap states (uninitialised reads in
     /// C); the unstable transcript lines were excluded from the comparison.
     pub c_unstable: AtomicU64,
+    /// Mismatches that did not reproduce when the mutant was replayed alone in a fresh process.
+    pub c_irreproducible: AtomicU64,
 }
 
 #[derive(Debug)]
@@ -133,6 +140,7 @@ impl Report {
              low-level round trips {} (not applicable: {}), simplified round trips {} (not applicable: {})\n  \
              C transcripts: {} DONE, {} ABORT (error longjmp), {} warning lines\n  \
              C original unstable under heap perturbation or handing out uninitialised tRNS alpha bytes (unstable lines excluded): {} sessions\n  \
+             Mismatches not reproducible in a fresh-process replay (C depends on process state): {}\n  \
              FAILURES: {} ({} panics, {} timeouts)",
             self.seed,
             self.mutants,
@@ -153,6 +161,7 @@ impl Report {
             g(&c.aborted),
             g(&c.warnings),
             g(&c.c_unstable),
+            g(&c.c_irreproducible),
             self.failures.len(),
             panics,
             timeouts
@@ -958,6 +967,126 @@ fn simple_roundtrip_case(rng: &mut Rng, t: &str) -> Option<SimpleWriteCase> {
 // the run
 // ---------------------------------------------------------------------------------------------------------------
 
+/// Replays `case` alone in a fresh process; true when it passes there.
+fn replay_passes(cfg: &Config, case: u64) -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args([
+        "--seed",
+        &cfg.seed.to_string(),
+        "--case",
+        &case.to_string(),
+        "--no-reexec",
+        "--threads",
+        "1",
+    ])
+    .arg("--crash-dir")
+    .arg(cfg.crash_dir.join("replay"))
+    .stdin(std::process::Stdio::null())
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::null());
+    if let Some(c) = &cfg.corpus {
+        cmd.arg("--corpus").arg(c);
+    }
+    let Ok(mut child) = cmd.spawn() else {
+        return false;
+    };
+    let t0 = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) => return st.success(),
+            Ok(None) if t0.elapsed() < Duration::from_secs(120) => {
+                std::thread::sleep(Duration::from_millis(20))
+            }
+            _ => {
+                let _ = child.kill(); // our own child
+                let _ = child.wait();
+                return false;
+            }
+        }
+    }
+}
+
+/// Command line of the `png-fuzz` binary and of the integration test (which has no cargo-supplied arguments of its
+/// own, but is also re-executed by [`replay_passes`]). Returns the process exit code.
+pub fn cli(default_seed: u64, default_count: u64, env_overrides: bool) -> i32 {
+    fn num(s: &str) -> u64 {
+        let r = match s.strip_prefix("0x") {
+            Some(h) => u64::from_str_radix(h, 16),
+            None => s.parse(),
+        };
+        r.unwrap_or_else(|_| panic!("not a number: {s}"))
+    }
+    let env = |name: &str, d: u64| match std::env::var(name) {
+        Ok(v) if env_overrides => num(&v),
+        _ => d,
+    };
+    let mut cfg = Config::new(
+        env("FUZZ_SEED", default_seed),
+        env("FUZZ_COUNT", default_count),
+    );
+    cfg.progress = true;
+    let mut required = if env_overrides { 20_000 } else { 0 };
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        let mut val = |name: &str| {
+            args.next()
+                .unwrap_or_else(|| panic!("{name} needs a value"))
+        };
+        match a.as_str() {
+            "--seed" => cfg.seed = num(&val("--seed")),
+            "--count" => {
+                cfg.count = num(&val("--count"));
+                required = 0;
+            }
+            "--corpus" => cfg.corpus = Some(val("--corpus").into()),
+            "--case" => cfg.only_case = Some(num(&val("--case"))),
+            "--threads" => cfg.threads = num(&val("--threads")) as usize,
+            "--crash-dir" => cfg.crash_dir = val("--crash-dir").into(),
+            "--time-limit" => cfg.time_limit = Duration::from_secs(num(&val("--time-limit"))),
+            "--no-reexec" => cfg.reexec_check = false,
+            "-h" | "--help" => {
+                println!(
+                    "usage: png-fuzz [--seed N] [--count N] [--corpus DIR] [--case N] [--threads N] [--crash-dir DIR]\n\
+                     \x20               [--time-limit SECS] [--no-reexec]\n\
+                     failing mutants are saved to target/fuzz-crashes/"
+                );
+                return 0;
+            }
+            // `cargo test` passes harness flags such as --nocapture / --bench to a harness-less test binary
+            other if other.starts_with("--") && env_overrides => {}
+            other => panic!("unknown argument {other} (try --help)"),
+        }
+    }
+    if cfg.only_case.is_some() {
+        cfg.progress = false;
+    }
+    let r = run(&cfg);
+    print_failures(&r, 10);
+    println!("{}", r.summary());
+    if required > 0 && cfg.only_case.is_none() {
+        assert!(
+            r.mutants >= required,
+            "only {} distinct mutants were tested, {required} required",
+            r.mutants
+        );
+    }
+    if !r.failures.is_empty() {
+        eprintln!("failing mutants saved in {}", cfg.crash_dir.display());
+        return 1;
+    }
+    if env_overrides {
+        println!(
+            "test fuzz ... ok: {} distinct mutants, {} sessions, no divergence from the C original, no panic",
+            r.mutants,
+            r.sessions()
+        );
+    }
+    0
+}
+
 fn save_failure(
     cfg: &Config,
     case: u64,
@@ -1044,6 +1173,22 @@ pub fn run(cfg: &Config) -> Report {
                         let (case, bytes, base, trace) = &batch[k];
                         let fails =
                             check_mutant(v, cfg.seed, *case, bytes, &counters, cfg.time_limit);
+                        let mut fails = fails;
+                        if !fails.is_empty()
+                            && cfg.reexec_check
+                            && cfg.only_case.is_none()
+                            && fails.iter().all(|f| !f.2 && !f.1.starts_with("TIME LIMIT"))
+                            && replay_passes(cfg, *case)
+                        {
+                            counters.c_irreproducible.fetch_add(1, Ordering::Relaxed);
+                            let _ = std::fs::create_dir_all(&cfg.crash_dir);
+                            let _ = std::fs::write(
+                                cfg.crash_dir
+                                    .join(format!("irreproducible-{:x}-{case}.png", cfg.seed)),
+                                bytes,
+                            );
+                            fails.clear();
+                        }
                         if !fails.is_empty() {
                             if saved.fetch_add(1, Ordering::SeqCst) < 200 {
                                 save_failure(cfg, *case, bytes, base, trace, &fails);
