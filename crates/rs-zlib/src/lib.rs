@@ -16,7 +16,9 @@ pub mod compress;
 pub mod consts;
 pub mod crc32;
 pub mod deflate;
+pub mod gzfile;
 pub mod gzheader;
+pub mod infback;
 pub mod inffast;
 pub mod inflate;
 pub mod inftrees;
@@ -29,6 +31,8 @@ pub use crc32::{crc32, crc32_combine, crc32_combine_gen, crc32_combine_op, crc32
 pub use consts::*;
 pub use compress::{compress, compress2, compress_bound};
 pub use deflate::Deflater;
+pub use gzfile::{GzFile, GzIo};
 pub use gzheader::GzHeader;
+pub use infback::{BackResult, InflateBack};
 pub use inflate::Inflater;
 pub use uncompress::{uncompress, uncompress2};

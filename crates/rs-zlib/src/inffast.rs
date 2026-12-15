@@ -8,6 +8,20 @@ impl Inflater {
     // `io.put - (start - io.left)`.
     #[allow(unused_assignments)] // the C also bumps `from` after the last byte of a window run
     pub(crate) fn inflate_fast(&mut self, input: &[u8], output: &mut [u8], io: &mut Io, start: u32) {
+        self.inflate_fast_ex(input, output, io, start, false)
+    }
+
+    // C: inffast.c:inflate_fast. `win_is_out`: the window IS the output buffer (inflateBack: `state->window` is
+    // both), so window reads go to `output`.
+    #[allow(unused_assignments)]
+    pub(crate) fn inflate_fast_ex(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+        io: &mut Io,
+        start: u32,
+        win_is_out: bool,
+    ) {
         // copy state to local variables
         let next_end = io.next + io.have as usize;
         let put_end = io.put + io.left as usize;
@@ -33,7 +47,16 @@ impl Inflater {
         };
         let lmask: u64 = ((1u32 << self.lenbits) - 1) as u64;
         let dmask: u64 = ((1u32 << self.distbits) - 1) as u64;
-        let window = &self.window;
+        let window: &[u8] = if win_is_out { &[] } else { &self.window };
+        macro_rules! winb {
+            ($i:expr) => {
+                if win_is_out {
+                    output[$i]
+                } else {
+                    window[$i]
+                }
+            };
+        }
         let sane = self.sane;
         let mut new_mode: Option<Mode> = None;
         let mut new_msg: Option<&'static str> = None;
@@ -125,7 +148,7 @@ impl Inflater {
                                         // some from window
                                         len -= op;
                                         loop {
-                                            output[out] = window[from];
+                                            output[out] = winb!(from);
                                             out += 1;
                                             from += 1;
                                             op -= 1;
@@ -144,7 +167,7 @@ impl Inflater {
                                         // some from end of window
                                         len -= op;
                                         loop {
-                                            output[out] = window[from];
+                                            output[out] = winb!(from);
                                             out += 1;
                                             from += 1;
                                             op -= 1;
@@ -158,7 +181,7 @@ impl Inflater {
                                             op = wnext;
                                             len -= op;
                                             loop {
-                                                output[out] = window[from];
+                                                output[out] = winb!(from);
                                                 out += 1;
                                                 from += 1;
                                                 op -= 1;
@@ -177,7 +200,7 @@ impl Inflater {
                                         // some from window
                                         len -= op;
                                         loop {
-                                            output[out] = window[from];
+                                            output[out] = winb!(from);
                                             out += 1;
                                             from += 1;
                                             op -= 1;
@@ -191,18 +214,18 @@ impl Inflater {
                                 }
                                 while len > 2 {
                                     for _ in 0..3 {
-                                        output[out] = if from_window { window[from] } else { output[from] };
+                                        output[out] = if from_window { winb!(from) } else { output[from] };
                                         out += 1;
                                         from += 1;
                                     }
                                     len -= 3;
                                 }
                                 if len != 0 {
-                                    output[out] = if from_window { window[from] } else { output[from] };
+                                    output[out] = if from_window { winb!(from) } else { output[from] };
                                     out += 1;
                                     from += 1;
                                     if len > 1 {
-                                        output[out] = if from_window { window[from] } else { output[from] };
+                                        output[out] = if from_window { winb!(from) } else { output[from] };
                                         out += 1;
                                         from += 1;
                                     }

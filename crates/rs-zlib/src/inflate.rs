@@ -262,7 +262,7 @@ impl Inflater {
     }
 
     // C: inflate.c:fixedtables
-    fn fixedtables(&mut self) {
+    pub(crate) fn fixedtables(&mut self) {
         self.lencode = CodeRef::LenFix;
         self.lenbits = 9;
         self.distcode = CodeRef::DistFix;
