@@ -1,0 +1,11 @@
+[package]
+name = "png-progs"
+description = "Rust ports of libpng's test programs (pngtest, contrib/libtests) and contrib/examples."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rs-libpng = { path = "../rs-libpng" }
+rs-zlib = { path = "../rs-zlib" }

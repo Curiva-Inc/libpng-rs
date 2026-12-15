@@ -1,0 +1,7 @@
+target/
+oracle/
+third_party/
+.gauntlet/
+*.bk
+/out-*/
+/work/

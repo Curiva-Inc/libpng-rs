@@ -1,0 +1,14 @@
+[package]
+name = "png-oracle"
+description = "The original C libpng 1.6.59 + zlib 1.3.1 (pinned, fetched by `cargo xtask fetch-oracle`) compiled for differential testing; two configurations (default prebuilt and full-feature). Never linked into the port."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[dependencies]
+libc = "0.2"
+
+[build-dependencies]
+cc = "1"

@@ -1,0 +1,11 @@
+[package]
+name = "png-tools"
+description = "Rust ports of the programs in libpng's contrib/tools, contrib/pngminus and contrib/gregbook."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rs-libpng = { path = "../rs-libpng" }
+rs-zlib = { path = "../rs-zlib" }

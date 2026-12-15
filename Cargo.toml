@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/rs-zlib", "crates/zlib-capi",
+  "crates/rs-libpng", "crates/png-capi",
+  "crates/png-oracle", "crates/png-difftest", "crates/png-fuzz",
+  "crates/png-tools", "crates/png-progs",
+  "crates/xtask",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Zlib AND libpng-2.0"
+repository = "https://github.com/Curiva-Inc/libpng-rs"
+
+[profile.release]
+opt-level = 3
+debug = false
+
+[profile.test]
+opt-level = 2

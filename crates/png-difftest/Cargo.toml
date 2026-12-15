@@ -1,0 +1,12 @@
+[package]
+name = "png-difftest"
+description = "Differential tests: rs-libpng against the original C libpng (png-oracle)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rs-libpng = { path = "../rs-libpng" }
+rs-zlib = { path = "../rs-zlib" }
+png-oracle = { path = "../png-oracle" }

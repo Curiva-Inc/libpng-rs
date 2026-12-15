@@ -1,0 +1,11 @@
+[package]
+name = "png-fuzz"
+description = "Fixed-seed mutation fuzzing of rs-libpng against the C oracle."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rs-libpng = { path = "../rs-libpng" }
+png-oracle = { path = "../png-oracle" }
