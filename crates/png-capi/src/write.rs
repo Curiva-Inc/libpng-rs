@@ -1,14 +1,13 @@
 //! pngwrite.c / pngwutil.c exports: `png_write_info*`, `png_write_row(s)`, `png_write_image`, `png_write_end`,
-//! `png_write_png`, `png_write_chunk*`, `png_write_sig`, `png_set_filter`, `png_set_compression_*`,
-//! `png_set_text_compression_*`, `png_set_flush`/`png_write_flush`, `png_convert_from_*`.
+//! `png_write_png`, `png_write_chunk*`, `png_write_sig`, `png_set_filter`,
+//! `png_set_flush`/`png_write_flush`. (The compression setters and `png_convert_from_*` are exported by `info_set`.)
 //!
 //! Input rows are application memory of `PNG_ROWBYTES(usr_channels * usr_bit_depth, usr_width)` bytes (the user format
 //! the write transforms start from); a NULL row pointer becomes an empty slice, which the core only reads when the row
 //! is not skipped by interlace handling (C would crash there).
 use crate::ffi::*;
 use crate::util::*;
-use rs_libpng::write::Tm;
-use rs_libpng::{png_rowbytes, Png, Time};
+use rs_libpng::{png_rowbytes, Png};
 use std::os::raw::{c_int, c_void};
 
 /// Bytes of one input row of the writer.
@@ -63,26 +62,6 @@ pub unsafe extern "C" fn png_write_end(png_ptr: png_structp, info_ptr: png_infop
     })
 }
 
-// C: pngwrite.c:png_convert_from_struct_tm
-#[no_mangle]
-pub unsafe extern "C" fn png_convert_from_struct_tm(ptime: *mut Time, ttime: *const libc::tm) {
-    if ptime.is_null() || ttime.is_null() {
-        return;
-    }
-    let t = &*ttime;
-    let tm = Tm { tm_sec: t.tm_sec, tm_min: t.tm_min, tm_hour: t.tm_hour, tm_mday: t.tm_mday, tm_mon: t.tm_mon, tm_year: t.tm_year, tm_wday: t.tm_wday, tm_yday: t.tm_yday, tm_isdst: t.tm_isdst };
-    rs_libpng::write::convert_from_struct_tm(&mut *ptime, &tm);
-}
-
-// C: pngwrite.c:png_convert_from_time_t
-#[no_mangle]
-pub unsafe extern "C" fn png_convert_from_time_t(ptime: *mut Time, ttime: libc::time_t) {
-    if ptime.is_null() {
-        return;
-    }
-    rs_libpng::write::convert_from_time_t(&mut *ptime, ttime as i64);
-}
-
 // C: pngwrite.c:png_write_rows
 #[no_mangle]
 pub unsafe extern "C" fn png_write_rows(png_ptr: png_structp, row: *mut *mut u8, num_rows: u32) {
@@ -134,30 +113,6 @@ pub unsafe extern "C" fn png_write_flush(png_ptr: png_structp) {
 pub unsafe extern "C" fn png_set_filter(png_ptr: png_structp, method: c_int, filters: c_int) {
     api(png_ptr, (), |s| s.png.set_filter(method, filters))
 }
-
-macro_rules! zlib_setter {
-    ($name:ident, $method:ident, $c:literal) => {
-        #[doc = $c]
-        #[no_mangle]
-        pub unsafe extern "C" fn $name(png_ptr: png_structp, value: c_int) {
-            // (the window bits / method setters may warn, and the warning handler may longjmp)
-            api(png_ptr, (), |s| {
-                s.png.$method(value);
-                Ok(())
-            })
-        }
-    };
-}
-zlib_setter!(png_set_compression_level, set_compression_level, "C: pngwrite.c:png_set_compression_level");
-zlib_setter!(png_set_compression_mem_level, set_compression_mem_level, "C: pngwrite.c:png_set_compression_mem_level");
-zlib_setter!(png_set_compression_strategy, set_compression_strategy, "C: pngwrite.c:png_set_compression_strategy");
-zlib_setter!(png_set_compression_window_bits, set_compression_window_bits, "C: pngwrite.c:png_set_compression_window_bits");
-zlib_setter!(png_set_compression_method, set_compression_method, "C: pngwrite.c:png_set_compression_method");
-zlib_setter!(png_set_text_compression_level, set_text_compression_level, "C: pngwrite.c:png_set_text_compression_level");
-zlib_setter!(png_set_text_compression_mem_level, set_text_compression_mem_level, "C: pngwrite.c:png_set_text_compression_mem_level");
-zlib_setter!(png_set_text_compression_strategy, set_text_compression_strategy, "C: pngwrite.c:png_set_text_compression_strategy");
-zlib_setter!(png_set_text_compression_window_bits, set_text_compression_window_bits, "C: pngwrite.c:png_set_text_compression_window_bits");
-zlib_setter!(png_set_text_compression_method, set_text_compression_method, "C: pngwrite.c:png_set_text_compression_method");
 
 // C: pngwrite.c:png_write_png
 #[no_mangle]
