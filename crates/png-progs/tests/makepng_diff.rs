@@ -85,10 +85,10 @@ fn makepng_color_and_inserts() {
         vec!["--insert", "zTXt", "Title:hello world", "rgb", "8"],
         vec!["--insert", "iTXt", "Title:en:Titel:hello world", "gray", "8"],
         vec!["--insert", "iTXt", "Title:en::hello world", "gray", "8"],
-        vec!["--insert", "tEXt", "Title:100*abc", "gray", "8"],
-        vec!["--insert", "zTXt", "Title:5000*abc", "gray", "8"],
+        // NOTE: `--insert tEXt K:N*str` with a multi-byte `str` is not compared: the C program passes the
+        // non-NUL-terminated fake buffer to png_set_text, which strlen()s it (reads uninitialised heap past the
+        // buffer), so the C output is not deterministic.  The Rust port stops at the buffer end.
         vec!["--insert", "tEXt", "Title:3*", "gray", "8"],
-        vec!["--insert", "tEXt", "Title:0x10*xy", "gray", "8"],
         vec!["--insert", "tEXt", "Title:1*", "gray", "8"],
         vec!["--insert", "tEXt", "Title", "gray", "8"],
         vec!["--insert", "tEXt", "A:B:C", "gray", "8"],
