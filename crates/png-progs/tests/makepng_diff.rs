@@ -7,7 +7,10 @@ use progsc_util::*;
 fn c_prog() -> std::path::PathBuf {
     build_c_patched(
         "makepng",
-        &[("   else switch (channels_of_type(color_type))", "   else if (colors[0] == 0) switch (channels_of_type(color_type))")],
+        &[(
+            "   else switch (channels_of_type(color_type))",
+            "   else if (colors[0] == 0) switch (channels_of_type(color_type))",
+        )],
     )
 }
 
@@ -18,7 +21,11 @@ fn s(v: &[&str]) -> Vec<String> {
 fn compare(c: &std::path::Path, rs: &std::path::Path, tag: &str, args: &[String]) {
     // stdout mode
     let ((ca, cf), (ra, rf)) = run_pair(c, rs, tag, b"", &|_| args.to_vec());
-    assert_eq!(ca, ra, "{tag} {args:?}: stdout-mode C vs Rust differ (code {:?}/{:?})", ca.code, ra.code);
+    assert_eq!(
+        ca, ra,
+        "{tag} {args:?}: stdout-mode C vs Rust differ (code {:?}/{:?})",
+        ca.code, ra.code
+    );
     assert_eq!(cf, rf, "{tag} {args:?}: files differ");
     // file mode: output name appended as the last argument
     let mut fa = args.to_vec();
@@ -32,7 +39,21 @@ fn compare(c: &std::path::Path, rs: &std::path::Path, tag: &str, args: &[String]
 fn makepng_all_formats_and_options() {
     let c = c_prog();
     let rs = rust_bin!("makepng");
-    let types = ["gray", "palette", "rgb", "gray-alpha", "rgb-alpha", "0", "2", "3", "4", "6", "1", "5", "7"];
+    let types = [
+        "gray",
+        "palette",
+        "rgb",
+        "gray-alpha",
+        "rgb-alpha",
+        "0",
+        "2",
+        "3",
+        "4",
+        "6",
+        "1",
+        "5",
+        "7",
+    ];
     let depths = ["1", "2", "4", "8", "16", "3", "32"];
     let opts: [&[&str]; 8] = [
         &[],
@@ -83,7 +104,13 @@ fn makepng_color_and_inserts() {
         vec!["--color=70000", "gray", "16"],
         vec!["--insert", "tEXt", "Title:hello world", "gray", "8"],
         vec!["--insert", "zTXt", "Title:hello world", "rgb", "8"],
-        vec!["--insert", "iTXt", "Title:en:Titel:hello world", "gray", "8"],
+        vec![
+            "--insert",
+            "iTXt",
+            "Title:en:Titel:hello world",
+            "gray",
+            "8",
+        ],
         vec!["--insert", "iTXt", "Title:en::hello world", "gray", "8"],
         // NOTE: `--insert tEXt K:N*str` with a multi-byte `str` is not compared: the C program passes the
         // non-NUL-terminated fake buffer to png_set_text, which strlen()s it (reads uninitialised heap past the
@@ -109,7 +136,13 @@ fn makepng_color_and_inserts() {
         vec!["--insert", "iCCP", "name:2*abcd", "rgb", "8"],
         vec!["--insert", "iCCP", "name:3*", "rgb", "8"],
         vec!["--insert", "iCCP", "name:foo", "rgb", "8"],
-        vec!["--insert", "iCCP", "name:<definitely-not-a-file", "rgb", "8"],
+        vec![
+            "--insert",
+            "iCCP",
+            "name:<definitely-not-a-file",
+            "rgb",
+            "8",
+        ],
         vec!["--insert", "iCCP", "name:<Cargo.toml", "rgb", "8"],
         vec!["--insert", "tEXt", "k:<Cargo.toml", "gray", "8"],
         vec!["--insert", "tEXt", "k:<definitely-not-a-file", "gray", "8"],
@@ -117,7 +150,9 @@ fn makepng_color_and_inserts() {
         vec!["--insert", "bKGD", "a", "gray", "8"],
         vec!["--insert", "abc", "a", "gray", "8"],
         vec!["--insert", "tEXt1", "a", "gray", "8"],
-        vec!["--insert", "tEXt", "a", "--insert", "zTXt", "b:c", "--sRGB", "gray", "8"],
+        vec![
+            "--insert", "tEXt", "a", "--insert", "zTXt", "b:c", "--sRGB", "gray", "8",
+        ],
         vec!["--bogus", "gray", "8"],
         vec!["gray", "8", "extra", "file.png"],
         vec!["gray"],

@@ -11,7 +11,10 @@ use std::sync::Mutex;
 
 /// Repository root (the worktree root).
 pub fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap()
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
 }
 
 /// `oracle/libpng` (the pinned C original; shared through the main checkout).
@@ -63,11 +66,17 @@ pub fn build_c_patched(name: &str, patches: &[(&str, &str)]) -> PathBuf {
     let outdir = target_dir().join("progs-c");
     std::fs::create_dir_all(&outdir).unwrap();
     let out = outdir.join(name);
-    let mut src = oracle_src().join("contrib/libtests").join(format!("{name}.c"));
+    let mut src = oracle_src()
+        .join("contrib/libtests")
+        .join(format!("{name}.c"));
     if !patches.is_empty() {
         let mut text = std::fs::read_to_string(&src).unwrap();
         for (from, to) in patches {
-            assert_eq!(text.matches(from).count(), 1, "patch text must match exactly once: {from}");
+            assert_eq!(
+                text.matches(from).count(),
+                1,
+                "patch text must match exactly once: {from}"
+            );
             text = text.replace(from, to);
         }
         let psrc = outdir.join(format!("{name}-patched.c"));
@@ -81,7 +90,13 @@ pub fn build_c_patched(name: &str, patches: &[(&str, &str)]) -> PathBuf {
     if !newer {
         let tmp = outdir.join(format!("{name}.{}.tmp", std::process::id()));
         let o = Command::new("gcc")
-            .args(["-O2", "-ffp-contract=off", "-DPNG_FREESTANDING_TESTS", "-w", "-I"])
+            .args([
+                "-O2",
+                "-ffp-contract=off",
+                "-DPNG_FREESTANDING_TESTS",
+                "-w",
+                "-I",
+            ])
             .arg(&inc)
             .arg("-o")
             .arg(&tmp)
@@ -91,7 +106,11 @@ pub fn build_c_patched(name: &str, patches: &[(&str, &str)]) -> PathBuf {
             .arg("-lm")
             .output()
             .expect("run gcc");
-        assert!(o.status.success(), "gcc {name}.c failed:\n{}", String::from_utf8_lossy(&o.stderr));
+        assert!(
+            o.status.success(),
+            "gcc {name}.c failed:\n{}",
+            String::from_utf8_lossy(&o.stderr)
+        );
         std::fs::rename(&tmp, &out).unwrap();
     }
     out
@@ -122,8 +141,15 @@ pub fn run(prog: &Path, args: &[String], stdin: &[u8], cwd: &Path) -> Out {
     });
     let o = child.wait_with_output().unwrap();
     let _ = w.join();
-    Out { stdout: o.stdout, stderr: o.stderr, code: o.status.code() }
+    Out {
+        stdout: o.stdout,
+        stderr: o.stderr,
+        code: o.status.code(),
+    }
 }
+
+/// Output and left-behind files of one program run.
+pub type RunResult = (Out, BTreeMap<String, Vec<u8>>);
 
 /// Run the C program and the Rust program in two fresh scratch directories (so that output files can be compared),
 /// with `args` given by `mk(dir)` (the arguments may mention the scratch directory); returns both results and both
@@ -134,7 +160,7 @@ pub fn run_pair(
     tag: &str,
     stdin: &[u8],
     mk: &dyn Fn(&Path) -> Vec<String>,
-) -> ((Out, BTreeMap<String, Vec<u8>>), (Out, BTreeMap<String, Vec<u8>>)) {
+) -> (RunResult, RunResult) {
     let base = target_dir().join("progs-c-scratch");
     let mut res = Vec::new();
     for (side, prog) in [("c", c_prog), ("rs", rust_prog)] {
@@ -157,7 +183,10 @@ pub fn read_dir_files(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     if let Ok(rd) = std::fs::read_dir(dir) {
         for e in rd.flatten() {
             if e.path().is_file() {
-                m.insert(e.file_name().to_string_lossy().into_owned(), std::fs::read(e.path()).unwrap());
+                m.insert(
+                    e.file_name().to_string_lossy().into_owned(),
+                    std::fs::read(e.path()).unwrap(),
+                );
             }
         }
     }
@@ -166,7 +195,12 @@ pub fn read_dir_files(dir: &Path) -> BTreeMap<String, Vec<u8>> {
 
 /// Read up to `n` bytes of a program's stdout, then kill it (a process this test started).
 pub fn read_prefix(prog: &Path, n: usize) -> Vec<u8> {
-    let mut child = Command::new(prog).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::null()).spawn().unwrap();
+    let mut child = Command::new(prog)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .stdin(Stdio::null())
+        .spawn()
+        .unwrap();
     let mut so = child.stdout.take().unwrap();
     let mut buf = vec![0u8; n];
     so.read_exact(&mut buf).unwrap();
@@ -182,7 +216,7 @@ pub fn png_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
         if let Ok(rd) = std::fs::read_dir(d) {
             for e in rd.flatten() {
                 let p = e.path();
-                if p.extension().map_or(false, |x| x == "png") {
+                if p.extension().is_some_and(|x| x == "png") {
                     v.push(p);
                 }
             }

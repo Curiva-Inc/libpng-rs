@@ -11,6 +11,12 @@
 //! (guard bytes past the end).
 // C: contrib/libtests/pngstest.c
 #![forbid(unsafe_code)]
+// A faithful port of the C control flow: index loops, many-argument helpers and late initialisation mirror the source.
+#![allow(
+    clippy::needless_range_loop,
+    clippy::too_many_arguments,
+    clippy::needless_late_init
+)]
 
 mod errors;
 
@@ -105,7 +111,11 @@ fn reseed() {
 fn random_color() -> Color {
     let mut b = [0u8; 3];
     with_g(|g| make_random_bytes(&mut g.color_seed, &mut b));
-    Color { red: b[0], green: b[1], blue: b[2] }
+    Color {
+        red: b[0],
+        green: b[1],
+        blue: b[2],
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -390,7 +400,8 @@ impl FormatList {
 }
 
 use simplified::{
-    FORMAT_FLAG_AFIRST, FORMAT_FLAG_ALPHA, FORMAT_FLAG_BGR, FORMAT_FLAG_COLOR, FORMAT_FLAG_COLORMAP, FORMAT_FLAG_LINEAR,
+    FORMAT_FLAG_AFIRST, FORMAT_FLAG_ALPHA, FORMAT_FLAG_BGR, FORMAT_FLAG_COLOR,
+    FORMAT_FLAG_COLORMAP, FORMAT_FLAG_LINEAR,
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -506,7 +517,10 @@ fn allocbuffer(image: &mut Image) {
         let mut v: Vec<u8> = Vec::new();
         if v.try_reserve_exact(size + 32).is_err() {
             flush_stdout();
-            err!("simpletest: out of memory allocating {}(+32) byte buffer\n", size);
+            err!(
+                "simpletest: out of memory allocating {}(+32) byte buffer\n",
+                size
+            );
             exit(1);
         }
         v.resize(size + 32, 0);
@@ -553,13 +567,23 @@ fn checkbuffer(image: &Image, arg: &[u8]) {
 fn logerror(image: &mut Image, a1: &[u8], a2: &[u8], a3: &[u8]) -> bool {
     flush_stdout();
     if image.image.warning_or_error != 0 {
-        err_bytes(&cat(&[a1, a2, a3, b": ", image.image.message_bytes(), b"\n"]));
+        err_bytes(&cat(&[
+            a1,
+            a2,
+            a3,
+            b": ",
+            image.image.message_bytes(),
+            b"\n",
+        ]));
     } else {
         err_bytes(&cat(&[a1, a2, a3, b"\n"]));
     }
 
     if image.image.opaque.is_some() {
-        err_bytes(&cat(&[&image.file_name, b": image opaque pointer non-NULL on error\n"]));
+        err_bytes(&cat(&[
+            &image.file_name,
+            b": image opaque pointer non-NULL on error\n",
+        ]));
         image.image.free();
     }
     false
@@ -579,7 +603,9 @@ fn checkopaque(image: &mut Image) -> bool {
         let name = image.file_name.clone();
         logerror(image, &name, b": opaque not NULL", b"")
     } else if image.image.warning_or_error != 0
-        && (if image.image.message_bytes() == b"libpng does not support gamma+background+rgb_to_gray" {
+        && (if image.image.message_bytes()
+            == b"libpng does not support gamma+background+rgb_to_gray"
+        {
             image.opts & GBG_ERROR != 0
         } else {
             image.opts & STRICT != 0
@@ -587,7 +613,11 @@ fn checkopaque(image: &mut Image) -> bool {
     {
         // Separate out the gamma+background_rgb_to_gray warning because it may produce opaque component errors
         let name = image.file_name.clone();
-        let a2: &[u8] = if image.opts & GBG_ERROR != 0 { b" --fault-gbg-warning" } else { b" --strict" };
+        let a2: &[u8] = if image.opts & GBG_ERROR != 0 {
+            b" --fault-gbg-warning"
+        } else {
+            b" --strict"
+        };
         logerror(image, &name, a2, b"")
     } else {
         true
@@ -733,7 +763,11 @@ fn y_srgb(inp: &Pixel) -> f64 {
 /// g8: convert sRGB components to sRGB grayscale
 // C: pngstest.c:gpc_g8
 fn gpc_g8(out: &mut Pixel, inp: &Pixel, _back: Option<&Background>) {
-    let v = if inp.r == inp.g && inp.g == inp.b { inp.g } else { srgb(y_srgb(inp)) };
+    let v = if inp.r == inp.g && inp.g == inp.b {
+        inp.g
+    } else {
+        srgb(y_srgb(inp))
+    };
     out.r = v;
     out.g = v;
     out.b = v;
@@ -748,7 +782,11 @@ fn gpc_g8b(out: &mut Pixel, inp: &Pixel, back: Option<&Background>) {
     if inp.a <= 0 {
         v = back.ig;
     } else if inp.a >= 255 {
-        v = if inp.r == inp.g && inp.g == inp.b { inp.g } else { srgb(y_srgb(inp)) };
+        v = if inp.r == inp.g && inp.g == inp.b {
+            inp.g
+        } else {
+            srgb(y_srgb(inp))
+        };
     } else {
         let a = inp.a as f64 / 255.0;
         v = srgb(a * y_srgb(inp) + back.dg * (1.0 - a));
@@ -798,7 +836,11 @@ fn gpc_preq(out: &mut Pixel, inp: &Pixel, _back: Option<&Background>) {
 /// glin: make sRGB components linear, convert to grayscale, alpha := 65535
 // C: pngstest.c:gpc_glin
 fn gpc_glin(out: &mut Pixel, inp: &Pixel, _back: Option<&Background>) {
-    let v = if inp.r == inp.g && inp.g == inp.b { ilinear(inp.g) } else { u16d(65535.0 * y_srgb(inp)) as i32 };
+    let v = if inp.r == inp.g && inp.g == inp.b {
+        ilinear(inp.g)
+    } else {
+        u16d(65535.0 * y_srgb(inp)) as i32
+    };
     out.r = v;
     out.g = v;
     out.b = v;
@@ -1108,11 +1150,20 @@ struct Transform {
 
 /// Return a 'transform' as above for the given format conversion.
 // C: pngstest.c:transform_from_formats
-fn transform_from_formats(in_image: &Image, out_image: &Image, background: Option<Color>, via_linear: bool) -> Transform {
+fn transform_from_formats(
+    in_image: &Image,
+    out_image: &Image,
+    background: Option<Color>,
+    via_linear: bool,
+) -> Transform {
     let in_format_full = in_image.image.format;
     let out_format_full = out_image.image.format;
 
-    let in_opaque = if in_format_full & FORMAT_FLAG_LINEAR != 0 { 65535 } else { 255 };
+    let in_opaque = if in_format_full & FORMAT_FLAG_LINEAR != 0 {
+        65535
+    } else {
+        255
+    };
     let output_8bit = (out_format_full & FORMAT_FLAG_LINEAR) == 0;
     let accumulate = (in_image.opts & ACCUMULATE) != 0;
 
@@ -1129,7 +1180,11 @@ fn transform_from_formats(in_image: &Image, out_image: &Image, background: Optio
     if via_linear {
         // Check for an error in this program:
         if out_format & (FORMAT_FLAG_LINEAR | FORMAT_FLAG_COLORMAP) != 0 {
-            err!("internal transform via linear error 0x{:x}->0x{:x}\n", in_format, out_format);
+            err!(
+                "internal transform via linear error 0x{:x}->0x{:x}\n",
+                in_format,
+                out_format
+            );
             exit(1);
         }
         transform = GPC_FN[in_base as usize][(out_base | FORMAT_FLAG_LINEAR) as usize];
@@ -1167,7 +1222,14 @@ fn transform_from_formats(in_image: &Image, out_image: &Image, background: Optio
         // (so BUFFER_INIT8 * 257), except that for the colormap (i.e. linear colormapped output) black is used.
         if out_format & FORMAT_FLAG_LINEAR != 0 || via_linear {
             if out_format & FORMAT_FLAG_COLORMAP != 0 {
-                bg = Some(Background { ir: 0, ig: 0, ib: 0, dr: 0.0, dg: 0.0, db: 0.0 });
+                bg = Some(Background {
+                    ir: 0,
+                    ig: 0,
+                    ib: 0,
+                    dr: 0.0,
+                    dg: 0.0,
+                    db: 0.0,
+                });
             } else {
                 bg = Some(Background {
                     ir: BUFFER_INIT8 * 257,
@@ -1193,7 +1255,14 @@ fn transform_from_formats(in_image: &Image, out_image: &Image, background: Optio
                 } else {
                     // grayscale: libpng only looks at 'g'
                     let g = background.green as i32;
-                    bg = Some(Background { ir: g, ig: g, ib: g, dr: srgb_to_d(g), dg: srgb_to_d(g), db: srgb_to_d(g) });
+                    bg = Some(Background {
+                        ir: g,
+                        ig: g,
+                        ib: g,
+                        dr: srgb_to_d(g),
+                        dg: srgb_to_d(g),
+                        db: srgb_to_d(g),
+                    });
                 }
             } else if (out_format & FORMAT_FLAG_COLORMAP) == 0 {
                 bg = Some(Background {
@@ -1242,7 +1311,16 @@ fn print_pixel(pixel: &Pixel, format: u32) -> String {
 }
 
 // C: pngstest.c:logpixel
-fn logpixel(tr: &Transform, in_image: &mut Image, x: u32, y: u32, inp: &Pixel, calc: &Pixel, out: &Pixel, reason: &str) -> bool {
+fn logpixel(
+    tr: &Transform,
+    in_image: &mut Image,
+    x: u32,
+    y: u32,
+    inp: &Pixel,
+    calc: &Pixel,
+    out: &Pixel,
+    reason: &str,
+) -> bool {
     let in_format = tr.in_format;
     let out_format = tr.out_format;
     let mut back_format = out_format & !FORMAT_FLAG_ALPHA;
@@ -1252,7 +1330,11 @@ fn logpixel(tr: &Transform, in_image: &mut Image, x: u32, y: u32, inp: &Pixel, c
     let pixel_calc = print_pixel(calc, out_format);
     let pixel_out = print_pixel(out, out_format);
 
-    let pixel_loc = if tr.is_palette { format!("palette: {}", y) } else { format!("{},{}", x, y) };
+    let pixel_loc = if tr.is_palette {
+        format!("palette: {}", y)
+    } else {
+        format!("{},{}", x, y)
+    };
 
     if tr.from_linear.is_some() {
         via_linear = " (via linear)";
@@ -1263,7 +1345,12 @@ fn logpixel(tr: &Transform, in_image: &mut Image, x: u32, y: u32, inp: &Pixel, c
 
     let background_info = match &tr.background {
         Some(b) => {
-            let back = Pixel { r: b.ir, g: b.ig, b: b.ib, a: -1 };
+            let back = Pixel {
+                r: b.ir,
+                g: b.ig,
+                b: b.ib,
+                a: -1,
+            };
             format!(" on background {}", print_pixel(&back, back_format))
         }
         None => String::new(),
@@ -1287,7 +1374,14 @@ fn logpixel(tr: &Transform, in_image: &mut Image, x: u32, y: u32, inp: &Pixel, c
 }
 
 // C: pngstest.c:cmppixel
-fn cmppixel(tr: &mut Transform, in_image: &mut Image, inb: &[u8], outb: &[u8], x: u32, y: u32) -> bool {
+fn cmppixel(
+    tr: &mut Transform,
+    in_image: &mut Image,
+    inb: &[u8],
+    outb: &[u8],
+    x: u32,
+    y: u32,
+) -> bool {
     let pixel_in = get_pixel(tr.in_format, inb);
     let mut pixel_calc = Pixel::default();
     let mut pixel_out = Pixel::default();
@@ -1303,7 +1397,11 @@ fn cmppixel(tr: &mut Transform, in_image: &mut Image, inb: &[u8], outb: &[u8], x
     pixel_out = get_pixel(tr.out_format, outb);
 
     // Eliminate the case where the input and output values match exactly.
-    if pixel_calc.a == pixel_out.a && pixel_calc.r == pixel_out.r && pixel_calc.g == pixel_out.g && pixel_calc.b == pixel_out.b {
+    if pixel_calc.a == pixel_out.a
+        && pixel_calc.r == pixel_out.r
+        && pixel_calc.g == pixel_out.g
+        && pixel_calc.b == pixel_out.b
+    {
         return true;
     }
 
@@ -1377,7 +1475,16 @@ fn cmppixel(tr: &mut Transform, in_image: &mut Image, inb: &[u8], outb: &[u8], x
     }
 
     // Failure to match and not accumulating, so the error must be logged.
-    logpixel(tr, in_image, x, y, &pixel_in, &pixel_calc, &pixel_out, errmsg.unwrap())
+    logpixel(
+        tr,
+        in_image,
+        x,
+        y,
+        &pixel_in,
+        &pixel_calc,
+        &pixel_out,
+        errmsg.unwrap(),
+    )
 }
 
 /// Given a format return the number of channels and the location of each channel (see the C comment).
@@ -1441,7 +1548,12 @@ impl<'a> PixRef<'a> {
 /// Compare two images, the original 'a', which was written out then read back in to give image 'b'.  The formats may
 /// have been changed.
 // C: pngstest.c:compare_two_images
-fn compare_two_images(a: &mut Image, b: &mut Image, via_linear: bool, background: Option<Color>) -> bool {
+fn compare_two_images(
+    a: &mut Image,
+    b: &mut Image,
+    via_linear: bool,
+    background: Option<Color>,
+) -> bool {
     let mut stridea = a.stride;
     let mut strideb = b.stride;
     let mut rowa: isize = 16;
@@ -1597,7 +1709,10 @@ fn compare_two_images(a: &mut Image, b: &mut Image, via_linear: bool, background
     //    (opaque).
     //
     // If an alpha channel has been *added* then it must have the relevant opaque value (255 or 65535).
-    if ((formata ^ formatb) & FORMAT_FLAG_LINEAR) | (formata & (formatb ^ FORMAT_FLAG_COLOR) & FORMAT_FLAG_COLOR) == 0 {
+    if ((formata ^ formatb) & FORMAT_FLAG_LINEAR)
+        | (formata & (formatb ^ FORMAT_FLAG_COLOR) & FORMAT_FLAG_COLOR)
+        == 0
+    {
         // Was an alpha channel changed?
         let alpha_changed = (formata ^ formatb) & FORMAT_FLAG_ALPHA;
 
@@ -1645,18 +1760,30 @@ fn compare_two_images(a: &mut Image, b: &mut Image, via_linear: bool, background
             let psb: PixRef;
 
             if formata & FORMAT_FLAG_COLORMAP != 0 {
-                psa = PixRef { src: &a_cm, off: a_sample * a.buffer[ppa as usize] as usize };
+                psa = PixRef {
+                    src: &a_cm,
+                    off: a_sample * a.buffer[ppa as usize] as usize,
+                };
                 ppa += 1;
             } else {
-                psa = PixRef { src: &a.buffer, off: ppa as usize };
+                psa = PixRef {
+                    src: &a.buffer,
+                    off: ppa as usize,
+                };
                 ppa += a_sample as isize;
             }
 
             if formatb & FORMAT_FLAG_COLORMAP != 0 {
-                psb = PixRef { src: &b_cm, off: b_sample * b.buffer[ppb as usize] as usize };
+                psb = PixRef {
+                    src: &b_cm,
+                    off: b_sample * b.buffer[ppb as usize] as usize,
+                };
                 ppb += 1;
             } else {
-                psb = PixRef { src: &b.buffer, off: ppb as usize };
+                psb = PixRef {
+                    src: &b.buffer,
+                    off: ppb as usize,
+                };
                 ppb += b_sample as isize;
             }
 
@@ -1763,10 +1890,19 @@ fn read_file(image: &mut Image, format: u32, background: Option<Color>) -> bool 
         };
         let mut line = cat(&[
             &name,
-            format!(" {} x {} {} -> {}", image.image.width, image.image.height, format_name(image_format & FORMAT_MASK), to).as_bytes(),
+            format!(
+                " {} x {} {} -> {}",
+                image.image.width,
+                image.image.height,
+                format_name(image_format & FORMAT_MASK),
+                to
+            )
+            .as_bytes(),
         ]);
         match background {
-            Some(b) => line.extend_from_slice(format!(" background({},{},{})\n", b.red, b.green, b.blue).as_bytes()),
+            Some(b) => line.extend_from_slice(
+                format!(" background({},{},{})\n", b.red, b.green, b.blue).as_bytes(),
+            ),
             None => line.push(b'\n'),
         }
         out_bytes(&line);
@@ -1785,7 +1921,8 @@ fn read_file(image: &mut Image, format: u32, background: Option<Color>) -> bool 
 
     image.image.format = format;
 
-    image.stride = simplified::image_row_stride(&image.image).wrapping_add(image.stride_extra as u32) as isize;
+    image.stride =
+        simplified::image_row_stride(&image.image).wrapping_add(image.stride_extra as u32) as isize;
     allocbuffer(image);
 
     if image.opts & NEGATIVE_STRIDE != 0 {
@@ -1793,7 +1930,12 @@ fn read_file(image: &mut Image, format: u32, background: Option<Color>) -> bool 
     }
 
     let stride = image.stride as i32;
-    let result = image.image.finish_read_with_background(background, &mut image.buffer[16..], stride, Some(&mut image.colormap));
+    let result = image.image.finish_read_with_background(
+        background,
+        &mut image.buffer[16..],
+        stride,
+        Some(&mut image.colormap),
+    );
 
     checkbuffer(image, &name);
 
@@ -1815,7 +1957,9 @@ fn read_one_file(image: &mut Image) -> bool {
         match std::fs::File::open(&path) {
             Ok(mut f) => {
                 if image.opts & USE_FILE != 0 {
-                    image.input_file = Some(SharedFile(Rc::new(RefCell::new(std::io::BufReader::new(f)))));
+                    image.input_file = Some(SharedFile(Rc::new(RefCell::new(
+                        std::io::BufReader::new(f),
+                    ))));
                 } else {
                     // memory
                     let cb = f.seek(SeekFrom::End(0));
@@ -1835,7 +1979,9 @@ fn read_one_file(image: &mut Image) -> bool {
                                         let e = std::io::Error::from_raw_os_error(0);
                                         return logclose(image, &e, &name, b": read failed: ");
                                     }
-                                    Err(e) => return logclose(image, &e, &name, b": read failed: "),
+                                    Err(e) => {
+                                        return logclose(image, &e, &name, b": read failed: ")
+                                    }
                                 }
                             } else if cb == 0 {
                                 // errno is not set by a successful fseek/ftell: glibc reports "Success"
@@ -1863,7 +2009,12 @@ fn tmpfile() -> std::io::Result<std::fs::File> {
     loop {
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let p = std::env::temp_dir().join(format!("pngstest-tmp-{}-{}", std::process::id(), n));
-        match std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&p) {
+        match std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&p)
+        {
             Ok(f) => {
                 let _ = std::fs::remove_file(&p);
                 return Ok(f);
@@ -1894,16 +2045,17 @@ fn png_image_png_size_max(image: &PngImage) -> u64 {
 
 /// A by-value copy of a `png_image` (no library state attached).
 fn clone_png_image(i: &PngImage) -> PngImage {
-    let mut c = PngImage::default();
-    c.version = i.version;
-    c.width = i.width;
-    c.height = i.height;
-    c.format = i.format;
-    c.flags = i.flags;
-    c.colormap_entries = i.colormap_entries;
-    c.warning_or_error = i.warning_or_error;
-    c.message = i.message;
-    c
+    PngImage {
+        version: i.version,
+        width: i.width,
+        height: i.height,
+        format: i.format,
+        flags: i.flags,
+        colormap_entries: i.colormap_entries,
+        warning_or_error: i.warning_or_error,
+        message: i.message,
+        ..PngImage::default()
+    }
 }
 
 // C: pngstest.c:write_one_file
@@ -1917,13 +2069,24 @@ fn write_one_file(output: &mut Image, image: &mut Image, convert_to_8bit: bool) 
     if image.opts & USE_STDIO != 0 {
         match tmpfile() {
             Ok(mut f) => {
-                let ok = image.image.write_to_stdio_c(Some(&mut f), conv, Some(&image.buffer[16..]), stride, Some(&image.colormap)) != 0;
+                let ok = image.image.write_to_stdio_c(
+                    Some(&mut f),
+                    conv,
+                    Some(&image.buffer[16..]),
+                    stride,
+                    Some(&image.colormap),
+                ) != 0;
                 if ok {
                     match f.flush() {
                         Ok(()) => {
                             let mut br = std::io::BufReader::new(f);
                             let _ = br.seek(SeekFrom::Start(0)); // rewind
-                            initimage(output, image.opts, Rc::new(b"tmpfile".to_vec()), image.stride_extra);
+                            initimage(
+                                output,
+                                image.opts,
+                                Rc::new(b"tmpfile".to_vec()),
+                                image.stride_extra,
+                            );
                             output.input_file = Some(SharedFile(Rc::new(RefCell::new(br))));
                             if !checkopaque(image) {
                                 return false;
@@ -1949,8 +2112,20 @@ fn write_one_file(output: &mut Image, image: &mut Image, convert_to_8bit: bool) 
         let name = with_g(|g| cat(&[&g.tmpf, format!("{}.png", counter).as_bytes()]));
         let path = std::path::Path::new(std::ffi::OsStr::from_bytes(&name)).to_path_buf();
 
-        if image.image.write_to_file_c(Some(&path), conv, Some(&image.buffer[16..]), stride, Some(&image.colormap)) != 0 {
-            initimage(output, image.opts, Rc::new(name.clone()), image.stride_extra);
+        if image.image.write_to_file_c(
+            Some(&path),
+            conv,
+            Some(&image.buffer[16..]),
+            stride,
+            Some(&image.colormap),
+        ) != 0
+        {
+            initimage(
+                output,
+                image.opts,
+                Rc::new(name.clone()),
+                image.stride_extra,
+            );
             // Afterwards, or freeimage will delete it!
             output.tmpfile_name = name;
 
@@ -1964,19 +2139,43 @@ fn write_one_file(output: &mut Image, image: &mut Image, convert_to_8bit: bool) 
         // use memory
         let mut size: usize = 0;
 
-        if image.image.write_to_memory_c(None, Some(&mut size), conv, Some(&image.buffer[16..]), stride, Some(&image.colormap)) != 0 {
+        if image.image.write_to_memory_c(
+            None,
+            Some(&mut size),
+            conv,
+            Some(&image.buffer[16..]),
+            stride,
+            Some(&image.colormap),
+        ) != 0
+        {
             // This is non-fatal but ignoring it was causing serious problems in the macro to be ignored:
             if size as u64 > png_image_png_size_max(&image.image) {
                 return logerror(image, b"memory", b": PNG_IMAGE_SIZE_MAX wrong", b"");
             }
 
-            initimage(output, image.opts, Rc::new(b"memory".to_vec()), image.stride_extra);
+            initimage(
+                output,
+                image.opts,
+                Rc::new(b"memory".to_vec()),
+                image.stride_extra,
+            );
+            // fallible allocation (C: malloc may fail)
             let mut mem: Vec<u8> = Vec::new();
-            if mem.try_reserve_exact(size).is_ok() {
-                mem.resize(size, 0);
+            #[allow(clippy::slow_vector_initialization)]
+            let reserved = mem.try_reserve_exact(size).is_ok();
+            if reserved {
+                mem.resize(size, 0u8);
                 let mut nbytes = size;
 
-                if image.image.write_to_memory_c(Some(&mut mem), Some(&mut nbytes), conv, Some(&image.buffer[16..]), stride, Some(&image.colormap)) != 0 {
+                if image.image.write_to_memory_c(
+                    Some(&mut mem),
+                    Some(&mut nbytes),
+                    conv,
+                    Some(&image.buffer[16..]),
+                    stride,
+                    Some(&image.colormap),
+                ) != 0
+                {
                     // This is also non-fatal but it safes safer to error out anyway:
                     if size != nbytes {
                         return logerror(image, b"memory", b": memory size wrong", b"");
@@ -2052,14 +2251,18 @@ fn testimage(image: &mut Image, opts: u32, pf: &FormatList) -> bool {
                 // the output is 8-bit color-mapped then a background color *must* be provided, otherwise there are
                 // two tests to do - one with a color, the other with NULL.  The NULL test happens second.
                 if (counter & 1) == 0 {
-                    if (format & FORMAT_FLAG_ALPHA) == 0 && (image.image.format & FORMAT_FLAG_ALPHA) != 0 {
+                    if (format & FORMAT_FLAG_ALPHA) == 0
+                        && (image.image.format & FORMAT_FLAG_ALPHA) != 0
+                    {
                         // Alpha/transparency will be removed, the background is relevant: make it a color the first
                         // time
                         background = Some(random_color());
 
                         // BUT if the output is to a color-mapped 8-bit format then the background must always be a
                         // color, so increment 'counter' to skip the NULL test.
-                        if (format & FORMAT_FLAG_COLORMAP) != 0 && (format & FORMAT_FLAG_LINEAR) == 0 {
+                        if (format & FORMAT_FLAG_COLORMAP) != 0
+                            && (format & FORMAT_FLAG_LINEAR) == 0
+                        {
                             counter += 1;
                         }
                     } else {
@@ -2130,7 +2333,13 @@ fn testimage(image: &mut Image, opts: u32, pf: &FormatList) -> bool {
 }
 
 // C: pngstest.c:test_one_file
-fn test_one_file(file_name: &[u8], formats: &FormatList, opts: u32, stride_extra: i32, log_pass: bool) -> bool {
+fn test_one_file(
+    file_name: &[u8],
+    formats: &FormatList,
+    opts: u32,
+    stride_extra: i32,
+    log_pass: bool,
+) -> bool {
     if opts & NO_RESEED == 0 {
         reseed(); // ensure that the random numbers don't depend on file order
     }
@@ -2252,7 +2461,12 @@ fn main() {
                     stride_extra = val as i32;
                 } else {
                     flush_stdout();
-                    err_bytes(&cat(&[&argv0, b": bad argument for --stride-extra: ", &argv[c], b"\n"]));
+                    err_bytes(&cat(&[
+                        &argv0,
+                        b": bad argument for --stride-extra: ",
+                        &argv[c],
+                        b"\n",
+                    ]));
                     exit(99);
                 }
             } else {
@@ -2265,7 +2479,12 @@ fn main() {
                 c += 1;
                 if argv[c].len() >= 23 {
                     flush_stdout();
-                    err_bytes(&cat(&[&argv0, b": ", &argv[c], b" is too long for a temp file prefix\n"]));
+                    err_bytes(&cat(&[
+                        &argv0,
+                        b": ",
+                        &argv[c],
+                        b" is too long for a temp file prefix\n",
+                    ]));
                     exit(99);
                 }
                 // Safe: checked above
@@ -2273,7 +2492,12 @@ fn main() {
                 with_g(|g| g.tmpf = t);
             } else {
                 flush_stdout();
-                err_bytes(&cat(&[&argv0, b": ", arg, b" requires a temporary file prefix\n"]));
+                err_bytes(&cat(&[
+                    &argv0,
+                    b": ",
+                    arg,
+                    b" requires a temporary file prefix\n",
+                ]));
                 exit(99);
             }
         } else if arg == b"--touch" {
@@ -2282,7 +2506,12 @@ fn main() {
                 touch = Some(argv[c].clone());
             } else {
                 flush_stdout();
-                err_bytes(&cat(&[&argv0, b": ", arg, b" requires a file name argument\n"]));
+                err_bytes(&cat(&[
+                    &argv0,
+                    b": ",
+                    arg,
+                    b" requires a file name argument\n",
+                ]));
                 exit(99);
             }
         } else if arg.first() == Some(&b'+') {
@@ -2292,8 +2521,8 @@ fn main() {
             }
             formats.set(format);
         } else if arg.first() == Some(&b'-')
-            && arg.get(1).map_or(false, |&b| b != 0)
-            && (arg.get(1) != Some(&b'0') || arg.get(2).map_or(false, |&b| b != 0))
+            && arg.get(1).is_some_and(|&b| b != 0)
+            && (arg.get(1) != Some(&b'0') || arg.get(2).is_some_and(|&b| b != 0))
         {
             flush_stdout();
             err_bytes(&cat(&[&argv0, b": unknown option: ", arg, b"\n"]));
@@ -2304,7 +2533,11 @@ fn main() {
             }
 
             if arg.first() == Some(&b'-') {
-                let term: i32 = if arg.get(1) == Some(&b'0') { 0 } else { b'\n' as i32 };
+                let term: i32 = if arg.get(1) == Some(&b'0') {
+                    0
+                } else {
+                    b'\n' as i32
+                };
                 let mut ich: u32 = 0;
 
                 // Loop reading files, use a static buffer to simplify this and just stop if the name gets to long.
@@ -2341,9 +2574,14 @@ fn main() {
                 if ich != 0 {
                     buffer[32] = 0;
                     buffer[4095] = 0;
-                    let first = &buffer[..buffer.iter().position(|&b| b == 0).unwrap_or(buffer.len())];
+                    let first =
+                        &buffer[..buffer.iter().position(|&b| b == 0).unwrap_or(buffer.len())];
                     let tail_start = 4096 - 32;
-                    let tail = &buffer[tail_start..buffer[tail_start..].iter().position(|&b| b == 0).map_or(4096, |p| tail_start + p)];
+                    let tail = &buffer[tail_start
+                        ..buffer[tail_start..]
+                            .iter()
+                            .position(|&b| b == 0)
+                            .map_or(4096, |p| tail_start + p)];
                     err_bytes(&cat(&[first, b"...", tail, b": file name too long\n"]));
                     exit(99);
                 }
@@ -2372,7 +2610,8 @@ fn main() {
         out!(" * contrib/libtests/testpngs.\n");
         out!(" */\n");
 
-        let (e1, e2, e3) = with_g(|g| (g.gpc_error, g.gpc_error_via_linear, g.gpc_error_to_colormap));
+        let (e1, e2, e3) =
+            with_g(|g| (g.gpc_error, g.gpc_error_via_linear, g.gpc_error_to_colormap));
 
         out!("static png_uint_16 gpc_error[16/*in*/][16/*out*/][4/*a*/] =\n");
         out!("{{\n");
@@ -2465,7 +2704,10 @@ fn main() {
             let path = std::path::Path::new(std::ffi::OsStr::from_bytes(&touch)).to_path_buf();
             match std::fs::File::create(&path) {
                 Ok(mut f) => {
-                    if f.write_all(b"PNG simple API tests succeeded\n").and_then(|_| f.flush()).is_err() {
+                    if f.write_all(b"PNG simple API tests succeeded\n")
+                        .and_then(|_| f.flush())
+                        .is_err()
+                    {
                         flush_stdout();
                         err_bytes(&cat(&[&touch, b": write failed\n"]));
                         exit(99);

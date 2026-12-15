@@ -31,7 +31,11 @@ pub fn strtoul(s: &[u8], base: u32) -> (u64, usize) {
         }
     };
     let mut base = base;
-    if (base == 0 || base == 16) && at(i) == b'0' && (at(i + 1) == b'x' || at(i + 1) == b'X') && digit(at(i + 2)).map_or(false, |d| d < 16) {
+    if (base == 0 || base == 16)
+        && at(i) == b'0'
+        && (at(i + 1) == b'x' || at(i + 1) == b'X')
+        && digit(at(i + 2)).is_some_and(|d| d < 16)
+    {
         i += 2;
         base = 16;
     } else if base == 0 {
@@ -44,7 +48,10 @@ pub fn strtoul(s: &[u8], base: u32) -> (u64, usize) {
         if d >= base {
             break;
         }
-        match v.checked_mul(base as u64).and_then(|x| x.checked_add(d as u64)) {
+        match v
+            .checked_mul(base as u64)
+            .and_then(|x| x.checked_add(d as u64))
+        {
             Some(x) => v = x,
             None => overflow = true,
         }

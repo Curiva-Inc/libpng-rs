@@ -11,10 +11,12 @@
 //! depths, which fully overwrite every byte).
 // C: contrib/libtests/makepng.c
 #![forbid(unsafe_code)]
+// A faithful port of the C control flow: index loops and many-argument helpers mirror the source.
+#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
 
 use png_progs::common::{self, err_bytes};
-use png_progs::err;
 use png_progs::cstd::{atoi, cat, strerror, strtoul};
+use png_progs::err;
 use rs_libpng::png::PNG_LIBPNG_VER_STRING;
 use rs_libpng::*;
 use std::cell::RefCell;
@@ -148,7 +150,15 @@ fn floorb(d: f64) -> u8 {
 }
 
 // C: makepng.c:set_color
-fn set_color(color: &mut Color, trans: &mut u8, red: u32, green: u32, blue: u32, alpha: u32, gamma_table: &[u8; 256]) {
+fn set_color(
+    color: &mut Color,
+    trans: &mut u8,
+    red: u32,
+    green: u32,
+    blue: u32,
+    alpha: u32,
+    gamma_table: &[u8; 256],
+) {
     color.red = gamma_table[red as usize];
     color.green = gamma_table[green as usize];
     color.blue = gamma_table[blue as usize];
@@ -156,28 +166,74 @@ fn set_color(color: &mut Color, trans: &mut u8, red: u32, green: u32, blue: u32,
 }
 
 // C: makepng.c:generate_palette
-fn generate_palette(palette: &mut [Color; 256], trans: &mut [u8; 256], bit_depth: i32, gamma_table: &[u8; 256], colors: &[u32; 5]) -> i32 {
+fn generate_palette(
+    palette: &mut [Color; 256],
+    trans: &mut [u8; 256],
+    bit_depth: i32,
+    gamma_table: &[u8; 256],
+    colors: &[u32; 5],
+) -> i32 {
     match colors[0] {
         1 => {
-            set_color(&mut palette[0], &mut trans[0], colors[1], colors[1], colors[1], 255, gamma_table);
+            set_color(
+                &mut palette[0],
+                &mut trans[0],
+                colors[1],
+                colors[1],
+                colors[1],
+                255,
+                gamma_table,
+            );
             1
         }
         2 => {
-            set_color(&mut palette[0], &mut trans[0], colors[1], colors[1], colors[1], colors[2], gamma_table);
+            set_color(
+                &mut palette[0],
+                &mut trans[0],
+                colors[1],
+                colors[1],
+                colors[1],
+                colors[2],
+                gamma_table,
+            );
             1
         }
         3 => {
-            set_color(&mut palette[0], &mut trans[0], colors[1], colors[2], colors[3], 255, gamma_table);
+            set_color(
+                &mut palette[0],
+                &mut trans[0],
+                colors[1],
+                colors[2],
+                colors[3],
+                255,
+                gamma_table,
+            );
             1
         }
         4 => {
-            set_color(&mut palette[0], &mut trans[0], colors[1], colors[2], colors[3], colors[4], gamma_table);
+            set_color(
+                &mut palette[0],
+                &mut trans[0],
+                colors[1],
+                colors[2],
+                colors[3],
+                colors[4],
+                gamma_table,
+            );
             1
         }
         0 => {
             if bit_depth == 1 {
                 set_color(&mut palette[0], &mut trans[0], 255, 0, 0, 0, gamma_table);
-                set_color(&mut palette[1], &mut trans[1], 255, 255, 255, 255, gamma_table);
+                set_color(
+                    &mut palette[1],
+                    &mut trans[1],
+                    255,
+                    255,
+                    255,
+                    255,
+                    gamma_table,
+                );
                 2
             } else {
                 let size: u32 = 1u32 << (bit_depth / 2); // 2, 4 or 16
@@ -185,7 +241,8 @@ fn generate_palette(palette: &mut [Color; 256], trans: &mut [u8; 256], bit_depth
                 // size is at most 16, so the scaled value below fits in 16 bits
                 let interp = |pos: u32, c1: u32, c2: u32| pos * c1 + (size - pos) * c2;
                 let xyinterp = |x: u32, y: u32, c1: u32, c2: u32, c3: u32, c4: u32| {
-                    ((size * size / 2) + (interp(x, c1, c2) * y + (size - y) * interp(x, c3, c4))) / (size * size)
+                    ((size * size / 2) + (interp(x, c1, c2) * y + (size - y) * interp(x, c3, c4)))
+                        / (size * size)
                 };
                 for x in 0..size {
                     for y in 0..size {
@@ -213,7 +270,15 @@ fn generate_palette(palette: &mut [Color; 256], trans: &mut [u8; 256], bit_depth
 }
 
 // C: makepng.c:set_value
-fn set_value(row: &mut [u8], rowbytes: usize, x: u32, bit_depth: u32, value: u32, gamma_table: &[u8; 256], conv: f64) {
+fn set_value(
+    row: &mut [u8],
+    rowbytes: usize,
+    x: u32,
+    bit_depth: u32,
+    value: u32,
+    gamma_table: &[u8; 256],
+    conv: f64,
+) {
     let mut mask: u32 = (1u32 << bit_depth) - 1;
     let x = x.wrapping_mul(bit_depth); // Maximum x is 4*1024, maximum bit_depth is 16
 
@@ -269,7 +334,8 @@ fn generate_row(
     small: bool,
 ) -> u32 {
     let mut filters: u32 = 0; // file *MASK*, 0 means the default, not NONE
-    let mut size_max: u32 = image_size_of_type(color_type, bit_depth, colors, small).wrapping_sub(1);
+    let mut size_max: u32 =
+        image_size_of_type(color_type, bit_depth, colors, small).wrapping_sub(1);
     let depth_max: u32 = (1u32 << bit_depth) - 1; // up to 65536
     let bd = bit_depth as u32;
 
@@ -322,7 +388,11 @@ fn generate_row(
                     size_max -= 1;
                 }
                 // The first row must include PNG_FILTER_UP so that libpng knows we need to keep it for the next row
-                filters = if y == 0 { PNG_FILTER_SUB + PNG_FILTER_UP } else { PNG_FILTER_UP };
+                filters = if y == 0 {
+                    PNG_FILTER_SUB + PNG_FILTER_UP
+                } else {
+                    PNG_FILTER_UP
+                };
             }
             24 | 32 | 48 | 64 => {
                 // In the first row pixel bytes are all equal, increasing from 0 by 1 for each pixel.  In the second
@@ -339,7 +409,11 @@ fn generate_row(
                         row[rb] = (0xFF & (pixel_index + (byte_offset * 2 * y as usize) + 1)) as u8;
                     }
                 }
-                filters = if y == 0 { PNG_FILTER_SUB + PNG_FILTER_UP } else { PNG_FILTER_UP };
+                filters = if y == 0 {
+                    PNG_FILTER_SUB + PNG_FILTER_UP
+                } else {
+                    PNG_FILTER_UP
+                };
             }
             _ => unreachable!("assert(0/*NOT REACHED*/)"),
         }
@@ -348,9 +422,11 @@ fn generate_row(
             // 1 channel: a square image with a diamond, the least luminous colors are on the edge of the image, the
             // most luminous in the center.
             1 => {
-                let base = (2u32.wrapping_mul(size_max)).wrapping_sub(cabs(2u32.wrapping_mul(y).wrapping_sub(size_max)));
+                let base = (2u32.wrapping_mul(size_max))
+                    .wrapping_sub(cabs(2u32.wrapping_mul(y).wrapping_sub(size_max)));
                 for x in 0..=size_max {
-                    let mut luma = base.wrapping_sub(cabs(2u32.wrapping_mul(x).wrapping_sub(size_max)));
+                    let mut luma =
+                        base.wrapping_sub(cabs(2u32.wrapping_mul(x).wrapping_sub(size_max)));
                     // 'luma' is now in the range 0..2*size_max, we need 0..depth_max
                     luma = (luma.wrapping_mul(depth_max).wrapping_add(size_max)) / (2 * size_max);
                     set_value(row, rowbytes, x, bd, luma, gamma_table, conv);
@@ -361,7 +437,15 @@ fn generate_row(
             2 => {
                 let alpha = (depth_max * y * 2 + size_max) / (2 * size_max);
                 for x in 0..=size_max {
-                    set_value(row, rowbytes, 2 * x, bd, (depth_max * x * 2 + size_max) / (2 * size_max), gamma_table, conv);
+                    set_value(
+                        row,
+                        rowbytes,
+                        2 * x,
+                        bd,
+                        (depth_max * x * 2 + size_max) / (2 * size_max),
+                        gamma_table,
+                        conv,
+                    );
                     set_value(row, rowbytes, 2 * x + 1, bd, alpha, gamma_table, conv);
                 }
             }
@@ -369,19 +453,76 @@ fn generate_row(
             3 => {
                 let yy = (depth_max * y * 2 + size_max) / (2 * size_max);
                 for x in 0..=size_max {
-                    set_value(row, rowbytes, 3 * x, bd, /* red */ yy, gamma_table, conv);
-                    set_value(row, rowbytes, 3 * x + 1, bd, /* green */ (depth_max * x * 2 + size_max) / (2 * size_max), gamma_table, conv);
-                    set_value(row, rowbytes, 3 * x + 2, bd, /* blue */ (yy * x * 2 + size_max) / (2 * size_max), gamma_table, conv);
+                    set_value(
+                        row,
+                        rowbytes,
+                        3 * x,
+                        bd,
+                        /* red */ yy,
+                        gamma_table,
+                        conv,
+                    );
+                    set_value(
+                        row,
+                        rowbytes,
+                        3 * x + 1,
+                        bd,
+                        /* green */ (depth_max * x * 2 + size_max) / (2 * size_max),
+                        gamma_table,
+                        conv,
+                    );
+                    set_value(
+                        row,
+                        rowbytes,
+                        3 * x + 2,
+                        bd,
+                        /* blue */ (yy * x * 2 + size_max) / (2 * size_max),
+                        gamma_table,
+                        conv,
+                    );
                 }
             }
             // 4 channels: linear combinations of, from the top-left corner clockwise, transparent, red, green, blue.
             4 => {
                 let yy = (depth_max * y * 2 + size_max) / (2 * size_max);
                 for x in 0..=size_max {
-                    set_value(row, rowbytes, 4 * x, bd, /* red */ ((depth_max - yy) * x * 2 + size_max) / (2 * size_max), gamma_table, conv);
-                    set_value(row, rowbytes, 4 * x + 1, bd, /* green */ (yy * x * 2 + size_max) / (2 * size_max), gamma_table, conv);
-                    set_value(row, rowbytes, 4 * x + 2, bd, /* blue */ yy - (yy * x * 2 + size_max) / (2 * size_max), gamma_table, conv);
-                    set_value(row, rowbytes, 4 * x + 3, bd, /* alpha */ yy + ((depth_max - yy) * x * 2 + size_max) / (2 * size_max), gamma_table, conv);
+                    set_value(
+                        row,
+                        rowbytes,
+                        4 * x,
+                        bd,
+                        /* red */ ((depth_max - yy) * x * 2 + size_max) / (2 * size_max),
+                        gamma_table,
+                        conv,
+                    );
+                    set_value(
+                        row,
+                        rowbytes,
+                        4 * x + 1,
+                        bd,
+                        /* green */ (yy * x * 2 + size_max) / (2 * size_max),
+                        gamma_table,
+                        conv,
+                    );
+                    set_value(
+                        row,
+                        rowbytes,
+                        4 * x + 2,
+                        bd,
+                        /* blue */ yy - (yy * x * 2 + size_max) / (2 * size_max),
+                        gamma_table,
+                        conv,
+                    );
+                    set_value(
+                        row,
+                        rowbytes,
+                        4 * x + 3,
+                        bd,
+                        /* alpha */
+                        yy + ((depth_max - yy) * x * 2 + size_max) / (2 * size_max),
+                        gamma_table,
+                        conv,
+                    );
                 }
             }
             _ => {
@@ -434,7 +575,11 @@ fn generate_row(
             }
         }
     } else {
-        err!("makepng: --color: count({}) does not match channels({})\n", colors[0], channels_of_type(color_type));
+        err!(
+            "makepng: --color: count({}) does not match channels({})\n",
+            colors[0],
+            channels_of_type(color_type)
+        );
         exit(1)
     }
 
@@ -511,7 +656,7 @@ fn load_fake(param: &[u8]) -> Vec<u8> {
 // Chunk inserts
 // ---------------------------------------------------------------------------------------------------------------
 
-fn param<'a>(ins: &'a Insert, i: usize) -> Option<&'a [u8]> {
+fn param(ins: &Insert, i: usize) -> Option<&[u8]> {
     ins.params.get(i).and_then(|p| p.as_deref())
 }
 
@@ -537,7 +682,10 @@ fn insert_iccp(png: &mut Png, info: &mut Info, ins: &Insert) -> Result<()> {
             let filelen = data.len();
             if filelen > 0xfffffffc {
                 // Maximum profile length
-                eprint_parts(&[&p1[1..], format!(": file too long ({}) for an ICC profile\n", filelen).as_bytes()]);
+                eprint_parts(&[
+                    &p1[1..],
+                    format!(": file too long ({}) for an ICC profile\n", filelen).as_bytes(),
+                ]);
                 exit(1);
             }
             proflen = filelen;
@@ -551,7 +699,11 @@ fn insert_iccp(png: &mut Png, info: &mut Info, ins: &Insert) -> Result<()> {
             if fake_len > 0 {
                 // else a simple parameter
                 if fake_len > 0xffffffff {
-                    eprint_parts(&[p1, format!(": fake data too long ({}) for an ICC profile\n", fake_len).as_bytes()]);
+                    eprint_parts(&[
+                        p1,
+                        format!(": fake data too long ({}) for an ICC profile\n", fake_len)
+                            .as_bytes(),
+                    ]);
                     exit(1);
                 }
                 proflen = fake_len & !3usize;
@@ -574,7 +726,11 @@ fn insert_iccp(png: &mut Png, info: &mut Info, ins: &Insert) -> Result<()> {
     }
 
     if proflen & 3 != 0 {
-        eprint_parts(&[b"makepng: --insert iCCP ", p1, b": profile length made a multiple of 4\n"]);
+        eprint_parts(&[
+            b"makepng: --insert iCCP ",
+            p1,
+            b": profile length made a multiple of 4\n",
+        ]);
         // the ICC spec requires padding with zero bytes (already zero in `profile`)
         while proflen & 3 != 0 {
             profile[proflen] = 0;
@@ -583,16 +739,26 @@ fn insert_iccp(png: &mut Png, info: &mut Info, ins: &Insert) -> Result<()> {
     }
 
     if proflen > 3 {
-        let prof_header = u32::from_be_bytes([profile[0], profile[1], profile[2], profile[3]]) as usize;
+        let prof_header =
+            u32::from_be_bytes([profile[0], profile[1], profile[2], profile[3]]) as usize;
         if prof_header != proflen {
             eprint_parts(&[b"--insert iCCP ", p1, b": profile length field wrong:\n"]);
-            err!("  actual {}, recorded value {} (corrected)\n", proflen as u64, prof_header as u64);
+            err!(
+                "  actual {}, recorded value {} (corrected)\n",
+                proflen as u64,
+                prof_header as u64
+            );
             profile[..4].copy_from_slice(&(proflen as u32).to_be_bytes());
         }
     }
 
     if proflen >= 4 {
-        png.set_iCCP(info, name, PNG_COMPRESSION_TYPE_BASE as i32, &profile[..proflen])?;
+        png.set_iCCP(
+            info,
+            name,
+            PNG_COMPRESSION_TYPE_BASE as i32,
+            &profile[..proflen],
+        )?;
     }
     Ok(())
 }
@@ -603,8 +769,8 @@ fn clear_text(key: &[u8]) -> Text {
         compression: -1, // none
         key: key.to_vec(),
         text: None,
-        text_length: 0,  // libpng calculates this
-        itxt_length: 0,  // libpng calculates this
+        text_length: 0, // libpng calculates this
+        itxt_length: 0, // libpng calculates this
         lang: None,
         lang_key: None,
     }
@@ -670,7 +836,11 @@ fn insert_hist(png: &mut Png, info: &mut Info, ins: &Insert) -> Result<()> {
         if !p.is_empty() && p[0] != 0 && endc == 0 && l <= 65535 {
             freq[i] = l as u16;
         } else {
-            eprint_parts(&[format!("hIST[{}]: ", i).as_bytes(), p, b": invalid frequency\n"]);
+            eprint_parts(&[
+                format!("hIST[{}]: ", i).as_bytes(),
+                p,
+                b": invalid frequency\n",
+            ]);
             exit(1);
         }
     }
@@ -693,8 +863,20 @@ fn bval(png: &mut Png, param: &[u8], maxval: u32) -> Result<u8> {
 fn insert_sbit(png: &mut Png, info: &mut Info, ins: &Insert) -> Result<()> {
     let nparams = ins.params.len();
     let ct = png.get_color_type(info) as i32;
-    let c = (if ct & PNG_COLOR_MASK_COLOR as i32 != 0 { 3 } else { 1 }) + (if ct & PNG_COLOR_MASK_ALPHA as i32 != 0 { 1 } else { 0 });
-    let maxval: u32 = if ct & PNG_COLOR_MASK_PALETTE as i32 != 0 { 8 } else { png.get_bit_depth(info) as u32 };
+    let c = (if ct & PNG_COLOR_MASK_COLOR as i32 != 0 {
+        3
+    } else {
+        1
+    }) + (if ct & PNG_COLOR_MASK_ALPHA as i32 != 0 {
+        1
+    } else {
+        0
+    });
+    let maxval: u32 = if ct & PNG_COLOR_MASK_PALETTE as i32 != 0 {
+        8
+    } else {
+        png.get_bit_depth(info) as u32
+    };
     let mut sbit = Color8::default();
 
     if nparams != c {
@@ -727,7 +909,8 @@ fn insert_sbit(png: &mut Png, info: &mut Info, ins: &Insert) -> Result<()> {
 /// treated as a separator, like in C); more than `nparams` is an error.
 // C: makepng.c:find_parameters
 fn find_parameters(what: &[u8], param: &[u8], nparams: usize) -> Vec<Option<Vec<u8>>> {
-    let mut buf: Vec<u8> = param[..param.iter().position(|&b| b == 0).unwrap_or(param.len())].to_vec();
+    let mut buf: Vec<u8> =
+        param[..param.iter().position(|&b| b == 0).unwrap_or(param.len())].to_vec();
     buf.push(0);
     let mut list: Vec<Option<Vec<u8>>> = Vec::new();
     let mut p = 0usize;
@@ -745,7 +928,10 @@ fn find_parameters(what: &[u8], param: &[u8], nparams: usize) -> Vec<Option<Vec<
                 break; // And start a new one.
             }
         }
-        let end = buf[start..].iter().position(|&b| b == 0).map_or(buf.len(), |e| start + e);
+        let end = buf[start..]
+            .iter()
+            .position(|&b| b == 0)
+            .map_or(buf.len(), |e| start + e);
         list.push(Some(buf[start..end].to_vec()));
         i += 1;
     }
@@ -760,7 +946,11 @@ fn find_parameters(what: &[u8], param: &[u8], nparams: usize) -> Vec<Option<Vec<
 
 // C: makepng.c:bad_parameter_count
 fn bad_parameter_count(what: &[u8], nparams: usize) -> ! {
-    eprint_parts(&[b"--insert ", what, format!(": bad parameter count {}\n", nparams).as_bytes()]);
+    eprint_parts(&[
+        b"--insert ",
+        what,
+        format!(": bad parameter count {}\n", nparams).as_bytes(),
+    ]);
     exit(1)
 }
 
@@ -800,7 +990,11 @@ fn find_insert(what: &[u8], param: &[u8]) -> Insert {
         c if c == chunk_id(104, 73, 83, 84) => (Kind::Hist, nparams <= 256),
         c if c == chunk_id(115, 66, 73, 84) => (Kind::Sbit, nparams <= 4),
         _ => {
-            eprint_parts(&[b"makepng --insert \"", what, b"\": unrecognized chunk name\n"]);
+            eprint_parts(&[
+                b"makepng --insert \"",
+                what,
+                b"\": unrecognized chunk name\n",
+            ]);
             exit(1)
         }
     };
@@ -813,14 +1007,22 @@ fn find_insert(what: &[u8], param: &[u8]) -> Insert {
 /// `add_tEXt` / `add_iTXt`: standard text with `\n` allowed.
 // C: makepng.c:add_tEXt
 fn add_text(key: &[u8], text: &[u8]) -> Insert {
-    Insert { kind: Kind::Text, params: vec![Some(key.to_vec()), Some(text.to_vec())] }
+    Insert {
+        kind: Kind::Text,
+        params: vec![Some(key.to_vec()), Some(text.to_vec())],
+    }
 }
 
 // C: makepng.c:add_iTXt
 fn add_itxt(key: &[u8], language: &[u8], language_key: Option<&[u8]>, text: &[u8]) -> Insert {
     Insert {
         kind: Kind::Itxt,
-        params: vec![Some(key.to_vec()), Some(language.to_vec()), language_key.map(|k| k.to_vec()), Some(text.to_vec())],
+        params: vec![
+            Some(key.to_vec()),
+            Some(language.to_vec()),
+            language_key.map(|k| k.to_vec()),
+            Some(text.to_vec()),
+        ],
     }
 }
 
@@ -892,16 +1094,19 @@ fn write_png(
         makepng_message(&n2, msg);
         None
     });
-    let mut png = match Png::create_write_struct(PNG_LIBPNG_VER_STRING, 0, Some(error_fn), Some(warn_fn)) {
-        Some(p) => p,
-        None => {
-            err!("makepng: OOM allocating write structure\n");
-            return 1;
-        }
-    };
+    let mut png =
+        match Png::create_write_struct(PNG_LIBPNG_VER_STRING, 0, Some(error_fn), Some(warn_fn)) {
+            Some(p) => p,
+            None => {
+                err!("makepng: OOM allocating write structure\n");
+                return 1;
+            }
+        };
     let mut info: Option<Box<Info>> = None;
 
-    let r = write_png_body(&mut png, &mut info, color_type, bit_depth, gamma, inserts, filters, colors, small, trns);
+    let r = write_png_body(
+        &mut png, &mut info, color_type, bit_depth, gamma, inserts, filters, colors, small, trns,
+    );
 
     let ret = if r.is_err() { 1 } else { 0 };
     // png_destroy_write_struct(&nv_ptr, &nv_info)
@@ -1000,7 +1205,7 @@ fn write_png_body(
         ysize,
         bit_depth,
         color_type,
-        PNG_INTERLACE_NONE as i32,
+        PNG_INTERLACE_NONE,
         PNG_COMPRESSION_TYPE_BASE as i32,
         PNG_FILTER_TYPE_BASE as i32,
     )?;
@@ -1013,7 +1218,12 @@ fn write_png_body(
         png.set_PLTE(info, &palette, npalette)?;
 
         if trns {
-            png.set_tRNS(info, Some(&trans), npalette - 1, None /*transparent color*/)?;
+            png.set_tRNS(
+                info,
+                Some(&trans),
+                npalette - 1,
+                None, /*transparent color*/
+            )?;
         }
 
         // Reset gamma_table to prevent the image rows being changed
@@ -1022,19 +1232,26 @@ fn write_png_body(
         }
     } else if trns {
         let v = (0x0101u32 & ((1u32 << bit_depth) - 1)) as u16;
-        let col = Color16 { index: 0, red: v, green: v, blue: v, gray: v };
+        let col = Color16 {
+            index: 0,
+            red: v,
+            green: v,
+            blue: v,
+            gray: v,
+        };
         png.set_tRNS(info, None /*trans*/, 1, Some(&col))?;
     }
 
     if gamma == PNG_DEFAULT_sRGB {
-        png.set_sRGB(info, PNG_sRGB_INTENT_ABSOLUTE as i32);
+        png.set_sRGB(info, PNG_sRGB_INTENT_ABSOLUTE);
     } else if gamma > 0 {
         // Else don't set color space information
         png.set_gAMA_fixed(info, real_gamma);
 
         // Just use the sRGB values here.
         png.set_cHRM_fixed(
-            info, /* white */ 31270, 32900, /* red */ 64000, 33000, /* green */ 30000, 60000, /* blue */ 15000, 6000,
+            info, /* white */ 31270, 32900, /* red */ 64000, 33000,
+            /* green */ 30000, 60000, /* blue */ 15000, 6000,
         );
     }
 
@@ -1063,7 +1280,17 @@ fn write_png_body(
 
         for _pass in 0..passes {
             for y in 0..ysize {
-                let row_filters = generate_row(&mut row, rowbytes, y, color_type, bit_depth, &gamma_table, conv, colors, small);
+                let row_filters = generate_row(
+                    &mut row,
+                    rowbytes,
+                    y,
+                    color_type,
+                    bit_depth,
+                    &gamma_table,
+                    conv,
+                    colors,
+                    small,
+                );
 
                 if row_filters != 0 && filters == PNG_ALL_FILTERS {
                     png.set_filter(PNG_FILTER_TYPE_BASE as i32, row_filters as i32)?;
@@ -1171,10 +1398,10 @@ fn main() {
             }
         }
 
-        let first_digit = arg.first().map_or(false, |c| c.is_ascii_digit());
+        let first_digit = arg.first().is_some_and(|c| c.is_ascii_digit());
         if color_type == 8 && first_digit {
             color_type = atoi(arg);
-            if color_type < 0 || color_type > 6 || color_type == 1 || color_type == 5 {
+            if !(0..=6).contains(&color_type) || color_type == 1 || color_type == 5 {
                 eprint_parts(&[b"makepng: ", arg, b": not a valid color type\n"]);
                 exit(1);
             }
@@ -1183,7 +1410,7 @@ fn main() {
 
         if bit_depth == 32 && first_digit {
             bit_depth = atoi(arg);
-            if bit_depth <= 0 || bit_depth > 16 || (bit_depth & -bit_depth) != bit_depth {
+            if !(1..=16).contains(&bit_depth) || bit_depth.count_ones() != 1 {
                 eprint_parts(&[b"makepng: ", arg, b": not a valid bit depth\n"]);
                 exit(1);
             }
@@ -1194,7 +1421,9 @@ fn main() {
             // It's the file name
             let path = std::path::Path::new(std::ffi::OsStr::from_bytes(arg));
             match std::fs::File::create(path) {
-                Ok(f) => DEST.with(|d| *d.borrow_mut() = Dest::File(std::io::BufWriter::with_capacity(4096, f))),
+                Ok(f) => DEST.with(|d| {
+                    *d.borrow_mut() = Dest::File(std::io::BufWriter::with_capacity(4096, f))
+                }),
                 Err(e) => {
                     eprint_parts(&[arg, b": ", strerror(&e).as_bytes(), b": could not open\n"]);
                     exit(1);
@@ -1217,10 +1446,18 @@ fn main() {
 
     // Check the colors
     {
-        let lim: u32 = if color_type == PNG_COLOR_TYPE_PALETTE as i32 { 255 } else { (1u32 << bit_depth) - 1 };
+        let lim: u32 = if color_type == PNG_COLOR_TYPE_PALETTE as i32 {
+            255
+        } else {
+            (1u32 << bit_depth) - 1
+        };
         for i in 1..=colors[0] as usize {
             if colors[i] > lim {
-                err!("makepng: --color=...: {} out of range [0..{}]\n", colors[i], lim);
+                err!(
+                    "makepng: --color=...: {} out of range [0..{}]\n",
+                    colors[i],
+                    lim
+                );
                 exit(1);
             }
         }
@@ -1255,7 +1492,9 @@ fn main() {
     inserts.push(add_text(b"Copyright", COPYRIGHT)); // ISO-Latin-1
     inserts.push(add_itxt(b"Licensing", b"en", None, IMAGE_LICENSING)); // UTF-8
 
-    let ret = write_png(&file_name, color_type, bit_depth, gamma, &inserts, filters, &colors, small, trns);
+    let ret = write_png(
+        &file_name, color_type, bit_depth, gamma, &inserts, filters, &colors, small, trns,
+    );
 
     if ret != 0 {
         if let Some(name) = &file_name {

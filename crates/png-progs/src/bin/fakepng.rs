@@ -20,7 +20,10 @@ fn put_ulong(out: &mut Vec<u8>, val: u32) {
 fn put_chunk(out: &mut Vec<u8>, chunk: &[u8]) {
     put_ulong(out, (chunk.len() - 4) as u32); // Exclude the tag
     out.extend_from_slice(chunk);
-    put_ulong(out, rs_zlib::crc32::crc32(rs_zlib::crc32::crc32(0, &[]), chunk));
+    put_ulong(
+        out,
+        rs_zlib::crc32::crc32(rs_zlib::crc32::crc32(0, &[]), chunk),
+    );
 }
 
 // C: fakepng.c:signature
@@ -40,7 +43,7 @@ const IHDR: [u8; 17] = [
 
 /// "unKn" - private safe to copy
 // C: fakepng.c:unknown
-const UNKNOWN: [u8; 4] = [b'u', b'n', b'K', b'n'];
+const UNKNOWN: [u8; 4] = *b"unKn";
 
 fn main() {
     let stdout = std::io::stdout();

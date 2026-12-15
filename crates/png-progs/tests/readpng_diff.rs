@@ -3,7 +3,13 @@
 mod progsc_util;
 use progsc_util::*;
 
-fn check(c: &std::path::Path, rs: &std::path::Path, name: &str, data: &[u8], cwd: &std::path::Path) {
+fn check(
+    c: &std::path::Path,
+    rs: &std::path::Path,
+    name: &str,
+    data: &[u8],
+    cwd: &std::path::Path,
+) {
     let a = run(c, &[], data, cwd);
     let b = run(rs, &[], data, cwd);
     assert_eq!(a, b, "{name}: C vs Rust differ\n C: {a:?}\n RS: {b:?}");
@@ -24,9 +30,23 @@ fn readpng_corpus_identical() {
         n += 1;
         // truncations (a few cut points) and single byte corruptions (a deterministic spread of positions)
         let len = data.len();
-        for cut in [0, 8, 20, len / 3, len / 2, len.saturating_sub(13), len.saturating_sub(1)] {
+        for cut in [
+            0,
+            8,
+            20,
+            len / 3,
+            len / 2,
+            len.saturating_sub(13),
+            len.saturating_sub(1),
+        ] {
             if cut < len {
-                check(&c, &rs, &format!("{name} truncated at {cut}"), &data[..cut], &cwd);
+                check(
+                    &c,
+                    &rs,
+                    &format!("{name} truncated at {cut}"),
+                    &data[..cut],
+                    &cwd,
+                );
                 n += 1;
             }
         }

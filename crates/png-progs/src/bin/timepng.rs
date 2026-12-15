@@ -109,7 +109,11 @@ fn read_png(io: Io, transforms: i32) -> bool {
                     let mut inp = input.clone();
                     if let Err(e) = inp.read_exact(buf) {
                         // errno is not set by a short read: the C code reports whatever `strerror(errno)` gives
-                        let msg = if e.kind() == std::io::ErrorKind::UnexpectedEof { "Success".to_string() } else { strerror(&e) };
+                        let msg = if e.kind() == std::io::ErrorKind::UnexpectedEof {
+                            "Success".to_string()
+                        } else {
+                            strerror(&e)
+                        };
                         return Err(png.error(msg));
                     }
                     if out.borrow_mut().write_all(buf).is_err() {
@@ -135,7 +139,11 @@ fn read_png(io: Io, transforms: i32) -> bool {
 // C: timepng.c:mytime
 fn mytime() -> Option<(u64, i64)> {
     if let Ok(s) = std::fs::read_to_string("/proc/self/schedstat") {
-        if let Some(ns) = s.split_whitespace().next().and_then(|v| v.parse::<u64>().ok()) {
+        if let Some(ns) = s
+            .split_whitespace()
+            .next()
+            .and_then(|v| v.parse::<u64>().ok())
+        {
             return Some((ns / 1_000_000_000, (ns % 1_000_000_000) as i64));
         }
     }
@@ -167,7 +175,13 @@ fn perform_one_test(fp: &Shared, nfiles: i32, transforms: i32) -> bool {
     };
 
     for i in 0..nfiles {
-        if !read_png(Io { input: fp.clone(), output: None }, transforms) {
+        if !read_png(
+            Io {
+                input: fp.clone(),
+                output: None,
+            },
+            transforms,
+        ) {
             perror(b"temporary file", &std::io::Error::from_raw_os_error(0));
             err!("file {}: error from libpng\n", i);
             return false;
@@ -219,7 +233,13 @@ fn add_one_file(fp: &Rc<RefCell<std::fs::File>>, name: &[u8]) -> bool {
             };
 
             let input = Shared(Rc::new(RefCell::new(std::io::BufReader::new(ip))));
-            if read_png(Io { input, output: Some(fp.clone()) }, -1 /*by row*/) {
+            if read_png(
+                Io {
+                    input,
+                    output: Some(fp.clone()),
+                },
+                -1, /*by row*/
+            ) {
                 ok = true; // read ok
             } else {
                 err_bytes(&cat(&[name, b": file not added\n"]));
@@ -303,7 +323,11 @@ fn main() {
             Ok(f) => fp = f,
             Err(e) => {
                 perror(&a, &e);
-                err_bytes(&cat(&[b"timepng --assemble ", &a, b": could not open for write\n"]));
+                err_bytes(&cat(&[
+                    b"timepng --assemble ",
+                    &a,
+                    b": could not open for write\n",
+                ]));
                 usage();
             }
         }
@@ -314,14 +338,22 @@ fn main() {
             Ok(f) => fp = f,
             Err(e) => {
                 perror(&args[2], &e);
-                err_bytes(&cat(&[b"timepng --dissemble ", &args[2], b": could not open for read\n"]));
+                err_bytes(&cat(&[
+                    b"timepng --dissemble ",
+                    &args[2],
+                    b": could not open for read\n",
+                ]));
                 usage();
             }
         }
 
         nfiles = atoi(&args[3]);
         if nfiles <= 0 {
-            err_bytes(&cat(&[b"timepng --dissemble <file> <count>: ", &args[3], b" is not a count\n"]));
+            err_bytes(&cat(&[
+                b"timepng --dissemble <file> <count>: ",
+                &args[3],
+                b" is not a count\n",
+            ]));
             exit(99);
         }
         skip = 4;
@@ -423,7 +455,11 @@ fn main() {
             if let Some(assembly) = &assembly {
                 match fp.borrow_mut().flush() {
                     Ok(()) => {
-                        out!("{} {}\n", String::from_utf8_lossy(assembly).into_owned(), nfiles);
+                        out!(
+                            "{} {}\n",
+                            String::from_utf8_lossy(assembly).into_owned(),
+                            nfiles
+                        );
                         flush_stdout();
                         ok = true;
                     }
@@ -456,7 +492,12 @@ fn tmpfile() -> std::io::Result<std::fs::File> {
     loop {
         let p = std::env::temp_dir().join(format!("timepng-tmp-{}-{}", std::process::id(), n));
         n += 1;
-        match std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&p) {
+        match std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&p)
+        {
             Ok(f) => {
                 let _ = std::fs::remove_file(&p);
                 return Ok(f);
