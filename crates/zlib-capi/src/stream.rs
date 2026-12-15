@@ -5,8 +5,8 @@
 //! slices built from the caller's `next_in/avail_in/next_out/avail_out` (valid by the zlib API contract).
 
 use crate::{
-    default_alloc, err_msg_c, gz_header, guard, head_of, intern, version_ok, z_stream, zalloc, zfree, Head,
-    SIZEOF_DEFLATE_STATE, SIZEOF_INFLATE_STATE,
+    default_alloc, err_msg_c, guard, gz_header, head_of, intern, version_ok, z_stream, zalloc,
+    zfree, Head, SIZEOF_DEFLATE_STATE, SIZEOF_INFLATE_STATE,
 };
 use rs_zlib::{consts::*, Deflater, GzHeader, Inflater};
 use std::os::raw::{c_char, c_int, c_long, c_uint, c_ulong, c_void};
@@ -46,7 +46,11 @@ unsafe fn dstate<'a>(strm: *mut z_stream) -> Option<&'a mut DState> {
     let h = head_of(strm, DEFLATE_MAGIC)?;
     let st = &mut *((*h).rs as *mut DState);
     // the counters are plain fields of the caller's z_stream in C (gzappend.c assigns adler and total_in)
-    st.d.set_stream_counters((*strm).total_in as u64, (*strm).total_out as u64, (*strm).adler as u64);
+    st.d.set_stream_counters(
+        (*strm).total_in as u64,
+        (*strm).total_out as u64,
+        (*strm).adler as u64,
+    );
     Some(st)
 }
 
@@ -96,7 +100,11 @@ unsafe fn istate<'a>(strm: *mut z_stream) -> Option<IGuard<'a>> {
         // a C program wrote `state->mode`
         st.i.set_mode_code((*h).mode);
     }
-    st.i.set_stream_counters((*strm).total_in as u64, (*strm).total_out as u64, (*strm).adler as u64);
+    st.i.set_stream_counters(
+        (*strm).total_in as u64,
+        (*strm).total_out as u64,
+        (*strm).adler as u64,
+    );
     Some(IGuard { st, blk: h })
 }
 
@@ -186,7 +194,12 @@ pub unsafe extern "C" fn deflateInit2_(
             return Z_MEM_ERROR;
         }
         let (w, h, l) = d.alloc_dims();
-        let shadow = [zalloc(strm, w, 2), zalloc(strm, w, 2), zalloc(strm, h, 2), zalloc(strm, l, 4)];
+        let shadow = [
+            zalloc(strm, w, 2),
+            zalloc(strm, w, 2),
+            zalloc(strm, h, 2),
+            zalloc(strm, l, 4),
+        ];
         if shadow.iter().any(|p| p.is_null()) {
             // C: status = FINISH_STATE, msg = ERR_MSG(Z_MEM_ERROR), deflateEnd()
             for p in shadow.iter().rev() {
@@ -200,7 +213,12 @@ pub unsafe extern "C" fn deflateInit2_(
         let st = Box::new(DState { d, shadow });
         // deflateReset() of the C init: counters, adler and data_type start from the fresh Rust state
         sync_d(strm, &st.d, &None);
-        block.write(Head { strm, mode: 42, magic: DEFLATE_MAGIC, rs: Box::into_raw(st) as *mut c_void });
+        block.write(Head {
+            strm,
+            mode: 42,
+            magic: DEFLATE_MAGIC,
+            rs: Box::into_raw(st) as *mut c_void,
+        });
         (*strm).state = block as *mut c_void;
         Z_OK
     })
@@ -208,8 +226,22 @@ pub unsafe extern "C" fn deflateInit2_(
 
 /// C: `deflateInit_` (`deflateInit` macro)
 #[no_mangle]
-pub unsafe extern "C" fn deflateInit_(strm: *mut z_stream, level: c_int, version: *const c_char, stream_size: c_int) -> c_int {
-    deflateInit2_(strm, level, Z_DEFLATED, MAX_WBITS, DEF_MEM_LEVEL, Z_DEFAULT_STRATEGY, version, stream_size)
+pub unsafe extern "C" fn deflateInit_(
+    strm: *mut z_stream,
+    level: c_int,
+    version: *const c_char,
+    stream_size: c_int,
+) -> c_int {
+    deflateInit2_(
+        strm,
+        level,
+        Z_DEFLATED,
+        MAX_WBITS,
+        DEF_MEM_LEVEL,
+        Z_DEFAULT_STRATEGY,
+        version,
+        stream_size,
+    )
 }
 
 /// C: `deflateEnd`
@@ -237,7 +269,7 @@ pub unsafe extern "C" fn deflate(strm: *mut z_stream, flush: c_int) -> c_int {
         let Some(st) = dstate(strm) else {
             return Z_STREAM_ERROR;
         };
-        if flush > Z_BLOCK || flush < 0 {
+        if !(0..=Z_BLOCK).contains(&flush) {
             return Z_STREAM_ERROR;
         }
         if (*strm).next_out.is_null() || ((*strm).avail_in != 0 && (*strm).next_in.is_null()) {
@@ -255,7 +287,11 @@ pub unsafe extern "C" fn deflate(strm: *mut z_stream, flush: c_int) -> c_int {
 
 /// C: `deflateSetDictionary`
 #[no_mangle]
-pub unsafe extern "C" fn deflateSetDictionary(strm: *mut z_stream, dictionary: *const u8, dict_length: c_uint) -> c_int {
+pub unsafe extern "C" fn deflateSetDictionary(
+    strm: *mut z_stream,
+    dictionary: *const u8,
+    dict_length: c_uint,
+) -> c_int {
     guard(Z_STREAM_ERROR, || {
         let Some(st) = dstate(strm) else {
             return Z_STREAM_ERROR;
@@ -272,7 +308,11 @@ pub unsafe extern "C" fn deflateSetDictionary(strm: *mut z_stream, dictionary: *
 
 /// C: `deflateGetDictionary`
 #[no_mangle]
-pub unsafe extern "C" fn deflateGetDictionary(strm: *mut z_stream, dictionary: *mut u8, dict_length: *mut c_uint) -> c_int {
+pub unsafe extern "C" fn deflateGetDictionary(
+    strm: *mut z_stream,
+    dictionary: *mut u8,
+    dict_length: *mut c_uint,
+) -> c_int {
     guard(Z_STREAM_ERROR, || {
         let Some(st) = dstate(strm) else {
             return Z_STREAM_ERROR;
@@ -312,7 +352,12 @@ pub unsafe extern "C" fn deflateCopy(dest: *mut z_stream, source: *mut z_stream)
             return Z_MEM_ERROR;
         }
         let (w, h, l) = copy.alloc_dims();
-        let shadow = [zalloc(dest, w, 2), zalloc(dest, w, 2), zalloc(dest, h, 2), zalloc(dest, l, 4)];
+        let shadow = [
+            zalloc(dest, w, 2),
+            zalloc(dest, w, 2),
+            zalloc(dest, h, 2),
+            zalloc(dest, l, 4),
+        ];
         if shadow.iter().any(|p| p.is_null()) {
             for p in shadow.iter().rev() {
                 zfree(dest, *p);
@@ -322,7 +367,12 @@ pub unsafe extern "C" fn deflateCopy(dest: *mut z_stream, source: *mut z_stream)
             return Z_MEM_ERROR;
         }
         let st = Box::new(DState { d: copy, shadow });
-        block.write(Head { strm: dest, mode: 42, magic: DEFLATE_MAGIC, rs: Box::into_raw(st) as *mut c_void });
+        block.write(Head {
+            strm: dest,
+            mode: 42,
+            magic: DEFLATE_MAGIC,
+            rs: Box::into_raw(st) as *mut c_void,
+        });
         (*dest).state = block as *mut c_void;
         Z_OK
     })
@@ -358,7 +408,11 @@ pub unsafe extern "C" fn deflateReset(strm: *mut z_stream) -> c_int {
 
 /// C: `deflateParams`
 #[no_mangle]
-pub unsafe extern "C" fn deflateParams(strm: *mut z_stream, level: c_int, strategy: c_int) -> c_int {
+pub unsafe extern "C" fn deflateParams(
+    strm: *mut z_stream,
+    level: c_int,
+    strategy: c_int,
+) -> c_int {
     guard(Z_STREAM_ERROR, || {
         let Some(st) = dstate(strm) else {
             return Z_STREAM_ERROR;
@@ -375,7 +429,13 @@ pub unsafe extern "C" fn deflateParams(strm: *mut z_stream, level: c_int, strate
 
 /// C: `deflateTune`
 #[no_mangle]
-pub unsafe extern "C" fn deflateTune(strm: *mut z_stream, good_length: c_int, max_lazy: c_int, nice_length: c_int, max_chain: c_int) -> c_int {
+pub unsafe extern "C" fn deflateTune(
+    strm: *mut z_stream,
+    good_length: c_int,
+    max_lazy: c_int,
+    nice_length: c_int,
+    max_chain: c_int,
+) -> c_int {
     guard(Z_STREAM_ERROR, || {
         let Some(st) = dstate(strm) else {
             return Z_STREAM_ERROR;
@@ -393,8 +453,10 @@ pub unsafe extern "C" fn deflateBound(strm: *mut z_stream, source_len: c_ulong) 
             Some(st) => st.d.bound(source_len) as c_ulong,
             None => {
                 // C: deflate.c:deflateBound, "if can't get parameters, return larger bound plus a zlib wrapper"
-                let fixedlen = source_len + (source_len >> 3) + (source_len >> 8) + (source_len >> 9) + 4;
-                let storelen = source_len + (source_len >> 5) + (source_len >> 7) + (source_len >> 11) + 7;
+                let fixedlen =
+                    source_len + (source_len >> 3) + (source_len >> 8) + (source_len >> 9) + 4;
+                let storelen =
+                    source_len + (source_len >> 5) + (source_len >> 7) + (source_len >> 11) + 7;
                 (fixedlen.max(storelen) + 6) as c_ulong
             }
         }
@@ -403,7 +465,11 @@ pub unsafe extern "C" fn deflateBound(strm: *mut z_stream, source_len: c_ulong) 
 
 /// C: `deflatePending`
 #[no_mangle]
-pub unsafe extern "C" fn deflatePending(strm: *mut z_stream, pending: *mut c_uint, bits: *mut c_int) -> c_int {
+pub unsafe extern "C" fn deflatePending(
+    strm: *mut z_stream,
+    pending: *mut c_uint,
+    bits: *mut c_int,
+) -> c_int {
     guard(Z_STREAM_ERROR, || {
         let Some(st) = dstate(strm) else {
             return Z_STREAM_ERROR;
@@ -448,7 +514,11 @@ pub unsafe extern "C" fn deflateSetHeader(strm: *mut z_stream, head: *mut gz_hea
             if p.is_null() {
                 None
             } else {
-                Some(std::ffi::CStr::from_ptr(p as *const c_char).to_bytes().to_vec())
+                Some(
+                    std::ffi::CStr::from_ptr(p as *const c_char)
+                        .to_bytes()
+                        .to_vec(),
+                )
             }
         };
         let h = GzHeader {
@@ -456,7 +526,11 @@ pub unsafe extern "C" fn deflateSetHeader(strm: *mut z_stream, head: *mut gz_hea
             time: c.time as u64,
             xflags: c.xflags,
             os: c.os,
-            extra: if c.extra.is_null() { None } else { Some(in_slice(c.extra, c.extra_len).to_vec()) },
+            extra: if c.extra.is_null() {
+                None
+            } else {
+                Some(in_slice(c.extra, c.extra_len).to_vec())
+            },
             extra_len: c.extra_len,
             extra_max: 0,
             name: cstr(c.name),
@@ -474,7 +548,12 @@ pub unsafe extern "C" fn deflateSetHeader(strm: *mut z_stream, head: *mut gz_hea
 
 /// C: `inflateInit2_`
 #[no_mangle]
-pub unsafe extern "C" fn inflateInit2_(strm: *mut z_stream, window_bits: c_int, version: *const c_char, stream_size: c_int) -> c_int {
+pub unsafe extern "C" fn inflateInit2_(
+    strm: *mut z_stream,
+    window_bits: c_int,
+    version: *const c_char,
+    stream_size: c_int,
+) -> c_int {
     guard(Z_MEM_ERROR, || {
         if !version_ok(version, stream_size) {
             return Z_VERSION_ERROR;
@@ -508,7 +587,12 @@ pub unsafe extern "C" fn inflateInit2_(strm: *mut z_stream, window_bits: c_int, 
             shadow_window: std::ptr::null_mut(),
             last_mode: mode,
         });
-        block.write(Head { strm, mode, magic: INFLATE_MAGIC, rs: Box::into_raw(st) as *mut c_void });
+        block.write(Head {
+            strm,
+            mode,
+            magic: INFLATE_MAGIC,
+            rs: Box::into_raw(st) as *mut c_void,
+        });
         (*strm).state = block as *mut c_void;
         Z_OK
     })
@@ -516,7 +600,11 @@ pub unsafe extern "C" fn inflateInit2_(strm: *mut z_stream, window_bits: c_int, 
 
 /// C: `inflateInit_` (`inflateInit` macro)
 #[no_mangle]
-pub unsafe extern "C" fn inflateInit_(strm: *mut z_stream, version: *const c_char, stream_size: c_int) -> c_int {
+pub unsafe extern "C" fn inflateInit_(
+    strm: *mut z_stream,
+    version: *const c_char,
+    stream_size: c_int,
+) -> c_int {
     inflateInit2_(strm, MAX_WBITS, version, stream_size)
 }
 
@@ -583,7 +671,12 @@ pub unsafe extern "C" fn inflate(strm: *mut z_stream, flush: c_int) -> c_int {
             return Z_STREAM_ERROR;
         }
         let before = st.i.msg();
-        let saved = ((*strm).total_in as u64, (*strm).total_out as u64, (*strm).adler as u64, (*strm).data_type);
+        let saved = (
+            (*strm).total_in as u64,
+            (*strm).total_out as u64,
+            (*strm).adler as u64,
+            (*strm).data_type,
+        );
         let win_before = st.i.window_allocated();
         let input = in_slice((*strm).next_in, (*strm).avail_in);
         let output = out_slice((*strm).next_out, (*strm).avail_out);
@@ -608,7 +701,11 @@ pub unsafe extern "C" fn inflate(strm: *mut z_stream, flush: c_int) -> c_int {
 
 /// C: `inflateSetDictionary`
 #[no_mangle]
-pub unsafe extern "C" fn inflateSetDictionary(strm: *mut z_stream, dictionary: *const u8, dict_length: c_uint) -> c_int {
+pub unsafe extern "C" fn inflateSetDictionary(
+    strm: *mut z_stream,
+    dictionary: *const u8,
+    dict_length: c_uint,
+) -> c_int {
     guard(Z_STREAM_ERROR, || {
         let Some(mut st) = istate(strm) else {
             return Z_STREAM_ERROR;
@@ -616,7 +713,12 @@ pub unsafe extern "C" fn inflateSetDictionary(strm: *mut z_stream, dictionary: *
         let before = st.i.msg();
         let win_before = st.i.window_allocated();
         let hd = st.i.havedict();
-        let saved = (st.i.total_in(), st.i.total_out(), st.i.adler(), st.i.data_type());
+        let saved = (
+            st.i.total_in(),
+            st.i.total_out(),
+            st.i.adler(),
+            st.i.data_type(),
+        );
         let r = st.i.set_dictionary(in_slice(dictionary, dict_length));
         if r == Z_OK && !win_before && st.i.window_allocated() {
             // C: updatewindow() allocation failure: mode = MEM, Z_MEM_ERROR
@@ -634,7 +736,11 @@ pub unsafe extern "C" fn inflateSetDictionary(strm: *mut z_stream, dictionary: *
 
 /// C: `inflateGetDictionary`
 #[no_mangle]
-pub unsafe extern "C" fn inflateGetDictionary(strm: *mut z_stream, dictionary: *mut u8, dict_length: *mut c_uint) -> c_int {
+pub unsafe extern "C" fn inflateGetDictionary(
+    strm: *mut z_stream,
+    dictionary: *mut u8,
+    dict_length: *mut c_uint,
+) -> c_int {
     guard(Z_STREAM_ERROR, || {
         let Some(mut st) = istate(strm) else {
             return Z_STREAM_ERROR;
@@ -729,7 +835,12 @@ pub unsafe extern "C" fn inflateCopy(dest: *mut z_stream, source: *mut z_stream)
             shadow_window,
             last_mode: mode,
         });
-        block.write(Head { strm: dest, mode, magic: INFLATE_MAGIC, rs: Box::into_raw(st) as *mut c_void });
+        block.write(Head {
+            strm: dest,
+            mode,
+            magic: INFLATE_MAGIC,
+            rs: Box::into_raw(st) as *mut c_void,
+        });
         (*dest).state = block as *mut c_void;
         Z_OK
     })
@@ -816,11 +927,23 @@ pub unsafe extern "C" fn inflateGetHeader(strm: *mut z_stream, head: *mut gz_hea
         }
         let c = &mut *head;
         let h = GzHeader {
-            extra: if c.extra.is_null() { None } else { Some(Vec::new()) },
+            extra: if c.extra.is_null() {
+                None
+            } else {
+                Some(Vec::new())
+            },
             extra_max: c.extra_max,
-            name: if c.name.is_null() { None } else { Some(Vec::new()) },
+            name: if c.name.is_null() {
+                None
+            } else {
+                Some(Vec::new())
+            },
             name_max: c.name_max,
-            comment: if c.comment.is_null() { None } else { Some(Vec::new()) },
+            comment: if c.comment.is_null() {
+                None
+            } else {
+                Some(Vec::new())
+            },
             comm_max: c.comm_max,
             ..GzHeader::default()
         };

@@ -17,12 +17,23 @@ const VERSION: &[u8] = b"1.3.1\0";
 
 /// C: compress.c:compress2
 #[no_mangle]
-pub unsafe extern "C" fn compress2(dest: *mut u8, dest_len: *mut c_ulong, source: *const u8, mut source_len: c_ulong, level: c_int) -> c_int {
+pub unsafe extern "C" fn compress2(
+    dest: *mut u8,
+    dest_len: *mut c_ulong,
+    source: *const u8,
+    mut source_len: c_ulong,
+    level: c_int,
+) -> c_int {
     crate::guard(Z_STREAM_ERROR, || {
         let mut stream = zeroed_stream();
         let mut left = *dest_len;
         *dest_len = 0;
-        let err = deflateInit_(&mut stream, level, VERSION.as_ptr() as *const _, std::mem::size_of::<z_stream>() as c_int);
+        let err = deflateInit_(
+            &mut stream,
+            level,
+            VERSION.as_ptr() as *const _,
+            std::mem::size_of::<z_stream>() as c_int,
+        );
         if err != Z_OK {
             return err;
         }
@@ -33,14 +44,29 @@ pub unsafe extern "C" fn compress2(dest: *mut u8, dest_len: *mut c_ulong, source
         let mut err;
         loop {
             if stream.avail_out == 0 {
-                stream.avail_out = if left > MAX as c_ulong { MAX } else { left as c_uint };
+                stream.avail_out = if left > MAX as c_ulong {
+                    MAX
+                } else {
+                    left as c_uint
+                };
                 left -= stream.avail_out as c_ulong;
             }
             if stream.avail_in == 0 {
-                stream.avail_in = if source_len > MAX as c_ulong { MAX } else { source_len as c_uint };
+                stream.avail_in = if source_len > MAX as c_ulong {
+                    MAX
+                } else {
+                    source_len as c_uint
+                };
                 source_len -= stream.avail_in as c_ulong;
             }
-            err = deflate(&mut stream, if source_len != 0 { Z_NO_FLUSH } else { Z_FINISH });
+            err = deflate(
+                &mut stream,
+                if source_len != 0 {
+                    Z_NO_FLUSH
+                } else {
+                    Z_FINISH
+                },
+            );
             if err != Z_OK {
                 break;
             }
@@ -57,7 +83,12 @@ pub unsafe extern "C" fn compress2(dest: *mut u8, dest_len: *mut c_ulong, source
 
 /// C: compress.c:compress
 #[no_mangle]
-pub unsafe extern "C" fn compress(dest: *mut u8, dest_len: *mut c_ulong, source: *const u8, source_len: c_ulong) -> c_int {
+pub unsafe extern "C" fn compress(
+    dest: *mut u8,
+    dest_len: *mut c_ulong,
+    source: *const u8,
+    source_len: c_ulong,
+) -> c_int {
     compress2(dest, dest_len, source, source_len, Z_DEFAULT_COMPRESSION)
 }
 
@@ -69,7 +100,12 @@ pub unsafe extern "C" fn compressBound(source_len: c_ulong) -> c_ulong {
 
 /// C: uncompr.c:uncompress2
 #[no_mangle]
-pub unsafe extern "C" fn uncompress2(mut dest: *mut u8, dest_len: *mut c_ulong, source: *const u8, source_len: *mut c_ulong) -> c_int {
+pub unsafe extern "C" fn uncompress2(
+    mut dest: *mut u8,
+    dest_len: *mut c_ulong,
+    source: *const u8,
+    source_len: *mut c_ulong,
+) -> c_int {
     crate::guard(Z_STREAM_ERROR, || {
         let mut buf = [0u8; 1]; // for detection of incomplete stream when *destLen == 0
         let mut len = *source_len;
@@ -85,7 +121,11 @@ pub unsafe extern "C" fn uncompress2(mut dest: *mut u8, dest_len: *mut c_ulong, 
         let mut stream = zeroed_stream();
         stream.next_in = source;
         stream.avail_in = 0;
-        let err = inflateInit_(&mut stream, VERSION.as_ptr() as *const _, std::mem::size_of::<z_stream>() as c_int);
+        let err = inflateInit_(
+            &mut stream,
+            VERSION.as_ptr() as *const _,
+            std::mem::size_of::<z_stream>() as c_int,
+        );
         if err != Z_OK {
             return err;
         }
@@ -94,11 +134,19 @@ pub unsafe extern "C" fn uncompress2(mut dest: *mut u8, dest_len: *mut c_ulong, 
         let mut err;
         loop {
             if stream.avail_out == 0 {
-                stream.avail_out = if left > MAX as c_ulong { MAX } else { left as c_uint };
+                stream.avail_out = if left > MAX as c_ulong {
+                    MAX
+                } else {
+                    left as c_uint
+                };
                 left -= stream.avail_out as c_ulong;
             }
             if stream.avail_in == 0 {
-                stream.avail_in = if len > MAX as c_ulong { MAX } else { len as c_uint };
+                stream.avail_in = if len > MAX as c_ulong {
+                    MAX
+                } else {
+                    len as c_uint
+                };
                 len -= stream.avail_in as c_ulong;
             }
             err = inflate(&mut stream, Z_NO_FLUSH);
@@ -115,9 +163,9 @@ pub unsafe extern "C" fn uncompress2(mut dest: *mut u8, dest_len: *mut c_ulong, 
         inflateEnd(&mut stream);
         if err == Z_STREAM_END {
             Z_OK
-        } else if err == Z_NEED_DICT {
-            Z_DATA_ERROR
-        } else if err == Z_BUF_ERROR && left + stream.avail_out as c_ulong != 0 {
+        } else if err == Z_NEED_DICT
+            || (err == Z_BUF_ERROR && left + stream.avail_out as c_ulong != 0)
+        {
             Z_DATA_ERROR
         } else {
             err
@@ -127,7 +175,12 @@ pub unsafe extern "C" fn uncompress2(mut dest: *mut u8, dest_len: *mut c_ulong, 
 
 /// C: uncompr.c:uncompress
 #[no_mangle]
-pub unsafe extern "C" fn uncompress(dest: *mut u8, dest_len: *mut c_ulong, source: *const u8, mut source_len: c_ulong) -> c_int {
+pub unsafe extern "C" fn uncompress(
+    dest: *mut u8,
+    dest_len: *mut c_ulong,
+    source: *const u8,
+    mut source_len: c_ulong,
+) -> c_int {
     uncompress2(dest, dest_len, source, &mut source_len)
 }
 
@@ -145,7 +198,9 @@ unsafe fn opt_slice<'a>(p: *const u8, n: usize) -> Option<&'a [u8]> {
 /// C: adler32.c:adler32_z
 #[no_mangle]
 pub unsafe extern "C" fn adler32_z(adler: c_ulong, buf: *const u8, len: usize) -> c_ulong {
-    crate::guard(1, || radler::adler32_z(adler as u32, opt_slice(buf, len)) as c_ulong)
+    crate::guard(1, || {
+        radler::adler32_z(adler as u32, opt_slice(buf, len)) as c_ulong
+    })
 }
 
 /// C: adler32.c:adler32
@@ -162,14 +217,20 @@ pub unsafe extern "C" fn adler32_combine64(adler1: c_ulong, adler2: c_ulong, len
 
 /// C: adler32.c:adler32_combine
 #[no_mangle]
-pub unsafe extern "C" fn adler32_combine(adler1: c_ulong, adler2: c_ulong, len2: c_long) -> c_ulong {
+pub unsafe extern "C" fn adler32_combine(
+    adler1: c_ulong,
+    adler2: c_ulong,
+    len2: c_long,
+) -> c_ulong {
     adler32_combine64(adler1, adler2, len2 as i64)
 }
 
 /// C: crc32.c:crc32_z
 #[no_mangle]
 pub unsafe extern "C" fn crc32_z(crc: c_ulong, buf: *const u8, len: usize) -> c_ulong {
-    crate::guard(0, || rcrc::crc32_z(crc as u32, opt_slice(buf, len)) as c_ulong)
+    crate::guard(0, || {
+        rcrc::crc32_z(crc as u32, opt_slice(buf, len)) as c_ulong
+    })
 }
 
 /// C: crc32.c:crc32

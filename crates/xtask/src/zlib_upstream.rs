@@ -559,7 +559,10 @@ fn build_cases(d: &Data) -> Vec<Case> {
                 run(p, &[], Some("hello.txt"), Some("hello.gz"), 0),
                 run(p, &["-d"], Some("hello.gz"), Some("hello.out"), 0),
             ],
-            vec![Check::EqBytes("hello.out".into(), b"hello world\n".to_vec())],
+            vec![Check::EqBytes(
+                "hello.out".into(),
+                b"hello world\n".to_vec(),
+            )],
         ));
     }
     v.push(case(
@@ -692,14 +695,23 @@ fn build_cases(d: &Data) -> Vec<Case> {
     v.push(case(
         "zpipe-usage",
         false,
-        vec![run_any("zpipe", &["-x"], Some(&abs(&d.path("one.bin"))), Some("x.out"))],
+        vec![run_any(
+            "zpipe",
+            &["-x"],
+            Some(&abs(&d.path("one.bin"))),
+            Some("x.out"),
+        )],
         vec![],
     ));
 
     // ---- zran
     for f in ["mixed.bin", "zeros.bin", "text.txt"] {
         let fp = d.path(f);
-        for (label, off) in [("2-3", None), ("0", Some(0u64)), ("1M", Some(1_048_576 + 12345))] {
+        for (label, off) in [
+            ("2-3", None),
+            ("0", Some(0u64)),
+            ("1M", Some(1_048_576 + 12345)),
+        ] {
             let mut args = vec!["f.gz".to_string()];
             if let Some(o) = off {
                 args.push(o.to_string());
@@ -745,7 +757,13 @@ fn build_cases(d: &Data) -> Vec<Case> {
         false,
         vec![
             run("minigzip", &["-9"], Some(&abs(&a)), Some("a.gz"), 0),
-            run("minigzip", &["-1"], Some(&abs(&d.path("mixed.bin"))), Some("m.gz"), 0),
+            run(
+                "minigzip",
+                &["-1"],
+                Some(&abs(&d.path("mixed.bin"))),
+                Some("m.gz"),
+                0,
+            ),
             run("minigzip", &["-f"], Some(&abs(&b)), Some("b.gz"), 0),
             run("gzjoin", &["a.gz", "m.gz", "b.gz"], None, Some("j.gz"), 0),
             run("minigzip", &["-d"], Some("j.gz"), Some("j.out"), 0),
@@ -781,7 +799,13 @@ fn build_cases(d: &Data) -> Vec<Case> {
             &format!("gzappend-new{level}"),
             false,
             vec![
-                run("minigzip", &[], Some(&abs(&d.path("empty.bin"))), Some("x.gz"), 0),
+                run(
+                    "minigzip",
+                    &[],
+                    Some(&abs(&d.path("empty.bin"))),
+                    Some("x.gz"),
+                    0,
+                ),
                 Step::Copy {
                     from: a.clone(),
                     to: "a.dat".into(),
@@ -824,7 +848,13 @@ fn build_cases(d: &Data) -> Vec<Case> {
         "gzappend-stdin",
         false,
         vec![
-            run("minigzip", &[], Some(&abs(&d.path("pngtest.png"))), Some("p.gz"), 0),
+            run(
+                "minigzip",
+                &[],
+                Some(&abs(&d.path("pngtest.png"))),
+                Some("p.gz"),
+                0,
+            ),
             run("gzappend", &["p.gz"], Some(&abs(&b)), None, 0),
             run("minigzip", &["-d"], Some("p.gz"), Some("x.out"), 0),
             Step::Concat {
@@ -855,7 +885,13 @@ fn build_cases(d: &Data) -> Vec<Case> {
         steps: vec![
             run("minigzip", &["-9"], Some(&abs(&a)), Some("a.gz"), 0),
             run("minigzip", &["-1"], Some(&abs(&b)), Some("b.gz"), 0),
-            run("minigzip", &[], Some(&abs(&d.path("mixed.bin"))), Some("m.gz"), 0),
+            run(
+                "minigzip",
+                &[],
+                Some(&abs(&d.path("mixed.bin"))),
+                Some("m.gz"),
+                0,
+            ),
             run("gzjoin", &["a.gz", "b.gz", "m.gz"], None, Some("j.gz"), 0),
             run("gznorm", &[], Some("j.gz"), Some("n.gz"), 0),
             run("minigzip", &["-d"], Some("n.gz"), Some("n.out"), 0),
@@ -924,7 +960,12 @@ fn build_cases(d: &Data) -> Vec<Case> {
         ],
         vec![],
     ));
-    v.push(case("gun-usage", false, vec![run("gun", &["-h"], None, None, 0)], vec![]));
+    v.push(case(
+        "gun-usage",
+        false,
+        vec![run("gun", &["-h"], None, None, 0)],
+        vec![],
+    ));
 
     // ---- fitblk
     for (f, sizes) in [
@@ -1022,6 +1063,7 @@ fn read(p: &Path) -> Vec<u8> {
     fs::read(p).unwrap_or_default()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn exec(
     bin: &Path,
     args: &[String],
@@ -1109,7 +1151,10 @@ fn run_case(c: &Case, b: &Built, timeout: Duration) -> Result<Outcome> {
                 let stdin_path = stdin.as_deref().map(resolve);
                 if let Some(p) = &stdin_path {
                     if !p.is_file() {
-                        problems.push(format!("step {i} ({prog}): stdin file {} is missing", p.display()));
+                        problems.push(format!(
+                            "step {i} ({prog}): stdin file {} is missing",
+                            p.display()
+                        ));
                         codes.push(None);
                         continue;
                     }
@@ -1125,7 +1170,10 @@ fn run_case(c: &Case, b: &Built, timeout: Duration) -> Result<Outcome> {
                     timeout,
                 )?;
                 codes.push(got);
-                logs.insert(format!("step{i}.err"), norm(&String::from_utf8_lossy(&read(&se))));
+                logs.insert(
+                    format!("step{i}.err"),
+                    norm(&String::from_utf8_lossy(&read(&se))),
+                );
                 if stdout.is_none() {
                     logs.insert(
                         format!("step{i}.out"),
@@ -1182,9 +1230,7 @@ fn run_case(c: &Case, b: &Built, timeout: Duration) -> Result<Outcome> {
     }
     for ck in &c.checks {
         let (file, want): (&String, Option<Vec<u8>>) = match ck {
-            Check::Eq(f, p) | Check::Prefix(f, p) | Check::Slice(f, p, _, _) => {
-                (f, Some(read(p)))
-            }
+            Check::Eq(f, p) | Check::Prefix(f, p) | Check::Slice(f, p, _, _) => (f, Some(read(p))),
             Check::EqFiles(f, g) => (f, Some(read(&work.join(g)))),
             Check::EqBytes(f, d) => (f, Some(d.clone())),
             Check::Contains(f, _) | Check::SizeLe(f, _) => (f, None),
@@ -1222,7 +1268,7 @@ fn run_case(c: &Case, b: &Built, timeout: Duration) -> Result<Outcome> {
                 let want = want.unwrap_or_default();
                 let off = match off {
                     Offset::Fixed(o) => *o as usize,
-                    Offset::TwoThirds => (((want.len() + 1) << 1) / 3) as usize,
+                    Offset::TwoThirds => ((want.len() + 1) << 1) / 3,
                 };
                 let lo = off.min(want.len());
                 let hi = (off + *len as usize).min(want.len());
@@ -1241,7 +1287,11 @@ fn run_case(c: &Case, b: &Built, timeout: Duration) -> Result<Outcome> {
         if !e.is_file() {
             continue;
         }
-        let n = e.file_name().expect("file name").to_string_lossy().into_owned();
+        let n = e
+            .file_name()
+            .expect("file name")
+            .to_string_lossy()
+            .into_owned();
         // the step logs are compared (normalised) through `logs`
         if n.starts_with("step") && (n.ends_with(".err") || n.ends_with(".out")) {
             continue;
@@ -1271,7 +1321,13 @@ fn first_diff(a: &[u8], b: &[u8]) -> String {
     }
 }
 
-fn run_all(cases: &[Case], b: &Built, jobs: usize, timeout: Duration, verbose: bool) -> Vec<Outcome> {
+fn run_all(
+    cases: &[Case],
+    b: &Built,
+    jobs: usize,
+    timeout: Duration,
+    verbose: bool,
+) -> Vec<Outcome> {
     let print_lock = Mutex::new(());
     let label = b.imp.name();
     let res = par_map(cases.to_vec(), jobs, |c| {
@@ -1309,7 +1365,10 @@ fn run_all(cases: &[Case], b: &Built, jobs: usize, timeout: Duration, verbose: b
 fn diff_outcomes(c: &Outcome, r: &Outcome) -> Vec<String> {
     let mut p = Vec::new();
     if c.codes != r.codes {
-        p.push(format!("exit statuses: C {:?} / Rust {:?}", c.codes, r.codes));
+        p.push(format!(
+            "exit statuses: C {:?} / Rust {:?}",
+            c.codes, r.codes
+        ));
     }
     let names: std::collections::BTreeSet<&String> = c.files.keys().chain(r.files.keys()).collect();
     for n in names {
@@ -1339,7 +1398,11 @@ fn diff_outcomes(c: &Outcome, r: &Outcome) -> Vec<String> {
                 .find(|(_, (x, y))| x != y)
                 .map(|(i, (x, y))| format!("line {}: C {x:?} / Rust {y:?}", i + 1))
                 .unwrap_or_else(|| {
-                    format!("C {} lines / Rust {} lines", a.lines().count(), b.lines().count())
+                    format!(
+                        "C {} lines / Rust {} lines",
+                        a.lines().count(),
+                        b.lines().count()
+                    )
                 });
             p.push(format!("log {n} differs: {first}"));
         }
@@ -1499,7 +1562,12 @@ pub fn run_cmd(args: &[String]) -> Result<()> {
     );
     let failed = |o: &Option<Vec<Outcome>>| {
         o.as_ref()
-            .map(|v| v.iter().filter(|x| !x.pass).map(|x| x.name.clone()).collect::<Vec<_>>())
+            .map(|v| {
+                v.iter()
+                    .filter(|x| !x.pass)
+                    .map(|x| x.name.clone())
+                    .collect::<Vec<_>>()
+            })
             .unwrap_or_default()
     };
     for (l, o) in [("C", &c_out), ("Rust", &r_out)] {
@@ -1510,7 +1578,11 @@ pub fn run_cmd(args: &[String]) -> Result<()> {
         }
     }
     if let Some((_, so)) = &so_out {
-        let f: Vec<&str> = so.iter().filter(|x| !x.pass).map(|x| x.name.as_str()).collect();
+        let f: Vec<&str> = so
+            .iter()
+            .filter(|x| !x.pass)
+            .map(|x| x.name.as_str())
+            .collect();
         if !f.is_empty() {
             println!("failing (Rust shared): {}", f.join(" "));
             bad = true;

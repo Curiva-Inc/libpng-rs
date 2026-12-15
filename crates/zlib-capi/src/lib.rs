@@ -28,7 +28,12 @@
     non_camel_case_types,
     non_snake_case,
     clippy::missing_safety_doc,
-    clippy::not_unsafe_ptr_arg_deref
+    clippy::not_unsafe_ptr_arg_deref,
+    // c_long / c_ulong / z_off64_t are 64 bit on this LP64 target but 32 bit elsewhere: the casts that clippy
+    // sees as no-ops here are what keep the crate correct on other ABIs
+    clippy::unnecessary_cast,
+    // `b"..\0".as_ptr() as *const c_char` is kept (instead of c"..") so the crate builds on older toolchains
+    clippy::manual_c_str_literals
 )]
 
 pub mod back;
@@ -159,7 +164,11 @@ static ERRMSG_C: [&[u8]; 10] = [
 /// C: `ERR_MSG(err)` as a C string.
 pub(crate) fn err_msg_c(err: c_int) -> *const c_char {
     let idx = (2 - err) as isize;
-    let s: &'static [u8] = if (0..10).contains(&idx) { ERRMSG_C[idx as usize] } else { b"\0" };
+    let s: &'static [u8] = if (0..10).contains(&idx) {
+        ERRMSG_C[idx as usize]
+    } else {
+        b"\0"
+    };
     s.as_ptr() as *const c_char
 }
 
@@ -208,7 +217,9 @@ pub(crate) unsafe fn default_alloc(strm: *mut z_stream) {
 /// must be ours.
 pub(crate) unsafe fn version_ok(version: *const c_char, stream_size: c_int) -> bool {
     // SAFETY: `version` is NULL or a C string.
-    !version.is_null() && unsafe { *version } == b'1' as c_char && stream_size == std::mem::size_of::<z_stream>() as c_int
+    !version.is_null()
+        && unsafe { *version } == b'1' as c_char
+        && stream_size == std::mem::size_of::<z_stream>() as c_int
 }
 
 /// C: `zlibVersion`
@@ -271,18 +282,34 @@ pub unsafe extern "C" fn inflate_table(
             1 => CodeType::Lens,
             _ => CodeType::Dists,
         };
-        let cap = if matches!(ty, CodeType::Dists) { ENOUGH_DISTS } else { ENOUGH_LENS } as usize;
+        let cap = if matches!(ty, CodeType::Dists) {
+            ENOUGH_DISTS
+        } else {
+            ENOUGH_LENS
+        } as usize;
         let l = std::slice::from_raw_parts(lens, codes as usize);
         let mut t = vec![Code::default(); cap];
         let mut w = vec![0u16; (codes as usize).max(288)];
         let mut off = 0usize;
         let mut b = *bits;
-        let r = rs_zlib::inftrees::inflate_table(ty, l, codes as usize, &mut t, &mut off, &mut b, &mut w);
+        let r = rs_zlib::inftrees::inflate_table(
+            ty,
+            l,
+            codes as usize,
+            &mut t,
+            &mut off,
+            &mut b,
+            &mut w,
+        );
         *bits = b;
         if r == 0 || off > 0 {
             let dst = *table;
             for (k, c) in t[..off].iter().enumerate() {
-                dst.add(k).write(code { op: c.op, bits: c.bits, val: c.val });
+                dst.add(k).write(code {
+                    op: c.op,
+                    bits: c.bits,
+                    val: c.val,
+                });
             }
             *table = dst.add(off);
         }

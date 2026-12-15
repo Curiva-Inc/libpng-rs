@@ -68,11 +68,6 @@ type St = *mut gz_state;
 
 // --- small helpers -------------------------------------------------------------------------------------------
 
-fn zero_stream() -> z_stream {
-    // SAFETY: all-zero is a valid z_stream (NULL pointers, no allocator, zero counters).
-    unsafe { std::mem::zeroed() }
-}
-
 unsafe fn zstrerror() -> *const c_char {
     libc::strerror(*libc::__errno_location())
 }
@@ -190,11 +185,19 @@ unsafe fn gz_open(path: *const c_char, fd: c_int, mode: *const c_char) -> gzFile
             libc::O_WRONLY
                 | libc::O_CREAT
                 | (if exclusive { libc::O_EXCL } else { 0 })
-                | (if (*state).mode == GZ_WRITE { libc::O_TRUNC } else { libc::O_APPEND })
+                | (if (*state).mode == GZ_WRITE {
+                    libc::O_TRUNC
+                } else {
+                    libc::O_APPEND
+                })
         });
 
     // open the file with the appropriate flags (or just use fd)
-    (*state).fd = if fd > -1 { fd } else { libc::open(path, oflag, 0o666 as libc::c_uint) };
+    (*state).fd = if fd > -1 {
+        fd
+    } else {
+        libc::open(path, oflag, 0o666 as libc::c_uint)
+    };
     if (*state).fd == -1 {
         libc::free((*state).path as *mut c_void);
         libc::free(state as *mut c_void);
@@ -349,7 +352,11 @@ pub unsafe extern "C" fn gzseek64(file: gzFile, mut offset: i64, whence: c_int) 
 
         // if reading, skip what's in output buffer (one less gzgetc() check)
         if (*state).mode == GZ_READ {
-            let n = if gt_off((*state).x.have) || (*state).x.have as i64 > offset { offset as c_uint } else { (*state).x.have };
+            let n = if gt_off((*state).x.have) || (*state).x.have as i64 > offset {
+                offset as c_uint
+            } else {
+                (*state).x.have
+            };
             (*state).x.have -= n;
             (*state).x.next = (*state).x.next.add(n as usize);
             (*state).x.pos += n as i64;
@@ -537,7 +544,11 @@ unsafe fn gz_load(state: St, buf: *mut u8, len: c_uint, have: *mut c_uint) -> c_
         if get > max {
             get = max;
         }
-        ret = libc::read((*state).fd, buf.add(*have as usize) as *mut c_void, get as usize) as c_int;
+        ret = libc::read(
+            (*state).fd,
+            buf.add(*have as usize) as *mut c_void,
+            get as usize,
+        ) as c_int;
         if ret <= 0 {
             break;
         }
@@ -568,7 +579,13 @@ unsafe fn gz_avail(state: St) -> c_int {
             std::ptr::copy((*strm).next_in, (*state).in_, (*strm).avail_in as usize);
         }
         let mut got: c_uint = 0;
-        if gz_load(state, (*state).in_.add((*strm).avail_in as usize), (*state).size - (*strm).avail_in, &mut got) == -1 {
+        if gz_load(
+            state,
+            (*state).in_.add((*strm).avail_in as usize),
+            (*state).size - (*strm).avail_in,
+            &mut got,
+        ) == -1
+        {
             return -1;
         }
         (*strm).avail_in += got;
@@ -589,7 +606,11 @@ unsafe fn gz_look(state: St) -> c_int {
         if (*state).in_.is_null() || (*state).out.is_null() {
             libc::free((*state).out as *mut c_void);
             libc::free((*state).in_ as *mut c_void);
-            gz_error(state, Z_MEM_ERROR, b"out of memory\0".as_ptr() as *const c_char);
+            gz_error(
+                state,
+                Z_MEM_ERROR,
+                b"out of memory\0".as_ptr() as *const c_char,
+            );
             return -1;
         }
         (*state).size = (*state).want;
@@ -600,12 +621,22 @@ unsafe fn gz_look(state: St) -> c_int {
         (*strm).opaque = null_mut();
         (*strm).avail_in = 0;
         (*strm).next_in = null();
-        if inflateInit2_(strm, 15 + 16, b"1.3.1\0".as_ptr() as *const c_char, std::mem::size_of::<z_stream>() as c_int) != Z_OK {
+        if inflateInit2_(
+            strm,
+            15 + 16,
+            b"1.3.1\0".as_ptr() as *const c_char,
+            std::mem::size_of::<z_stream>() as c_int,
+        ) != Z_OK
+        {
             // gunzip
             libc::free((*state).out as *mut c_void);
             libc::free((*state).in_ as *mut c_void);
             (*state).size = 0;
-            gz_error(state, Z_MEM_ERROR, b"out of memory\0".as_ptr() as *const c_char);
+            gz_error(
+                state,
+                Z_MEM_ERROR,
+                b"out of memory\0".as_ptr() as *const c_char,
+            );
             return -1;
         }
     }
@@ -659,18 +690,30 @@ unsafe fn gz_decomp(state: St) -> c_int {
             return -1;
         }
         if (*strm).avail_in == 0 {
-            gz_error(state, Z_BUF_ERROR, b"unexpected end of file\0".as_ptr() as *const c_char);
+            gz_error(
+                state,
+                Z_BUF_ERROR,
+                b"unexpected end of file\0".as_ptr() as *const c_char,
+            );
             break;
         }
 
         // decompress and handle errors
         ret = inflate(strm, Z_NO_FLUSH);
         if ret == Z_STREAM_ERROR || ret == Z_NEED_DICT {
-            gz_error(state, Z_STREAM_ERROR, b"internal error: inflate stream corrupt\0".as_ptr() as *const c_char);
+            gz_error(
+                state,
+                Z_STREAM_ERROR,
+                b"internal error: inflate stream corrupt\0".as_ptr() as *const c_char,
+            );
             return -1;
         }
         if ret == Z_MEM_ERROR {
-            gz_error(state, Z_MEM_ERROR, b"out of memory\0".as_ptr() as *const c_char);
+            gz_error(
+                state,
+                Z_MEM_ERROR,
+                b"out of memory\0".as_ptr() as *const c_char,
+            );
             return -1;
         }
         if ret == Z_DATA_ERROR {
@@ -678,7 +721,11 @@ unsafe fn gz_decomp(state: St) -> c_int {
             gz_error(
                 state,
                 Z_DATA_ERROR,
-                if (*strm).msg.is_null() { b"compressed data error\0".as_ptr() as *const c_char } else { (*strm).msg },
+                if (*strm).msg.is_null() {
+                    b"compressed data error\0".as_ptr() as *const c_char
+                } else {
+                    (*strm).msg
+                },
             );
             return -1;
         }
@@ -744,7 +791,11 @@ unsafe fn gz_skip(state: St, mut len: i64) -> c_int {
     while len != 0 {
         if (*state).x.have != 0 {
             // skip over whatever is in output buffer
-            let n = if gt_off((*state).x.have) || (*state).x.have as i64 > len { len as c_uint } else { (*state).x.have };
+            let n = if gt_off((*state).x.have) || (*state).x.have as i64 > len {
+                len as c_uint
+            } else {
+                (*state).x.have
+            };
             (*state).x.have -= n;
             (*state).x.next = (*state).x.next.add(n as usize);
             (*state).x.pos += n as i64;
@@ -844,7 +895,11 @@ pub unsafe extern "C" fn gzread(file: gzFile, buf: *mut c_void, len: c_uint) -> 
         }
         // since an int is returned, make sure len fits in one, otherwise return with an error
         if (len as c_int) < 0 {
-            gz_error(state, Z_STREAM_ERROR, b"request does not fit in an int\0".as_ptr() as *const c_char);
+            gz_error(
+                state,
+                Z_STREAM_ERROR,
+                b"request does not fit in an int\0".as_ptr() as *const c_char,
+            );
             return -1;
         }
         // read len or fewer bytes to buf
@@ -860,7 +915,12 @@ pub unsafe extern "C" fn gzread(file: gzFile, buf: *mut c_void, len: c_uint) -> 
 
 /// C: gzread.c:gzfread
 #[no_mangle]
-pub unsafe extern "C" fn gzfread(buf: *mut c_void, size: usize, nitems: usize, file: gzFile) -> usize {
+pub unsafe extern "C" fn gzfread(
+    buf: *mut c_void,
+    size: usize,
+    nitems: usize,
+    file: gzFile,
+) -> usize {
     guard(0, || {
         if file.is_null() {
             return 0;
@@ -872,7 +932,11 @@ pub unsafe extern "C" fn gzfread(buf: *mut c_void, size: usize, nitems: usize, f
         // compute bytes to read -- error on overflow
         let len = nitems.wrapping_mul(size);
         if size != 0 && len / size != nitems {
-            gz_error(state, Z_STREAM_ERROR, b"request does not fit in a size_t\0".as_ptr() as *const c_char);
+            gz_error(
+                state,
+                Z_STREAM_ERROR,
+                b"request does not fit in a size_t\0".as_ptr() as *const c_char,
+            );
             return 0;
         }
         // read len or fewer bytes to buf, return the number of full items read
@@ -957,7 +1021,11 @@ pub unsafe extern "C" fn gzungetc(c: c_int, file: gzFile) -> c_int {
         }
         // if no room, give up (must have already done a gzungetc())
         if (*state).x.have == ((*state).size << 1) {
-            gz_error(state, Z_DATA_ERROR, b"out of room to push characters\0".as_ptr() as *const c_char);
+            gz_error(
+                state,
+                Z_DATA_ERROR,
+                b"out of room to push characters\0".as_ptr() as *const c_char,
+            );
             return -1;
         }
         // slide output data if needed and insert byte before existing data
@@ -1016,7 +1084,11 @@ pub unsafe extern "C" fn gzgets(file: gzFile, buf: *mut c_char, len: c_int) -> *
                     break; // return what we have
                 }
                 // look for end-of-line in current output buffer
-                let mut n = if (*state).x.have > left { left } else { (*state).x.have };
+                let mut n = if (*state).x.have > left {
+                    left
+                } else {
+                    (*state).x.have
+                };
                 eol = libc::memchr((*state).x.next as *const c_void, b'\n' as c_int, n as usize);
                 if !eol.is_null() {
                     n = (eol as usize - (*state).x.next as usize) as c_uint + 1;
@@ -1077,7 +1149,11 @@ pub unsafe extern "C" fn gzclose_r(file: gzFile) -> c_int {
             libc::free((*state).out as *mut c_void);
             libc::free((*state).in_ as *mut c_void);
         }
-        let err = if (*state).err == Z_BUF_ERROR { Z_BUF_ERROR } else { Z_OK };
+        let err = if (*state).err == Z_BUF_ERROR {
+            Z_BUF_ERROR
+        } else {
+            Z_OK
+        };
         gz_error(state, Z_OK, null());
         libc::free((*state).path as *mut c_void);
         let ret = libc::close((*state).fd);
@@ -1099,7 +1175,11 @@ unsafe fn gz_init(state: St) -> c_int {
     // allocate input buffer (double size for gzprintf)
     (*state).in_ = libc::malloc(((*state).want as usize) << 1) as *mut u8;
     if (*state).in_.is_null() {
-        gz_error(state, Z_MEM_ERROR, b"out of memory\0".as_ptr() as *const c_char);
+        gz_error(
+            state,
+            Z_MEM_ERROR,
+            b"out of memory\0".as_ptr() as *const c_char,
+        );
         return -1;
     }
 
@@ -1109,7 +1189,11 @@ unsafe fn gz_init(state: St) -> c_int {
         (*state).out = libc::malloc((*state).want as usize) as *mut u8;
         if (*state).out.is_null() {
             libc::free((*state).in_ as *mut c_void);
-            gz_error(state, Z_MEM_ERROR, b"out of memory\0".as_ptr() as *const c_char);
+            gz_error(
+                state,
+                Z_MEM_ERROR,
+                b"out of memory\0".as_ptr() as *const c_char,
+            );
             return -1;
         }
 
@@ -1130,7 +1214,11 @@ unsafe fn gz_init(state: St) -> c_int {
         if ret != Z_OK {
             libc::free((*state).out as *mut c_void);
             libc::free((*state).in_ as *mut c_void);
-            gz_error(state, Z_MEM_ERROR, b"out of memory\0".as_ptr() as *const c_char);
+            gz_error(
+                state,
+                Z_MEM_ERROR,
+                b"out of memory\0".as_ptr() as *const c_char,
+            );
             return -1;
         }
         (*strm).next_in = null();
@@ -1161,8 +1249,13 @@ unsafe fn gz_comp(state: St, flush: c_int) -> c_int {
     // write directly if requested
     if (*state).direct != 0 {
         while (*strm).avail_in != 0 {
-            let put = if (*strm).avail_in > max { max } else { (*strm).avail_in };
-            let writ = libc::write((*state).fd, (*strm).next_in as *const c_void, put as usize) as c_int;
+            let put = if (*strm).avail_in > max {
+                max
+            } else {
+                (*strm).avail_in
+            };
+            let writ =
+                libc::write((*state).fd, (*strm).next_in as *const c_void, put as usize) as c_int;
             if writ < 0 {
                 gz_error(state, Z_ERRNO, zstrerror());
                 return -1;
@@ -1188,11 +1281,18 @@ unsafe fn gz_comp(state: St, flush: c_int) -> c_int {
     loop {
         // write out current buffer contents if full, or if flushing, but if doing Z_FINISH then don't write until
         // we get to Z_STREAM_END
-        if (*strm).avail_out == 0 || (flush != Z_NO_FLUSH && (flush != Z_FINISH || ret == Z_STREAM_END)) {
+        if (*strm).avail_out == 0
+            || (flush != Z_NO_FLUSH && (flush != Z_FINISH || ret == Z_STREAM_END))
+        {
             while (*strm).next_out > (*state).x.next {
                 let pending = (*strm).next_out as usize - (*state).x.next as usize;
-                let put = if pending as i64 > max as i64 { max } else { pending as c_uint };
-                let writ = libc::write((*state).fd, (*state).x.next as *const c_void, put as usize) as c_int;
+                let put = if pending as i64 > max as i64 {
+                    max
+                } else {
+                    pending as c_uint
+                };
+                let writ = libc::write((*state).fd, (*state).x.next as *const c_void, put as usize)
+                    as c_int;
                 if writ < 0 {
                     gz_error(state, Z_ERRNO, zstrerror());
                     return -1;
@@ -1210,7 +1310,11 @@ unsafe fn gz_comp(state: St, flush: c_int) -> c_int {
         let mut have = (*strm).avail_out;
         ret = deflate(strm, flush);
         if ret == Z_STREAM_ERROR {
-            gz_error(state, Z_STREAM_ERROR, b"internal error: deflate stream corrupt\0".as_ptr() as *const c_char);
+            gz_error(
+                state,
+                Z_STREAM_ERROR,
+                b"internal error: deflate stream corrupt\0".as_ptr() as *const c_char,
+            );
             return -1;
         }
         have -= (*strm).avail_out;
@@ -1239,7 +1343,11 @@ unsafe fn gz_zero(state: St, mut len: i64) -> c_int {
     // compress len zeros (len guaranteed > 0)
     let mut first = true;
     while len != 0 {
-        let n = if gt_off((*state).size) || (*state).size as i64 > len { len as c_uint } else { (*state).size };
+        let n = if gt_off((*state).size) || (*state).size as i64 > len {
+            len as c_uint
+        } else {
+            (*state).size
+        };
         if first {
             std::ptr::write_bytes((*state).in_, 0, n as usize);
             first = false;
@@ -1282,7 +1390,8 @@ unsafe fn gz_write(state: St, mut buf: *const u8, mut len: usize) -> usize {
             if (*state).strm.avail_in == 0 {
                 (*state).strm.next_in = (*state).in_;
             }
-            let have = ((*state).strm.next_in as usize + (*state).strm.avail_in as usize - (*state).in_ as usize) as c_uint;
+            let have = ((*state).strm.next_in as usize + (*state).strm.avail_in as usize
+                - (*state).in_ as usize) as c_uint;
             let mut copy = (*state).size - have;
             if copy as usize > len {
                 copy = len as c_uint;
@@ -1340,7 +1449,11 @@ pub unsafe extern "C" fn gzwrite(file: gzFile, buf: *const c_void, len: c_uint) 
         }
         // since an int is returned, make sure len fits in one, otherwise return with an error
         if (len as c_int) < 0 {
-            gz_error(state, Z_DATA_ERROR, b"requested length does not fit in int\0".as_ptr() as *const c_char);
+            gz_error(
+                state,
+                Z_DATA_ERROR,
+                b"requested length does not fit in int\0".as_ptr() as *const c_char,
+            );
             return 0;
         }
         // write len bytes from buf (the return value will fit in an int)
@@ -1350,7 +1463,12 @@ pub unsafe extern "C" fn gzwrite(file: gzFile, buf: *const c_void, len: c_uint) 
 
 /// C: gzwrite.c:gzfwrite
 #[no_mangle]
-pub unsafe extern "C" fn gzfwrite(buf: *const c_void, size: usize, nitems: usize, file: gzFile) -> usize {
+pub unsafe extern "C" fn gzfwrite(
+    buf: *const c_void,
+    size: usize,
+    nitems: usize,
+    file: gzFile,
+) -> usize {
     guard(0, || {
         if file.is_null() {
             return 0;
@@ -1362,7 +1480,11 @@ pub unsafe extern "C" fn gzfwrite(buf: *const c_void, size: usize, nitems: usize
         // compute bytes to read -- error on overflow
         let len = nitems.wrapping_mul(size);
         if size != 0 && len / size != nitems {
-            gz_error(state, Z_STREAM_ERROR, b"request does not fit in a size_t\0".as_ptr() as *const c_char);
+            gz_error(
+                state,
+                Z_STREAM_ERROR,
+                b"request does not fit in a size_t\0".as_ptr() as *const c_char,
+            );
             return 0;
         }
         // write len bytes to buf, return the number of full items written
@@ -1399,7 +1521,8 @@ pub unsafe extern "C" fn gzputc(file: gzFile, c: c_int) -> c_int {
             if (*strm).avail_in == 0 {
                 (*strm).next_in = (*state).in_;
             }
-            let have = ((*strm).next_in as usize + (*strm).avail_in as usize - (*state).in_ as usize) as c_uint;
+            let have = ((*strm).next_in as usize + (*strm).avail_in as usize
+                - (*state).in_ as usize) as c_uint;
             if have < (*state).size {
                 *(*state).in_.add(have as usize) = c as u8;
                 (*strm).avail_in += 1;
@@ -1431,7 +1554,11 @@ pub unsafe extern "C" fn gzputs(file: gzFile, s: *const c_char) -> c_int {
         // write string
         let len = cstrlen(s);
         if (len as c_int) < 0 || (len as c_uint) as usize != len {
-            gz_error(state, Z_STREAM_ERROR, b"string length does not fit in int\0".as_ptr() as *const c_char);
+            gz_error(
+                state,
+                Z_STREAM_ERROR,
+                b"string length does not fit in int\0".as_ptr() as *const c_char,
+            );
             return -1;
         }
         let put = gz_write(state, s as *const u8, len);
@@ -1474,7 +1601,12 @@ pub unsafe extern "C" fn gzvprintf() {
 /// First half of gzwrite.c:gzvprintf() (everything before the `vsnprintf` into the input buffer). Returns 1 to
 /// proceed (`*next`/`*size` describe the free space, `next[size - 1]` is zeroed), else 0 with the result in `*ret`.
 #[no_mangle]
-pub unsafe extern "C" fn zcapi_gzprintf_begin(file: gzFile, next: *mut *mut c_char, size: *mut c_uint, ret: *mut c_int) -> c_int {
+pub unsafe extern "C" fn zcapi_gzprintf_begin(
+    file: gzFile,
+    next: *mut *mut c_char,
+    size: *mut c_uint,
+    ret: *mut c_int,
+) -> c_int {
     guard(
         {
             *ret = Z_STREAM_ERROR;
@@ -1511,7 +1643,10 @@ pub unsafe extern "C" fn zcapi_gzprintf_begin(file: gzFile, next: *mut *mut c_ch
             if (*strm).avail_in == 0 {
                 (*strm).next_in = (*state).in_;
             }
-            let n = (*state).in_.add((*strm).next_in as usize - (*state).in_ as usize + (*strm).avail_in as usize) as *mut c_char;
+            let n = (*state)
+                .in_
+                .add((*strm).next_in as usize - (*state).in_ as usize + (*strm).avail_in as usize)
+                as *mut c_char;
             *n.add((*state).size as usize - 1) = 0;
             *next = n;
             *size = (*state).size;
@@ -1522,12 +1657,18 @@ pub unsafe extern "C" fn zcapi_gzprintf_begin(file: gzFile, next: *mut *mut c_ch
 
 /// Second half of gzwrite.c:gzvprintf(): `len` is the vsnprintf() result for the buffer handed out by `begin`.
 #[no_mangle]
-pub unsafe extern "C" fn zcapi_gzprintf_end(file: gzFile, next: *mut c_char, _size: c_uint, len: c_int) -> c_int {
+pub unsafe extern "C" fn zcapi_gzprintf_end(
+    file: gzFile,
+    next: *mut c_char,
+    _size: c_uint,
+    len: c_int,
+) -> c_int {
     guard(Z_STREAM_ERROR, || {
         let state = file as St;
         let strm = &raw mut (*state).strm;
         // check that printf() results fit in buffer
-        if len == 0 || len as c_uint >= (*state).size || *next.add((*state).size as usize - 1) != 0 {
+        if len == 0 || len as c_uint >= (*state).size || *next.add((*state).size as usize - 1) != 0
+        {
             return 0;
         }
         // update buffer and position, compress first half if past that
@@ -1539,7 +1680,11 @@ pub unsafe extern "C" fn zcapi_gzprintf_end(file: gzFile, next: *mut c_char, _si
             if gz_comp(state, Z_NO_FLUSH) == -1 {
                 return (*state).err;
             }
-            std::ptr::copy((*state).in_.add((*state).size as usize), (*state).in_, left as usize);
+            std::ptr::copy(
+                (*state).in_.add((*state).size as usize),
+                (*state).in_,
+                left as usize,
+            );
             (*strm).next_in = (*state).in_;
             (*strm).avail_in = left;
         }

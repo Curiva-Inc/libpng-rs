@@ -5,7 +5,9 @@
 //! not used as working memory in between).
 
 use crate::stream::BACK_MAGIC;
-use crate::{default_alloc, guard, intern, version_ok, z_stream, zalloc, zfree, Head, SIZEOF_INFLATE_STATE};
+use crate::{
+    default_alloc, guard, intern, version_ok, z_stream, zalloc, zfree, Head, SIZEOF_INFLATE_STATE,
+};
 use rs_zlib::{consts::*, InflateBack};
 use std::cell::Cell;
 use std::os::raw::{c_char, c_int, c_uint, c_void};
@@ -67,7 +69,12 @@ pub unsafe extern "C" fn inflateBackInit_(
         };
         let mode = b.mode_code();
         let st = Box::new(BState { b, window });
-        block.write(Head { strm, mode, magic: BACK_MAGIC, rs: Box::into_raw(st) as *mut c_void });
+        block.write(Head {
+            strm,
+            mode,
+            magic: BACK_MAGIC,
+            rs: Box::into_raw(st) as *mut c_void,
+        });
         (*strm).state = block as *mut c_void;
         Z_OK
     })
@@ -75,7 +82,13 @@ pub unsafe extern "C" fn inflateBackInit_(
 
 /// C: `inflateBack`
 #[no_mangle]
-pub unsafe extern "C" fn inflateBack(strm: *mut z_stream, in_fn: in_func, in_desc: *mut c_void, out_fn: out_func, out_desc: *mut c_void) -> c_int {
+pub unsafe extern "C" fn inflateBack(
+    strm: *mut z_stream,
+    in_fn: in_func,
+    in_desc: *mut c_void,
+    out_fn: out_func,
+    out_desc: *mut c_void,
+) -> c_int {
     guard(Z_STREAM_ERROR, || {
         let Some(h) = bhead(strm) else {
             return Z_STREAM_ERROR;
@@ -106,7 +119,11 @@ pub unsafe extern "C" fn inflateBack(strm: *mut z_stream, in_fn: in_func, in_des
                     poke.store((*h).mode, std::sync::atomic::Ordering::Relaxed);
                     (*h).mode = MODE_TYPE;
                 }
-                *slot = if n == 0 || p.is_null() { &[] } else { std::slice::from_raw_parts(p, n as usize) };
+                *slot = if n == 0 || p.is_null() {
+                    &[]
+                } else {
+                    std::slice::from_raw_parts(p, n as usize)
+                };
                 n
             },
             |w: &[u8]| {
@@ -120,7 +137,11 @@ pub unsafe extern "C" fn inflateBack(strm: *mut z_stream, in_fn: in_func, in_des
             (*strm).next_in = std::ptr::null();
             (*strm).avail_in = 0;
         } else {
-            (*strm).next_in = if p.is_null() { p } else { p.add((n - r.avail_in) as usize) };
+            (*strm).next_in = if p.is_null() {
+                p
+            } else {
+                p.add((n - r.avail_in) as usize)
+            };
             (*strm).avail_in = r.avail_in;
         }
         (*h).mode = st.b.mode_code();

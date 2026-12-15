@@ -10,7 +10,9 @@ use crate::inftrees::{inflate_table, CodeType};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
 
-const ORDER: [usize; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+const ORDER: [usize; 19] = [
+    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+];
 
 /// Result of `InflateBack::inflate_back` (C: return value plus `strm->next_in` / `strm->avail_in`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +75,7 @@ struct Regs {
     next_null: bool,
     put: usize, // index into the window
     left: u32,
-    force_sync: bool, // test hook (see `force_sync_on_pull`)
+    force_sync: bool,     // test hook (see `force_sync_on_pull`)
     poke: Arc<AtomicI32>, // see `mode_poke`
 }
 
@@ -100,7 +102,11 @@ impl InflateBack {
         st.wnext = 0;
         st.whave = 0;
         st.sane = 1;
-        Ok(InflateBack { st, force_sync: false, poke: Arc::new(AtomicI32::new(0)) })
+        Ok(InflateBack {
+            st,
+            force_sync: false,
+            poke: Arc::new(AtomicI32::new(0)),
+        })
     }
 
     /// Test hook for infcover.c's `pull()`, which sets `state->mode = SYNC` on every call "to force an otherwise
@@ -137,7 +143,10 @@ impl InflateBack {
         I: FnMut(&mut &'a [u8]) -> u32,
         O: FnMut(&[u8]) -> i32,
     {
-        let mut src = SliceIn { cur: next_in, f: in_fn };
+        let mut src = SliceIn {
+            cur: next_in,
+            f: in_fn,
+        };
         self.run(&mut src, out_fn)
     }
 
@@ -148,7 +157,10 @@ impl InflateBack {
         I: FnMut(&mut Vec<u8>) -> u32,
         O: FnMut(&[u8]) -> i32,
     {
-        let mut src = BufIn { cur: next_in.to_vec(), f: in_fn };
+        let mut src = BufIn {
+            cur: next_in.to_vec(),
+            f: in_fn,
+        };
         self.run(&mut src, out_fn)
     }
 
@@ -171,7 +183,15 @@ impl InflateBack {
         st.last = 0;
         st.whave = 0;
         let mut win = std::mem::take(&mut st.window);
-        let mut r = Regs { next: 0, have: src.chunk().len() as u32, next_null: false, put: 0, left: st.wsize, force_sync: self.force_sync, poke: self.poke.clone() };
+        let mut r = Regs {
+            next: 0,
+            have: src.chunk().len() as u32,
+            next_null: false,
+            put: 0,
+            left: st.wsize,
+            force_sync: self.force_sync,
+            poke: self.poke.clone(),
+        };
         let ret = Self::core(st, src, &mut out_fn, &mut win, &mut r);
         let mut ret = ret;
         // write leftover output and return unused input (C: inf_leave)
@@ -182,7 +202,11 @@ impl InflateBack {
             }
         }
         st.window = win;
-        BackResult { ret, avail_in: r.have, in_failed: r.next_null }
+        BackResult {
+            ret,
+            avail_in: r.have,
+            in_failed: r.next_null,
+        }
     }
 
     fn core<S: BackIn, O: FnMut(&[u8]) -> i32>(
@@ -472,7 +496,12 @@ impl InflateBack {
                         if st.whave < st.wsize {
                             st.whave = st.wsize - r.left;
                         }
-                        let mut io = Io { next: r.next, have: r.have, put: r.put, left: r.left };
+                        let mut io = Io {
+                            next: r.next,
+                            have: r.have,
+                            put: r.put,
+                            left: r.left,
+                        };
                         let wsize = st.wsize;
                         st.inflate_fast_ex(src.chunk(), win, &mut io, wsize, true);
                         r.next = io.next;
@@ -496,7 +525,9 @@ impl InflateBack {
                         let last = here;
                         loop {
                             here = st.lencode_at(
-                                last.val as usize + (bitsn!(last.bits as u32 + last.op as u32) >> last.bits) as usize,
+                                last.val as usize
+                                    + (bitsn!(last.bits as u32 + last.op as u32) >> last.bits)
+                                        as usize,
                             );
                             if (last.bits + here.bits) as u32 <= bits {
                                 break;
@@ -546,7 +577,9 @@ impl InflateBack {
                         let last = here;
                         loop {
                             here = st.distcode_at(
-                                last.val as usize + (bitsn!(last.bits as u32 + last.op as u32) >> last.bits) as usize,
+                                last.val as usize
+                                    + (bitsn!(last.bits as u32 + last.op as u32) >> last.bits)
+                                        as usize,
                             );
                             if (last.bits + here.bits) as u32 <= bits {
                                 break;
