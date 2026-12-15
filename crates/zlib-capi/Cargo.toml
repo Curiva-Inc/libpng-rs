@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
+build = "build.rs"
 
 [lib]
 crate-type = ["cdylib", "staticlib", "rlib"]
@@ -12,3 +13,6 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 [dependencies]
 rs-zlib = { path = "../rs-zlib" }
 libc = "0.2"
+
+[build-dependencies]
+cc = "1"
