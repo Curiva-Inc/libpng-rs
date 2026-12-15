@@ -204,7 +204,11 @@ impl Png {
             && info.x_pixels_per_unit <= PNG_UINT_31_MAX
             && info.y_pixels_per_unit <= PNG_UINT_31_MAX
         {
-            if let Some(res) = muldiv(info.y_pixels_per_unit as i32, PNG_FP_1, info.x_pixels_per_unit as i32) {
+            if let Some(res) = muldiv(
+                info.y_pixels_per_unit as i32,
+                PNG_FP_1,
+                info.x_pixels_per_unit as i32,
+            ) {
                 return res;
             }
         }
@@ -582,7 +586,11 @@ impl Png {
     // C: pngget.c:png_get_sCAL
     pub fn get_sCAL(&self, info: &Info) -> Option<(i32, f64, f64)> {
         if info.valid & PNG_INFO_sCAL != 0 {
-            return Some((info.scal_unit as i32, atof(&info.scal_s_width), atof(&info.scal_s_height)));
+            return Some((
+                info.scal_unit as i32,
+                atof(&info.scal_s_width),
+                atof(&info.scal_s_height),
+            ));
         }
         None
     }
@@ -590,7 +598,11 @@ impl Png {
     // C: pngget.c:png_get_sCAL_s
     pub fn get_sCAL_s<'a>(&self, info: &'a Info) -> Option<(i32, &'a [u8], &'a [u8])> {
         if info.valid & PNG_INFO_sCAL != 0 {
-            return Some((info.scal_unit as i32, &info.scal_s_width, &info.scal_s_height));
+            return Some((
+                info.scal_unit as i32,
+                &info.scal_s_width,
+                &info.scal_s_height,
+            ));
         }
         None
     }
@@ -599,7 +611,11 @@ impl Png {
     // C: pngget.c:png_get_pHYs
     pub fn get_pHYs(&self, info: &Info) -> Option<(u32, u32, i32)> {
         if info.valid & PNG_INFO_pHYs != 0 {
-            return Some((info.x_pixels_per_unit, info.y_pixels_per_unit, info.phys_unit_type as i32));
+            return Some((
+                info.x_pixels_per_unit,
+                info.y_pixels_per_unit,
+                info.phys_unit_type as i32,
+            ));
         }
         None
     }
@@ -638,12 +654,17 @@ impl Png {
     // C: pngget.c:png_get_tRNS
     pub fn get_tRNS<'a>(&self, info: &'a Info) -> Option<TrnsRef<'a>> {
         if info.valid & PNG_INFO_tRNS != 0 {
-            let trans_alpha = if info.color_type == PNG_COLOR_TYPE_PALETTE && !info.trans_alpha.is_empty() {
-                Some(&info.trans_alpha[..])
-            } else {
-                None
-            };
-            return Some(TrnsRef { trans_alpha, num_trans: info.num_trans as i32, trans_color: &info.trans_color });
+            let trans_alpha =
+                if info.color_type == PNG_COLOR_TYPE_PALETTE && !info.trans_alpha.is_empty() {
+                    Some(&info.trans_alpha[..])
+                } else {
+                    None
+                };
+            return Some(TrnsRef {
+                trans_alpha,
+                num_trans: info.num_trans as i32,
+                trans_color: &info.trans_color,
+            });
         }
         None
     }
@@ -769,5 +790,8 @@ pub(crate) fn atof(s: &[u8]) -> f64 {
             i = j;
         }
     }
-    std::str::from_utf8(&s[start..i]).ok().and_then(|t| t.parse::<f64>().ok()).unwrap_or(0.0)
+    std::str::from_utf8(&s[start..i])
+        .ok()
+        .and_then(|t| t.parse::<f64>().ok())
+        .unwrap_or(0.0)
 }
