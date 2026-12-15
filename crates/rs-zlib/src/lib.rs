@@ -27,9 +27,11 @@ pub mod uncompress;
 pub mod zutil;
 
 pub use adler32::{adler32, adler32_combine, adler32_z};
-pub use crc32::{crc32, crc32_combine, crc32_combine_gen, crc32_combine_op, crc32_z, get_crc_table};
-pub use consts::*;
 pub use compress::{compress, compress2, compress_bound};
+pub use consts::*;
+pub use crc32::{
+    crc32, crc32_combine, crc32_combine_gen, crc32_combine_op, crc32_z, get_crc_table,
+};
 pub use deflate::Deflater;
 pub use gzfile::{GzFile, GzIo};
 pub use gzheader::GzHeader;

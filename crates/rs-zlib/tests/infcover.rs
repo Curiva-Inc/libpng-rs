@@ -68,7 +68,11 @@ fn inf(hex: &str, what: &str, step: u32, win: i32, len: usize, err: i32) {
     have -= step;
     let mut pos = 0usize;
     loop {
-        let (mut ret, ci, _co) = strm.inflate(&input[pos..pos + avail_in as usize], &mut out[..], Z_NO_FLUSH);
+        let (mut ret, ci, _co) = strm.inflate(
+            &input[pos..pos + avail_in as usize],
+            &mut out[..],
+            Z_NO_FLUSH,
+        );
         pos += ci;
         avail_in -= ci as u32;
         assert!(err == 9 || ret == err, "{}: ret {} err {}", what, ret, err);
@@ -81,7 +85,11 @@ fn inf(hex: &str, what: &str, step: u32, win: i32, len: usize, err: i32) {
             // (C: Z_MEM_ERROR with a 1-byte allocation limit, not applicable)
             ret = strm.set_dictionary(&out[..0]);
             assert_eq!(ret, Z_OK, "{}", what);
-            let (ret, ci, _) = strm.inflate(&input[pos..pos + avail_in as usize], &mut out[..], Z_NO_FLUSH);
+            let (ret, ci, _) = strm.inflate(
+                &input[pos..pos + avail_in as usize],
+                &mut out[..],
+                Z_NO_FLUSH,
+            );
             pos += ci;
             avail_in -= ci as u32;
             assert_eq!(ret, Z_BUF_ERROR, "{}", what);
@@ -111,7 +119,14 @@ fn cover_support() {
 
     inf("63 0", "force window allocation", 0, -15, 1, Z_OK);
     inf("63 18 5", "force window replacement", 0, -8, 259, Z_OK);
-    inf("63 18 68 30 d0 0 0", "force split window update", 4, -8, 259, Z_OK);
+    inf(
+        "63 18 68 30 d0 0 0",
+        "force split window update",
+        4,
+        -8,
+        259,
+        Z_OK,
+    );
     inf("3 0", "use fixed blocks", 0, -15, 1, Z_STREAM_END);
     inf("", "bad window size", 0, 1, 0, Z_STREAM_ERROR);
 
@@ -127,9 +142,30 @@ fn cover_wrap() {
     inf("77 85", "bad zlib method", 0, 15, 0, Z_DATA_ERROR);
     inf("8 99", "set window size from header", 0, 0, 0, Z_OK);
     inf("78 9c", "bad zlib window size", 0, 8, 0, Z_DATA_ERROR);
-    inf("78 9c 63 0 0 0 1 0 1", "check adler32", 0, 15, 1, Z_STREAM_END);
-    inf("1f 8b 8 1e 0 0 0 0 0 0 1 0 0 0 0 0 0", "bad header crc", 0, 47, 1, Z_DATA_ERROR);
-    inf("1f 8b 8 2 0 0 0 0 0 0 1d 26 3 0 0 0 0 0 0 0 0 0", "check gzip length", 0, 47, 0, Z_STREAM_END);
+    inf(
+        "78 9c 63 0 0 0 1 0 1",
+        "check adler32",
+        0,
+        15,
+        1,
+        Z_STREAM_END,
+    );
+    inf(
+        "1f 8b 8 1e 0 0 0 0 0 0 1 0 0 0 0 0 0",
+        "bad header crc",
+        0,
+        47,
+        1,
+        Z_DATA_ERROR,
+    );
+    inf(
+        "1f 8b 8 2 0 0 0 0 0 0 1d 26 3 0 0 0 0 0 0 0 0 0",
+        "check gzip length",
+        0,
+        47,
+        0,
+        Z_STREAM_END,
+    );
     inf("78 90", "bad zlib header check", 0, 47, 0, Z_DATA_ERROR);
     inf("8 b8 0 0 0 1", "need dictionary", 0, 8, 0, Z_NEED_DICT);
     inf("78 9c 63 0", "compute adler32", 0, 15, 1, Z_OK);
@@ -250,25 +286,64 @@ fn cover_inflate() {
     try_("4 0 24 49 0", "invalid bit length repeat", 1);
     try_("4 0 24 e9 ff ff", "invalid bit length repeat", 1);
     try_("4 0 24 e9 ff 6d", "invalid code -- missing end-of-block", 1);
-    try_("4 80 49 92 24 49 92 24 71 ff ff 93 11 0", "invalid literal/lengths set", 1);
-    try_("4 80 49 92 24 49 92 24 f b4 ff ff c3 84", "invalid distances set", 1);
-    try_("4 c0 81 8 0 0 0 0 20 7f eb b 0 0", "invalid literal/length code", 1);
+    try_(
+        "4 80 49 92 24 49 92 24 71 ff ff 93 11 0",
+        "invalid literal/lengths set",
+        1,
+    );
+    try_(
+        "4 80 49 92 24 49 92 24 f b4 ff ff c3 84",
+        "invalid distances set",
+        1,
+    );
+    try_(
+        "4 c0 81 8 0 0 0 0 20 7f eb b 0 0",
+        "invalid literal/length code",
+        1,
+    );
     try_("2 7e ff ff", "invalid distance code", 1);
-    try_("c c0 81 0 0 0 0 0 90 ff 6b 4 0", "invalid distance too far back", 1);
+    try_(
+        "c c0 81 0 0 0 0 0 90 ff 6b 4 0",
+        "invalid distance too far back",
+        1,
+    );
 
     // also trailer mismatch just in inflate()
-    try_("1f 8b 8 0 0 0 0 0 0 0 3 0 0 0 0 1", "incorrect data check", -1);
-    try_("1f 8b 8 0 0 0 0 0 0 0 3 0 0 0 0 0 0 0 0 1", "incorrect length check", -1);
+    try_(
+        "1f 8b 8 0 0 0 0 0 0 0 3 0 0 0 0 1",
+        "incorrect data check",
+        -1,
+    );
+    try_(
+        "1f 8b 8 0 0 0 0 0 0 0 3 0 0 0 0 0 0 0 0 1",
+        "incorrect length check",
+        -1,
+    );
     try_("5 c0 21 d 0 0 0 80 b0 fe 6d 2f 91 6c", "pull 17", 0);
-    try_("5 e0 81 91 24 cb b2 2c 49 e2 f 2e 8b 9a 47 56 9f fb fe ec d2 ff 1f", "long code", 0);
+    try_(
+        "5 e0 81 91 24 cb b2 2c 49 e2 f 2e 8b 9a 47 56 9f fb fe ec d2 ff 1f",
+        "long code",
+        0,
+    );
     try_("ed c0 1 1 0 0 0 40 20 ff 57 1b 42 2c 4f", "length extra", 0);
-    try_("ed cf c1 b1 2c 47 10 c4 30 fa 6f 35 1d 1 82 59 3d fb be 2e 2a fc f c", "long distance and extra", 0);
+    try_(
+        "ed cf c1 b1 2c 47 10 c4 30 fa 6f 35 1d 1 82 59 3d fb be 2e 2a fc f c",
+        "long distance and extra",
+        0,
+    );
     try_(
         "ed c0 81 0 0 0 0 80 a0 fd a9 17 a9 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 6",
         "window end",
         0,
     );
-    inf("2 8 20 80 0 3 0", "inflate_fast TYPE return", 0, -15, 258, Z_STREAM_END);
+    inf(
+        "2 8 20 80 0 3 0",
+        "inflate_fast TYPE return",
+        0,
+        -15,
+        258,
+        Z_STREAM_END,
+    );
     inf("63 18 5 40 c 0", "window wrap", 3, -8, 300, Z_OK);
 }
 
@@ -280,17 +355,33 @@ fn cover_trees() {
     let mut lens = [0u16; 16];
     let mut work = [0u16; 16];
     let mut table = vec![Code::default(); ENOUGH_DISTS as usize];
-    for bits in 0..15 {
-        lens[bits] = (bits + 1) as u16;
+    for (bits, l) in lens.iter_mut().enumerate().take(15) {
+        *l = (bits + 1) as u16;
     }
     lens[15] = 15;
     let mut next = 0usize;
     let mut bits = 15u32;
-    let ret = inflate_table(CodeType::Dists, &lens, 16, &mut table, &mut next, &mut bits, &mut work);
+    let ret = inflate_table(
+        CodeType::Dists,
+        &lens,
+        16,
+        &mut table,
+        &mut next,
+        &mut bits,
+        &mut work,
+    );
     assert_eq!(ret, 1);
     next = 0;
     bits = 1;
-    let ret = inflate_table(CodeType::Dists, &lens, 16, &mut table, &mut next, &mut bits, &mut work);
+    let ret = inflate_table(
+        CodeType::Dists,
+        &lens,
+        16,
+        &mut table,
+        &mut next,
+        &mut bits,
+        &mut work,
+    );
     assert_eq!(ret, 1);
 }
 
@@ -313,8 +404,22 @@ fn cover_fast() {
         258,
         Z_DATA_ERROR,
     );
-    inf("3 7e 0 0 0 0 0", "fast invalid distance code", 0, -8, 258, Z_DATA_ERROR);
-    inf("1b 7 0 0 0 0 0", "fast invalid literal/length code", 0, -8, 258, Z_DATA_ERROR);
+    inf(
+        "3 7e 0 0 0 0 0",
+        "fast invalid distance code",
+        0,
+        -8,
+        258,
+        Z_DATA_ERROR,
+    );
+    inf(
+        "1b 7 0 0 0 0 0",
+        "fast invalid literal/length code",
+        0,
+        -8,
+        258,
+        Z_DATA_ERROR,
+    );
     inf(
         "d c7 1 ae eb 38 c 4 41 a0 87 72 de df fb 1f b8 36 b1 38 5d ff ff 0",
         "fast 2nd level codes and too far back",
@@ -323,7 +428,14 @@ fn cover_fast() {
         258,
         Z_DATA_ERROR,
     );
-    inf("63 18 5 8c 10 8 0 0 0 0", "very common case", 0, -8, 259, Z_OK);
+    inf(
+        "63 18 5 8c 10 8 0 0 0 0",
+        "very common case",
+        0,
+        -8,
+        259,
+        Z_OK,
+    );
     inf(
         "63 60 60 18 c9 0 8 18 18 18 26 c0 28 0 29 0 0 0",
         "contiguous and wrap around window",
@@ -332,5 +444,12 @@ fn cover_fast() {
         259,
         Z_OK,
     );
-    inf("63 0 3 0 0 0 0 0", "copy direct from output", 0, -8, 259, Z_STREAM_END);
+    inf(
+        "63 0 3 0 0 0 0 0",
+        "copy direct from output",
+        0,
+        -8,
+        259,
+        Z_STREAM_END,
+    );
 }

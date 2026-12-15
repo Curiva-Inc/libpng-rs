@@ -181,14 +181,20 @@ fn main() {
 
     if args.is_empty() {
         if uncompr {
-            let fd = std::io::stdin().as_fd().try_clone_to_owned().expect("dup stdin");
+            let fd = std::io::stdin()
+                .as_fd()
+                .try_clone_to_owned()
+                .expect("dup stdin");
             let file = match GzFile::dopen_fd(fd, 0, "rb") {
                 Some(f) => f,
                 None => error(&prog, "can't gzdopen stdin"),
             };
             gz_uncompress(&prog, file, std::io::stdout());
         } else {
-            let fd = std::io::stdout().as_fd().try_clone_to_owned().expect("dup stdout");
+            let fd = std::io::stdout()
+                .as_fd()
+                .try_clone_to_owned()
+                .expect("dup stdout");
             let file = match GzFile::dopen_fd(fd, 1, &outmode_s) {
                 Some(f) => f,
                 None => error(&prog, "can't gzdopen stdout"),
@@ -210,7 +216,10 @@ fn main() {
                 match std::fs::File::open(f) {
                     Err(e) => eprintln!("{}: {}", f, strerr(&e)),
                     Ok(input) => {
-                        let fd = std::io::stdout().as_fd().try_clone_to_owned().expect("dup stdout");
+                        let fd = std::io::stdout()
+                            .as_fd()
+                            .try_clone_to_owned()
+                            .expect("dup stdout");
                         let file = match GzFile::dopen_fd(fd, 1, &outmode_s) {
                             Some(f) => f,
                             None => error(&prog, "can't gzdopen stdout"),

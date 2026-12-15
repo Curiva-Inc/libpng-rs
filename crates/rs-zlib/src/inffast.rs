@@ -7,7 +7,13 @@ impl Inflater {
     // bits < 8. `start` is inflate()'s initial avail_out; the output position at the start of the call is
     // `io.put - (start - io.left)`.
     #[allow(unused_assignments)] // the C also bumps `from` after the last byte of a window run
-    pub(crate) fn inflate_fast(&mut self, input: &[u8], output: &mut [u8], io: &mut Io, start: u32) {
+    pub(crate) fn inflate_fast(
+        &mut self,
+        input: &[u8],
+        output: &mut [u8],
+        io: &mut Io,
+        start: u32,
+    ) {
         self.inflate_fast_ex(input, output, io, start, false)
     }
 
@@ -214,18 +220,30 @@ impl Inflater {
                                 }
                                 while len > 2 {
                                     for _ in 0..3 {
-                                        output[out] = if from_window { winb!(from) } else { output[from] };
+                                        output[out] = if from_window {
+                                            winb!(from)
+                                        } else {
+                                            output[from]
+                                        };
                                         out += 1;
                                         from += 1;
                                     }
                                     len -= 3;
                                 }
                                 if len != 0 {
-                                    output[out] = if from_window { winb!(from) } else { output[from] };
+                                    output[out] = if from_window {
+                                        winb!(from)
+                                    } else {
+                                        output[from]
+                                    };
                                     out += 1;
                                     from += 1;
                                     if len > 1 {
-                                        output[out] = if from_window { winb!(from) } else { output[from] };
+                                        output[out] = if from_window {
+                                            winb!(from)
+                                        } else {
+                                            output[from]
+                                        };
                                         out += 1;
                                         from += 1;
                                     }
@@ -258,7 +276,8 @@ impl Inflater {
                             break;
                         } else if (op & 64) == 0 {
                             // 2nd level distance code
-                            here = dcode[here.val as usize + (hold as u32 & ((1u32 << op) - 1)) as usize];
+                            here = dcode
+                                [here.val as usize + (hold as u32 & ((1u32 << op) - 1)) as usize];
                             continue;
                         } else {
                             new_msg = Some("invalid distance code");

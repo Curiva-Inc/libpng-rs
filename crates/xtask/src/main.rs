@@ -8,6 +8,7 @@ mod oracle_c;
 mod sha256;
 mod upstream;
 mod util;
+mod zlib_upstream;
 
 use std::process::ExitCode;
 use util::Result;
@@ -39,6 +40,11 @@ const COMMANDS: &[(&str, Cmd, &str)] = &[
         "capi-symbols",
         capi_symbols::run_cmd,
         "png-capi symbol audit: PNG_EXPORTs of png.h (both header variants) vs `nm -D` of the cdylib [--lib P] [--release]",
+    ),
+    (
+        "zlib-upstream-tests",
+        zlib_upstream::run_cmd,
+        "zlib's own C tests/examples vs the C original and zlib-capi (--help for flags)",
     ),
     (
         "ctest-list",
