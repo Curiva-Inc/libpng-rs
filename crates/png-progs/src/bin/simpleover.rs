@@ -14,7 +14,6 @@ use rs_libpng::simplified::{image_size, Image};
 use rs_libpng::{Color, PNG_FORMAT_LINEAR_RGB_ALPHA, PNG_FORMAT_RGB, PNG_IMAGE_FLAG_FAST};
 use std::io::Write;
 
-const SPRITE_NAME_CHARS: usize = 15;
 const CSPRITES: usize = 10;
 
 struct Sprite {
@@ -118,16 +117,6 @@ impl<'a> Scan<'a> {
             Some(self.s[st..self.p].to_vec())
         }
     }
-
-    /// `%c`
-    fn chr(&mut self) -> bool {
-        if self.p < self.s.len() {
-            self.p += 1;
-            true
-        } else {
-            false
-        }
-    }
 }
 
 /// `sscanf(s, "<prefix>%d,%d%c", &x, &y, &tombstone) == 2`
@@ -141,8 +130,9 @@ fn scan_xy(s: &[u8], prefix: &[u8]) -> Option<(i32, i32)> {
         return None;
     }
     let y = sc.int()?;
-    if sc.chr() {
-        return None; // 3 conversions
+    // `%c`: a character after the second number makes it 3 conversions
+    if sc.p < sc.s.len() {
+        return None;
     }
     Some((x, y))
 }
@@ -399,15 +389,16 @@ fn scan_sprite(s: &[u8]) -> SpriteSpec {
     if !sc.lit(b",") {
         return r;
     }
-    match sc.word(SPRITE_NAME_CHARS) {
+    // The C format is `"--sprite=%u,%u,%" str(sprite_name_chars) "s%c"` where `str(a)` is `#a`: the macro argument is
+    // NOT expanded, so the format actually is `%s` followed by the literal text "prite_name_charss%c". The word read
+    // by `%s` is unbounded (no 15 character limit; names longer than 15 overflow `name` in C) and the literal can
+    // never match (the character after a word is white space or the end), so a name gives exactly 3 conversions.
+    match sc.word(usize::MAX) {
         Some(nm) => {
             r.name = nm;
             r.n = 3;
         }
         None => return r,
-    }
-    if sc.chr() {
-        r.n = 4;
     }
     r
 }
@@ -519,29 +510,33 @@ impl Write for CStdout {
 }
 
 fn usage() {
-    err_parts(&[b"simpleover: usage: simpleover background.png [output.png]\n\
-  Output 'background.png' as a 24-bit RGB PNG file in 'output.png'\n\
-   or, if not given, stdout.  'background.png' will be composited\n\
-   on fully saturated green.\n\
-\n\
-  Optionally, before output, process additional PNG files:\n\
-\n\
-   --sprite=width,height,name {[--at=x,y] {sprite.png}}\n\
-    Produce a transparent sprite of size (width,height) and with\n\
-     name 'name'.\n\
-    For each sprite.png composite it is using a Porter-Duff 'Over'\n\
-     operation at offset (x,y) in the sprite, defaulting to (0,0).\n\
-     Input PNGs will be truncated to the area of the sprite.\n\
-\n\
-   --add='name' {x,y}\n\
-    Optionally, before output, composite a sprite, 'name', which\n\
-     must have been previously produced using --sprite at each\n\
-     offset (x,y) in the output image.  Each sprite must fit\n\
-     completely within the output image.\n\
-\n\
-  PNG files are processed in the order they occur on the command\n\
-  line and thus the first PNG processed appears as the bottommost\n\
-  in the output image.\n"]);
+    // The C string literal is one concatenation; spaces at the start of a line are significant.
+    let text = concat!(
+        "simpleover: usage: simpleover background.png [output.png]\n",
+        "  Output 'background.png' as a 24-bit RGB PNG file in 'output.png'\n",
+        "   or, if not given, stdout.  'background.png' will be composited\n",
+        "   on fully saturated green.\n",
+        "\n",
+        "  Optionally, before output, process additional PNG files:\n",
+        "\n",
+        "   --sprite=width,height,name {[--at=x,y] {sprite.png}}\n",
+        "    Produce a transparent sprite of size (width,height) and with\n",
+        "     name 'name'.\n",
+        "    For each sprite.png composite it is using a Porter-Duff 'Over'\n",
+        "     operation at offset (x,y) in the sprite, defaulting to (0,0).\n",
+        "     Input PNGs will be truncated to the area of the sprite.\n",
+        "\n",
+        "   --add='name' {x,y}\n",
+        "    Optionally, before output, composite a sprite, 'name', which\n",
+        "     must have been previously produced using --sprite at each\n",
+        "     offset (x,y) in the output image.  Each sprite must fit\n",
+        "     completely within the output image.\n",
+        "\n",
+        "  PNG files are processed in the order they occur on the command\n",
+        "  line and thus the first PNG processed appears as the bottommost\n",
+        "  in the output image.\n",
+    );
+    err_parts(&[text.as_bytes()]);
 }
 
 fn run(argv: &[Vec<u8>]) -> i32 {

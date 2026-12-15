@@ -230,11 +230,11 @@ impl Diff<'_> {
                 msg += &format!("  status: C={:?} Rust={:?}\n", c.status, r.status);
             }
             if c.stdout != r.stdout {
-                msg += &format!(
-                    "  stdout: C={:?}\n          Rust={:?}\n",
-                    String::from_utf8_lossy(&c.stdout),
-                    String::from_utf8_lossy(&r.stdout)
-                );
+                let cut = |b: &[u8]| {
+                    let t = String::from_utf8_lossy(&b[..b.len().min(300)]).into_owned();
+                    format!("{} bytes {:?}", b.len(), t)
+                };
+                msg += &format!("  stdout: C={}\n          Rust={}\n", cut(&c.stdout), cut(&r.stdout));
             }
             if c.stderr != r.stderr {
                 msg += &format!(

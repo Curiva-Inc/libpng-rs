@@ -64,12 +64,21 @@ pub fn path_bytes(p: &std::path::Path) -> &[u8] {
     p.as_os_str().as_bytes()
 }
 
-/// `malloc(n)` of a zeroed buffer that reports failure as `None` instead of aborting.
+/// Largest buffer [`try_alloc`] hands out. DEVIATION: the C `malloc` of a multi-gigabyte buffer either fails and
+/// crashes in the following `memset(NULL, ...)` or drives the machine into the OOM killer; the ports report their
+/// "too large" / "out of memory" diagnostic instead.
+pub const MAX_ALLOC: usize = 4 << 30;
+
+/// `malloc(n)` of a zeroed buffer that reports failure (or a request above [`MAX_ALLOC`]) as `None`.
 pub fn try_alloc(n: usize) -> Option<Vec<u8>> {
-    let mut v: Vec<u8> = Vec::new();
-    v.try_reserve_exact(n).ok()?;
-    v.resize(n, 0);
-    Some(v)
+    if n > MAX_ALLOC {
+        return None;
+    }
+    let mut probe: Vec<u8> = Vec::new();
+    probe.try_reserve_exact(n).ok()?;
+    drop(probe);
+    // calloc: the pages are not touched until used
+    Some(vec![0u8; n])
 }
 
 #[cfg(test)]
