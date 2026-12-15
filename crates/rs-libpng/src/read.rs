@@ -22,7 +22,8 @@ fn do_read_intrapixel(row_info: &RowInfo, row: &mut [u8]) {
                     break;
                 }
                 row[rp] = ((256 + u32::from(row[rp]) + u32::from(row[rp + 1])) & 0xff) as u8;
-                row[rp + 2] = ((256 + u32::from(row[rp + 2]) + u32::from(row[rp + 1])) & 0xff) as u8;
+                row[rp + 2] =
+                    ((256 + u32::from(row[rp + 2]) + u32::from(row[rp + 1])) & 0xff) as u8;
             }
         } else if row_info.bit_depth == 16 {
             let bytes_per_pixel = if row_info.color_type == PNG_COLOR_TYPE_RGB {
@@ -111,7 +112,9 @@ impl Png {
             if chunk_name == CHUNK_IDAT {
                 if self.mode & PNG_HAVE_IHDR == 0 {
                     return Err(self.chunk_error("Missing IHDR before IDAT"));
-                } else if self.color_type == PNG_COLOR_TYPE_PALETTE && self.mode & PNG_HAVE_PLTE == 0 {
+                } else if self.color_type == PNG_COLOR_TYPE_PALETTE
+                    && self.mode & PNG_HAVE_PLTE == 0
+                {
                     return Err(self.chunk_error("Missing PLTE before IDAT"));
                 } else if self.mode & PNG_AFTER_IDAT != 0 {
                     self.chunk_benign_error("Too many IDATs found")?;
@@ -122,9 +125,7 @@ impl Png {
                 self.mode |= PNG_AFTER_IDAT;
             }
 
-            if chunk_name == CHUNK_IHDR {
-                self.handle_chunk(info, length)?;
-            } else if chunk_name == CHUNK_IEND {
+            if chunk_name == CHUNK_IHDR || chunk_name == CHUNK_IEND {
                 self.handle_chunk(info, length)?;
             } else {
                 let keep = self.chunk_unknown_handling(chunk_name);
@@ -174,8 +175,6 @@ impl Png {
     /// `png_read_row(png_ptr, row, dsp_row)`; `None` is NULL.
     // C: pngread.c:png_read_row
     pub fn read_row(&mut self, row: Option<&mut [u8]>, dsp_row: Option<&mut [u8]>) -> Result<()> {
-        let mut row = row;
-        let mut dsp_row = dsp_row;
 
         // png_read_start_row sets the information (in particular iwidth) for this interlace pass.
         if self.flags & PNG_FLAG_ROW_INIT == 0 {
@@ -191,7 +190,8 @@ impl Png {
             channels: self.channels,
             pixel_depth: self.pixel_depth,
         };
-        row_info.rowbytes = png_rowbytes(usize::from(row_info.pixel_depth), row_info.width as usize);
+        row_info.rowbytes =
+            png_rowbytes(usize::from(row_info.pixel_depth), row_info.width as usize);
 
         // (The "transform defined out" warnings of the C only exist in de-configured builds.)
 
@@ -212,7 +212,7 @@ impl Png {
             };
             if skip {
                 if dsp_cond {
-                    if let Some(d) = dsp_row.as_deref_mut() {
+                    if let Some(d) = dsp_row {
                         self.combine_row(d, 1)?;
                     }
                 }
@@ -260,7 +260,8 @@ impl Png {
 
         // prev_row = row_buf for this row's rowbytes + 1.
         if self.big_prev_row.len() >= ROW_OFF + need {
-            self.big_prev_row[ROW_OFF..ROW_OFF + need].copy_from_slice(&buf[ROW_OFF..ROW_OFF + need]);
+            self.big_prev_row[ROW_OFF..ROW_OFF + need]
+                .copy_from_slice(&buf[ROW_OFF..ROW_OFF + need]);
         }
 
         // PNG_MNG_FEATURES_SUPPORTED: intrapixel differencing
@@ -290,20 +291,25 @@ impl Png {
         if self.interlaced != 0 && self.transformations & PNG_INTERLACE != 0 {
             if self.pass < 6 {
                 let mut buf = std::mem::take(&mut self.big_row_buf);
-                do_read_interlace(&mut row_info, &mut buf[ROW_OFF + 1..], i32::from(self.pass), self.transformations);
+                do_read_interlace(
+                    &mut row_info,
+                    &mut buf[ROW_OFF + 1..],
+                    i32::from(self.pass),
+                    self.transformations,
+                );
                 self.big_row_buf = buf;
             }
-            if let Some(d) = dsp_row.as_deref_mut() {
+            if let Some(d) = dsp_row {
                 self.combine_row(d, 1)?;
             }
-            if let Some(r) = row.as_deref_mut() {
+            if let Some(r) = row {
                 self.combine_row(r, 0)?;
             }
         } else {
-            if let Some(r) = row.as_deref_mut() {
+            if let Some(r) = row {
                 self.combine_row(r, -1)?;
             }
-            if let Some(d) = dsp_row.as_deref_mut() {
+            if let Some(d) = dsp_row {
                 self.combine_row(d, -1)?;
             }
         }
@@ -396,7 +402,9 @@ impl Png {
         }
 
         // Report invalid palette index; added at libpng-1.5.10
-        if self.color_type == PNG_COLOR_TYPE_PALETTE && self.num_palette_max >= i32::from(self.num_palette) {
+        if self.color_type == PNG_COLOR_TYPE_PALETTE
+            && self.num_palette_max >= i32::from(self.num_palette)
+        {
             self.benign_error("Read palette index exceeding num_palette")?;
         }
 
@@ -408,9 +416,7 @@ impl Png {
                 self.mode |= PNG_HAVE_CHUNK_AFTER_IDAT | PNG_AFTER_IDAT;
             }
 
-            if chunk_name == CHUNK_IEND {
-                self.handle_chunk_opt(info.as_deref_mut(), length)?;
-            } else if chunk_name == CHUNK_IHDR {
+            if chunk_name == CHUNK_IEND || chunk_name == CHUNK_IHDR {
                 self.handle_chunk_opt(info.as_deref_mut(), length)?;
             } else if info.is_none() {
                 self.crc_finish(length)?;
@@ -481,7 +487,11 @@ impl Png {
 
     /// `png_destroy_read_struct`: consumes everything (Rust `Drop` frees the memory).
     // C: pngread.c:png_destroy_read_struct
-    pub fn destroy_read_struct(png: Box<Png>, info: Option<Box<Info>>, end_info: Option<Box<Info>>) {
+    pub fn destroy_read_struct(
+        png: Box<Png>,
+        info: Option<Box<Info>>,
+        end_info: Option<Box<Info>>,
+    ) {
         let mut png = png;
         // png_destroy_info_struct(end_info) then (info): dropped here.
         drop(end_info);
@@ -606,7 +616,10 @@ impl Png {
             let rowbytes = info.rowbytes;
             for _ in 0..height {
                 let mut r: Vec<u8> = Vec::new();
-                if rowbytes > self.alloc_limit || rowbytes == 0 || r.try_reserve_exact(rowbytes).is_err() {
+                if rowbytes > self.alloc_limit
+                    || rowbytes == 0
+                    || r.try_reserve_exact(rowbytes).is_err()
+                {
                     info.row_pointers = Some(rows);
                     return Err(self.error("Out of memory"));
                 }
