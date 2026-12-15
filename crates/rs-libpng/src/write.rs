@@ -718,7 +718,7 @@ impl Png {
 
         if method == PNG_FILTER_TYPE_BASE as i32 {
             match filters & (PNG_ALL_FILTERS as i32 | 0x07) {
-                5 | 6 | 7 => {
+                5..=7 => {
                     self.app_error("Unknown row filter for method 0")?;
                     // FALLTHROUGH
                     self.do_filter = PNG_FILTER_NONE as u8;

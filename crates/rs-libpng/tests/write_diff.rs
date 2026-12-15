@@ -135,7 +135,7 @@ fn gen_rows(h: u32, w: u32, seed: u32, mode: i32, uch: u32, ud: u32, palmod: u32
     let mut rows = Vec::new();
     for y in 0..h {
         let mut r = vec![0u8; 2 * rb + 64];
-        for j in 0..r.len() {
+        for (j, slot) in r.iter_mut().enumerate() {
             let v: u32 = match mode {
                 0 => rng() >> 7,
                 1 => (y.wrapping_mul(3))
@@ -149,7 +149,7 @@ fn gen_rows(h: u32, w: u32, seed: u32, mode: i32, uch: u32, ud: u32, palmod: u32
             if palmod != 0 && ud == 8 {
                 v %= palmod;
             }
-            r[j] = v as u8;
+            *slot = v as u8;
         }
         rows.push(r);
     }
@@ -480,8 +480,8 @@ fn interp(
                         ri.channels,
                         ri.pixel_depth
                     ));
-                    for k in 0..(ri.rowbytes.min(3)) {
-                        row[k] ^= 0x5a;
+                    for b in row.iter_mut().take(ri.rowbytes.min(3)) {
+                        *b ^= 0x5a;
                     }
                     Ok(())
                 })));
@@ -528,6 +528,8 @@ fn interp(
                 }
             }
             "write_range" => {
+                // an inverted range must stay an empty loop and an out-of-range one must panic, so keep the index loop
+                #[allow(clippy::needless_range_loop)]
                 for k in u(1) as usize..u(2) as usize {
                     png.write_row(&rows[k])?;
                 }
@@ -539,8 +541,8 @@ fn interp(
             "write_passes" => {
                 let n = png.set_interlace_handling();
                 for _ in 0..n {
-                    for y in 0..rows.len() {
-                        png.write_row(&rows[y])?;
+                    for r in &rows {
+                        png.write_row(r)?;
                     }
                 }
             }
@@ -703,22 +705,22 @@ fn filters_and_compression_matrix() {
         if st != -99 {
             pre.push_str(&format!("cstrategy {st}\n"));
         }
-        if rng.next() % 4 == 0 {
+        if rng.next().is_multiple_of(4) {
             pre.push_str(&format!(
                 "cwbits {}\n",
                 rng.pick(&[7, 8, 9, 10, 12, 15, 16])
             ));
         }
-        if rng.next() % 4 == 0 {
+        if rng.next().is_multiple_of(4) {
             pre.push_str(&format!("cmem {}\n", rng.pick(&[1, 2, 5, 8, 9])));
         }
-        if rng.next() % 6 == 0 {
+        if rng.next().is_multiple_of(6) {
             pre.push_str(&format!(
                 "cbuf {}\n",
                 rng.pick(&[1, 7, 64, 500, 8192, 100000])
             ));
         }
-        if rng.next() % 8 == 0 {
+        if rng.next().is_multiple_of(8) {
             pre.push_str("cmethod 9\n");
         }
         let mode = rng.pick(&[0, 1, 2, 3, 4]);
@@ -1109,10 +1111,8 @@ fn write_png_transforms() {
                         ud = 8;
                     }
                 }
-                2048 | 4096 => {
-                    if ct == 0 || ct == 2 {
-                        uch += 1;
-                    }
+                2048 | 4096 if (ct == 0 || ct == 2) => {
+                    uch += 1;
                 }
                 _ => {}
             }
@@ -1142,7 +1142,7 @@ fn write_png_transform_combos() {
         let il = rng.pick(&[0, 1]);
         let mut bits = 0;
         for &b in &[32, 64, 4, 256, 2048, 4096, 128, 512, 8, 1024] {
-            if rng.next() % 3 == 0 {
+            if rng.next().is_multiple_of(3) {
                 bits |= b;
             }
         }
@@ -1178,35 +1178,35 @@ fn direct_transforms() {
         let mut pre = String::new();
         let mut uch = channels(ct);
         let mut ud = d as u32;
-        let ia = rng.next() % 3 == 0;
-        if rng.next() % 3 == 0 {
+        let ia = rng.next().is_multiple_of(3);
+        if rng.next().is_multiple_of(3) {
             pre.push_str("invert_mono\n");
         }
-        if rng.next() % 3 == 0 {
+        if rng.next().is_multiple_of(3) {
             pre.push_str("bgr\n");
         }
-        if rng.next() % 3 == 0 {
+        if rng.next().is_multiple_of(3) {
             pre.push_str("swap\n");
         }
-        if rng.next() % 3 == 0 {
+        if rng.next().is_multiple_of(3) {
             pre.push_str("packswap\n");
         }
-        if rng.next() % 3 == 0 {
+        if rng.next().is_multiple_of(3) {
             pre.push_str("swap_alpha\n");
         }
         if ia {
             pre.push_str("invert_alpha\n");
         }
-        if rng.next() % 3 == 0 && d < 8 {
+        if rng.next().is_multiple_of(3) && d < 8 {
             pre.push_str("packing\n");
             ud = 8;
         }
-        if rng.next() % 3 == 0 && (ct == 0 || ct == 2) {
+        if rng.next().is_multiple_of(3) && (ct == 0 || ct == 2) {
             let loc = rng.pick(&[0, 1]);
             pre.push_str(&format!("filler 255 {loc}\n"));
             uch += 1;
         }
-        if rng.next() % 3 == 0 {
+        if rng.next().is_multiple_of(3) {
             pre.push_str("status\n");
         }
         let pal = if ct == 3 {

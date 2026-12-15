@@ -1233,7 +1233,7 @@ impl Png {
         self.width = width;
         self.height = height;
 
-        self.pixel_depth = (bit_depth as i32).wrapping_mul(self.channels as i32) as u8;
+        self.pixel_depth = bit_depth.wrapping_mul(self.channels as i32) as u8;
         self.rowbytes = png_rowbytes(self.pixel_depth as usize, width as usize);
         // Set the usr info, so any transformations can modify it
         self.usr_width = self.width;

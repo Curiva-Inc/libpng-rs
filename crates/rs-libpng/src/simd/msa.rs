@@ -27,9 +27,7 @@ fn add_b(a: V16, b: V16) -> V16 {
 #[inline]
 fn sldi_b(v: V16, n: usize) -> V16 {
     let mut o = [0u8; 16];
-    for i in 0..16 - n {
-        o[i] = v[i + n];
-    }
+    o[..16 - n].copy_from_slice(&v[n..]);
     o
 }
 

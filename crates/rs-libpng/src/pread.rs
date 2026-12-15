@@ -143,6 +143,8 @@ impl Png {
     }
 
     // C: pngpread.c:png_push_read_chunk
+    // mirrors the C `else if ((keep = png_chunk_unknown_handling(...)) != 0)` assignment-in-condition.
+    #[allow(clippy::blocks_in_conditions)]
     pub fn push_read_chunk(&mut self, info: &mut Info) -> Result<()> {
         // First we make sure we have enough data for the 4-byte chunk name and the 4-byte chunk length before
         // proceeding with decoding the chunk data. To fully decode each of these chunks, we also make sure we have

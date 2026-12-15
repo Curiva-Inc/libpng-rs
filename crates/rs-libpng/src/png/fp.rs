@@ -174,6 +174,10 @@ fn frexp_exp(x: f64) -> i32 {
 impl Png {
     /// Format a floating point value in ASCII with a given precision; `ascii[..size]` is the buffer.
     // C: png.c:png_ascii_from_fp
+    // C `!(fp >= DBL_MIN)` deliberately also catches NaN; `fp < DBL_MIN` would not.
+    // the put! macro mirrors C `*ascii++ = ...`; the final increment is never read.
+    #[allow(unused_assignments)]
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
     pub fn ascii_from_fp(
         &mut self,
         ascii: &mut [u8],
@@ -446,6 +450,8 @@ impl Png {
 
     /// Format a fixed point value in ASCII.
     // C: png.c:png_ascii_from_fixed
+    // the put! macro mirrors C `*ascii++ = ...`; the final increment is never read.
+    #[allow(unused_assignments)]
     pub fn ascii_from_fixed(&mut self, ascii: &mut [u8], size: usize, fp: i32) -> Result<()> {
         let size = size.min(ascii.len());
         let mut a: usize = 0;

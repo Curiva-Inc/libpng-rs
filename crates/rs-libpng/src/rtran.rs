@@ -508,9 +508,7 @@ impl Png {
                                 }
                             }
 
-                            let tmp_color = palette[j as usize];
-                            palette[j as usize] = palette[i as usize];
-                            palette[i as usize] = tmp_color;
+                            palette.swap(j as usize, i as usize);
                             // Indicate where the color went
                             self.quantize_index[j as usize] = i as u8;
                             self.quantize_index[i as usize] = j as u8;
@@ -970,15 +968,15 @@ impl Png {
             self.background.green = c.green as u16;
             self.background.blue = c.blue as u16;
 
-            if (self.transformations & PNG_INVERT_ALPHA) != 0 {
-                if (self.transformations & PNG_EXPAND_tRNS) == 0 {
-                    // Invert the alpha channel (in tRNS) unless the pixels are going to be expanded, in which case
-                    // leave it for later
-                    let istop = self.num_trans as usize;
-                    for i in 0..istop {
-                        if let Some(a) = self.trans_alpha.get_mut(i) {
-                            *a = 255u8.wrapping_sub(*a);
-                        }
+            if (self.transformations & PNG_INVERT_ALPHA) != 0
+                && (self.transformations & PNG_EXPAND_tRNS) == 0
+            {
+                // Invert the alpha channel (in tRNS) unless the pixels are going to be expanded, in which case
+                // leave it for later
+                let istop = self.num_trans as usize;
+                for i in 0..istop {
+                    if let Some(a) = self.trans_alpha.get_mut(i) {
+                        *a = 255u8.wrapping_sub(*a);
                     }
                 }
             }
@@ -1087,13 +1085,12 @@ impl Png {
         } else if (self.transformations & PNG_COMPOSE) != 0 {
             // PNG_COMPOSE: png_set_background was called with need_expand false, so the color is in the color space
             // of the output or png_set_alpha_mode was called and the color is black.
-            if (self.transformations & PNG_GRAY_TO_RGB) != 0 {
-                if self.background.red == self.background.green
-                    && self.background.red == self.background.blue
-                {
-                    self.mode |= PNG_BACKGROUND_IS_GRAY;
-                    self.background.gray = self.background.red;
-                }
+            if (self.transformations & PNG_GRAY_TO_RGB) != 0
+                && self.background.red == self.background.green
+                && self.background.red == self.background.blue
+            {
+                self.mode |= PNG_BACKGROUND_IS_GRAY;
+                self.background.gray = self.background.red;
             }
         }
 
@@ -1487,10 +1484,8 @@ impl Png {
                     return Err(self.error("Palette is NULL in indexed image"));
                 }
             } else {
-                if self.num_trans != 0 {
-                    if (self.transformations & PNG_EXPAND_tRNS) != 0 {
-                        info.color_type |= PNG_COLOR_MASK_ALPHA;
-                    }
+                if self.num_trans != 0 && (self.transformations & PNG_EXPAND_tRNS) != 0 {
+                    info.color_type |= PNG_COLOR_MASK_ALPHA;
                 }
                 if info.bit_depth < 8 {
                     info.bit_depth = 8;
@@ -1528,14 +1523,13 @@ impl Png {
             info.color_type &= !PNG_COLOR_MASK_COLOR;
         }
 
-        if (self.transformations & PNG_QUANTIZE) != 0 {
-            if (info.color_type == PNG_COLOR_TYPE_RGB
+        if (self.transformations & PNG_QUANTIZE) != 0
+            && (info.color_type == PNG_COLOR_TYPE_RGB
                 || info.color_type == PNG_COLOR_TYPE_RGB_ALPHA)
-                && !self.palette_lookup.is_empty()
-                && info.bit_depth == 8
-            {
-                info.color_type = PNG_COLOR_TYPE_PALETTE;
-            }
+            && !self.palette_lookup.is_empty()
+            && info.bit_depth == 8
+        {
+            info.color_type = PNG_COLOR_TYPE_PALETTE;
         }
 
         if (self.transformations & PNG_EXPAND_16) != 0
@@ -3162,6 +3156,8 @@ pub fn do_compose(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
 /// Gamma correct the image, avoiding the alpha channel.  Make sure you do this after you deal with the transparency
 /// issue on grayscale or RGB images.
 // C: pngrtran.c:png_do_gamma
+// line-by-line port of the C row transform: sp/dp mirror the C pointer walks (dp advances conditionally).
+#[allow(clippy::explicit_counter_loop)]
 pub fn do_gamma(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
     let gamma_table = png.gamma_table.as_deref();
     let gamma_16_table = png.gamma_16_table.as_deref();
@@ -3705,6 +3701,8 @@ fn quantize_index_of(r: i32, g: i32, b: i32) -> usize {
 }
 
 // C: pngrtran.c:png_do_quantize
+// line-by-line port of the C row transform: sp/dp mirror the C pointer walks (dp advances conditionally).
+#[allow(clippy::explicit_counter_loop)]
 pub fn do_quantize(
     row_info: &mut RowInfo,
     row: &mut [u8],

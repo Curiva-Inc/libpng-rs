@@ -148,9 +148,7 @@ fn paeth_pixel(
         a[l] = i16::from(d); // the next pixel's "a" is this result (punpcklbh via packushb d)
     }
     // c = punpcklbh(pp) : the next pixel's c is this pixel's b
-    for l in 0..bpp {
-        c[l] = b[l];
-    }
+    c[..bpp].copy_from_slice(&b[..bpp]);
     out
 }
 

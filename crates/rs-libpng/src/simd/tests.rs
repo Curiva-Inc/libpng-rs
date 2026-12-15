@@ -293,7 +293,7 @@ fn run_dispatch(
     n: usize,
     rng: &mut Rng,
 ) -> bool {
-    let bpp = (usize::from(pixel_depth) + 7) / 8;
+    let bpp = usize::from(pixel_depth).div_ceil(8);
     let mut row = vec![0u8; n + PAD];
     let mut prev = vec![0u8; n + PAD];
     fill(rng, 0, &mut row);

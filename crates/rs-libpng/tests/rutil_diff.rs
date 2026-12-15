@@ -992,9 +992,7 @@ fn mutate(base: &[u8], rng: &mut Rng) -> Vec<u8> {
                 if l > 0 {
                     let a = rng.below(l);
                     let b = (a + 1 + rng.below(8)).min(l);
-                    for k in a..b {
-                        chunks[i].data[k] = 0;
-                    }
+                    chunks[i].data[a..b].fill(0);
                     fix(&mut chunks[i]);
                 }
             }

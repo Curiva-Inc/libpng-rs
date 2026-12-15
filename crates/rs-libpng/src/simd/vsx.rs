@@ -105,6 +105,8 @@ pub fn png_read_filter_row_up_vsx(row_info: &RowInfo, row: &mut [u8], prev_row: 
 /// The common skeleton of sub3/sub4/avg3/avg4/paeth3/paeth4 (the six C functions differ only in the predictor,
 /// in `offset` (sub: `bpp`; avg/paeth: processing starts at `row` but alignment is computed for `row + bpp`) and
 /// in the first-pixel handling).
+// the trailing `pp += 1` of the last scalar step mirrors the C pointer bump and is never read.
+#[allow(unused_assignments)]
 fn filter_vsx(kind: Kind, bpp: usize, row: &mut [u8], prev_row: &[u8], lim: usize) {
     let (unaligned_top, mut istop) = common_vars(row.as_ptr() as usize + bpp, lim);
     let mut rp = bpp; // row + offset

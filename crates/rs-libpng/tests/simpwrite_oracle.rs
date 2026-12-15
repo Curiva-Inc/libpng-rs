@@ -242,7 +242,7 @@ fn sample(rng: &mut Lcg, mode: u32, linear: bool) -> u16 {
     let v = match mode {
         0 => (rng.next() & 0xffff) as u16,
         1 => {
-            if rng.next() % 2 == 0 {
+            if rng.next().is_multiple_of(2) {
                 SPECIALS[(rng.next() as usize) % SPECIALS.len()]
             } else {
                 (rng.next() & 0xffff) as u16
@@ -381,11 +381,11 @@ fn compare_case(w: &Work, c: &Case, label: &str, rng: &mut Lcg) {
     if co.ret == 1 {
         let n = co.memory_bytes.unwrap();
         compare_mem(w, c, n, None, label);
-        if rng.next() % 3 == 0 {
+        if rng.next().is_multiple_of(3) {
             compare_mem(w, c, n - 1, None, label);
             compare_mem(w, c, n + 17, None, label);
         }
-        if rng.next() % 16 == 0 {
+        if rng.next().is_multiple_of(16) {
             compare_mem(w, c, 0, None, label);
             compare_mem(w, c, 7, None, label);
         }
@@ -1189,7 +1189,10 @@ fn decode_dir(name: &str, dir: PathBuf, formats: &[Option<u32>]) {
                         buf: buf.clone(),
                         cmap: cmap.clone(),
                     };
-                    if (conv as u32 + flags + rng.next()) % 3 == 0 && width > 0 && height > 0 {
+                    if (conv as u32 + flags + rng.next()).is_multiple_of(3)
+                        && width > 0
+                        && height > 0
+                    {
                         // repack with padding and negative stride
                         let m = width as usize * ch;
                         let pad = 3usize;

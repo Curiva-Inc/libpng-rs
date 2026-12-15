@@ -211,10 +211,7 @@ pub fn reciprocal2_fixed(a: i32, b: i32) -> i32 {
     // This may overflow because the range of png_fixed_point isn't symmetric, but this API is only used for the
     // product of file and screen gamma so it doesn't matter that the smallest number it can produce is 1/21474,
     // not 1/100000
-    let res = match muldiv_fixed(a, b, 100000) {
-        Some(r) => r,
-        None => 0,
-    };
+    let res = muldiv_fixed(a, b, 100000).unwrap_or_default();
     if res != 0 {
         return reciprocal_fixed(res);
     }
@@ -573,7 +570,7 @@ fn build_16to8_table(png: &mut Png, shift: u32, gamma_val: i32) -> Result<Vec<Ve
     // the boundary between each pair of output values and filling the table up to that boundary with the lower
     // output value.
     let mut last: u32 = 0;
-    let mut set = |table: &mut Vec<Vec<u16>>, last: u32, v: u16| {
+    let set = |table: &mut Vec<Vec<u16>>, last: u32, v: u16| {
         if let Some(sub) = table.get_mut((last & (0xffu32 >> shift)) as usize) {
             if let Some(slot) = sub.get_mut((last >> (8 - shift)) as usize) {
                 *slot = v;
