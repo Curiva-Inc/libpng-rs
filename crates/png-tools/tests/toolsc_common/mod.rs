@@ -162,7 +162,9 @@ pub fn run(exe: &Path, args: &[&str], stdin: Option<&[u8]>, cwd: &Path) -> Run {
 }
 
 pub fn run_env(exe: &Path, args: &[&str], stdin: Option<&[u8]>, cwd: &Path, env: &[(&str, &str)]) -> Run {
-    let mut cmd = Command::new(exe);
+    // address-space limit so that absurd allocations fail (malloc -> NULL) instead of exhausting the shared box
+    let mut cmd = Command::new("sh");
+    cmd.args(["-c", "ulimit -v 3145728; exec \"$0\" \"$@\"", exe.to_str().unwrap()]);
     cmd.args(args).current_dir(cwd).stdout(Stdio::piped()).stderr(Stdio::piped());
     for (k, v) in env {
         cmd.env(k, v);

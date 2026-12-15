@@ -695,10 +695,6 @@ fn do_pnm2png(
         return Ok(false); // too big
     }
 
-    // png_calloc (png_ptr, height * sizeof (png_byte *)): png_malloc raises "Out of memory" for a zero-size request
-    if height == 0 {
-        return Err(png.error("Out of memory"));
-    }
     // DEVIATION: the C would try to allocate height rows of row_bytes bytes and be killed or fail inside malloc for
     // absurd sizes; the port reports "Out of memory" like libpng's allocator wrapper once the total exceeds 4 GiB.
     if (height as u64) * (row_bytes as u64) > (4u64 << 30) {
