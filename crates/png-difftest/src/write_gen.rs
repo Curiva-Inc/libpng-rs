@@ -429,9 +429,6 @@ pub fn compare_write_stats(c: &WriteCase, st: &Stats) -> Result<(), String> {
         *st.reasons.lock().unwrap().entry(why).or_insert(0) += 1;
     }
     st.nbytes.fetch_add(cr.bytes.len(), Ordering::Relaxed);
-    if cr.trace != rr.trace {
-        return Err(format!("trace: {}", first_diff(&cr.trace, &rr.trace)));
-    }
     if cr.bytes != rr.bytes {
         let at = cr
             .bytes
@@ -439,11 +436,31 @@ pub fn compare_write_stats(c: &WriteCase, st: &Stats) -> Result<(), String> {
             .zip(rr.bytes.iter())
             .position(|(a, b)| a != b)
             .unwrap_or(cr.bytes.len().min(rr.bytes.len()));
+        // name of the chunk holding the first differing byte
+        let mut p = 8usize;
+        let mut chunk = String::from("?");
+        while p + 8 <= cr.bytes.len() {
+            let len = u32::from_be_bytes([cr.bytes[p], cr.bytes[p + 1], cr.bytes[p + 2], cr.bytes[p + 3]]) as usize;
+            if at < p + 12 + len {
+                chunk = format!(
+                    "{} (starts at {p}, length {len})",
+                    String::from_utf8_lossy(&cr.bytes[p + 4..p + 8])
+                );
+                break;
+            }
+            p += 12 + len;
+        }
+        let ctx = |b: &[u8]| format!("{:02x?}", &b[at.saturating_sub(4)..(at + 12).min(b.len())]);
         return Err(format!(
-            "bytes differ: C {} bytes, Rust {} bytes, first difference at {at}",
+            "bytes differ: C {} bytes, Rust {} bytes, first difference at {at} in chunk {chunk}\n  C   : {}\n  Rust: {}",
             cr.bytes.len(),
-            rr.bytes.len()
+            rr.bytes.len(),
+            ctx(&cr.bytes),
+            ctx(&rr.bytes)
         ));
+    }
+    if cr.trace != rr.trace {
+        return Err(format!("trace: {}", first_diff(&cr.trace, &rr.trace)));
     }
     Ok(())
 }
@@ -465,6 +482,11 @@ pub fn run_write(what: &str, cases: NamedW, min_done_pct: usize) {
     if std::env::var_os("DIFFTEST_SHOW_ABORTS").is_some() {
         for (why, n) in st.reasons.lock().unwrap().iter() {
             eprintln!("  aborted x{n}: {why}");
+        }
+    }
+    if std::env::var_os("DIFFTEST_FAIL_NAMES").is_some() {
+        for (n, m) in &fails {
+            eprintln!("FAILNAME {n} :: {}", m.lines().next().unwrap_or(""));
         }
     }
     crate::cases::report(what, total, &fails);
