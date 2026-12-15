@@ -10,7 +10,12 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 pub fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap().to_path_buf()
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf()
 }
 
 /// `<oracle>/libpng` (same lookup as xtask: env override, this checkout, else the main checkout).
@@ -30,7 +35,10 @@ pub fn oracle_libpng() -> PathBuf {
         .expect("git");
     let common = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
     let main = common.parent().unwrap().join("oracle/libpng");
-    assert!(main.join("png.h").is_file(), "oracle missing: run `cargo xtask fetch-oracle`");
+    assert!(
+        main.join("png.h").is_file(),
+        "oracle missing: run `cargo xtask fetch-oracle`"
+    );
     main
 }
 
@@ -40,7 +48,11 @@ static BUILD_LOCK: Mutex<()> = Mutex::new(());
 pub fn oracle_c() -> (PathBuf, PathBuf, PathBuf) {
     let _g = BUILD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let base = root().join("target/oracle-c/default");
-    let (inc, lp, lz) = (base.join("include"), base.join("lib/libpng.a"), base.join("lib/libz.a"));
+    let (inc, lp, lz) = (
+        base.join("include"),
+        base.join("lib/libpng.a"),
+        base.join("lib/libz.a"),
+    );
     if !(lp.is_file() && lz.is_file() && inc.join("png.h").is_file()) {
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
         let st = Command::new(cargo)
@@ -60,7 +72,10 @@ pub struct Src {
 }
 
 pub fn src(file: &'static str) -> Src {
-    Src { file, patches: vec![] }
+    Src {
+        file,
+        patches: vec![],
+    }
 }
 
 pub fn src_patched(file: &'static str, patches: Vec<(&'static str, &'static str)>) -> Src {
@@ -68,8 +83,15 @@ pub fn src_patched(file: &'static str, patches: Vec<(&'static str, &'static str)
 }
 
 fn newer_than(out: &Path, inputs: &[PathBuf]) -> bool {
-    let Ok(m) = fs::metadata(out).and_then(|m| m.modified()) else { return false };
-    inputs.iter().all(|i| fs::metadata(i).and_then(|x| x.modified()).map(|t| t <= m).unwrap_or(false))
+    let Ok(m) = fs::metadata(out).and_then(|m| m.modified()) else {
+        return false;
+    };
+    inputs.iter().all(|i| {
+        fs::metadata(i)
+            .and_then(|x| x.modified())
+            .map(|t| t <= m)
+            .unwrap_or(false)
+    })
 }
 
 /// Compiles C (or C++ when a source ends in `.cc`/`.cpp`) sources of `<oracle>/libpng/<dir>` linked against the
@@ -104,7 +126,11 @@ pub fn build_c(
         } else {
             let mut text = fs::read_to_string(&orig).unwrap();
             for (from, to) in &s.patches {
-                assert!(text.contains(from), "patch target not found in {}: {from}", s.file);
+                assert!(
+                    text.contains(from),
+                    "patch target not found in {}: {from}",
+                    s.file
+                );
                 text = text.replacen(from, to, 1);
             }
             let p = outdir.join("src").join(format!("{name}-{}", s.file));
@@ -143,7 +169,11 @@ pub fn build_c(
     cmd.args(libs);
     cmd.arg("-o").arg(&out);
     let o = cmd.output().expect("gcc");
-    assert!(o.status.success(), "compiling {name} failed:\n{}", String::from_utf8_lossy(&o.stderr));
+    assert!(
+        o.status.success(),
+        "compiling {name} failed:\n{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
     out
 }
 
@@ -161,16 +191,35 @@ pub fn run(exe: &Path, args: &[&str], stdin: Option<&[u8]>, cwd: &Path) -> Run {
     run_env(exe, args, stdin, cwd, &[])
 }
 
-pub fn run_env(exe: &Path, args: &[&str], stdin: Option<&[u8]>, cwd: &Path, env: &[(&str, &str)]) -> Run {
+pub fn run_env(
+    exe: &Path,
+    args: &[&str],
+    stdin: Option<&[u8]>,
+    cwd: &Path,
+    env: &[(&str, &str)],
+) -> Run {
     // address-space limit so that absurd allocations fail (malloc -> NULL) instead of exhausting the shared box
     let mut cmd = Command::new("sh");
-    cmd.args(["-c", "ulimit -v 3145728; exec \"$0\" \"$@\"", exe.to_str().unwrap()]);
-    cmd.args(args).current_dir(cwd).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.args([
+        "-c",
+        "ulimit -v 3145728; exec \"$0\" \"$@\"",
+        exe.to_str().unwrap(),
+    ]);
+    cmd.args(args)
+        .current_dir(cwd)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     for (k, v) in env {
         cmd.env(k, v);
     }
-    cmd.stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() });
-    let mut child = cmd.spawn().unwrap_or_else(|e| panic!("spawn {}: {e}", exe.display()));
+    cmd.stdin(if stdin.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    });
+    let mut child = cmd
+        .spawn()
+        .unwrap_or_else(|e| panic!("spawn {}: {e}", exe.display()));
     if let Some(data) = stdin {
         let mut si = child.stdin.take().unwrap();
         let d = data.to_vec();
@@ -179,7 +228,12 @@ pub fn run_env(exe: &Path, args: &[&str], stdin: Option<&[u8]>, cwd: &Path, env:
         });
     }
     let o = child.wait_with_output().unwrap();
-    Run { code: o.status.code(), stdout: o.stdout, stderr: o.stderr, files: snapshot(cwd) }
+    Run {
+        code: o.status.code(),
+        stdout: o.stdout,
+        stderr: o.stderr,
+        files: snapshot(cwd),
+    }
 }
 
 pub fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
@@ -187,7 +241,10 @@ pub fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     if let Ok(rd) = fs::read_dir(dir) {
         for e in rd.flatten() {
             if e.path().is_file() {
-                m.insert(e.file_name().to_string_lossy().into_owned(), fs::read(e.path()).unwrap());
+                m.insert(
+                    e.file_name().to_string_lossy().into_owned(),
+                    fs::read(e.path()).unwrap(),
+                );
             }
         }
     }
@@ -212,7 +269,12 @@ pub fn stage(dir: &Path, files: &[(&Path, &str)]) {
 /// All `*.png` files directly in `dir`, sorted.
 pub fn pngs_in(dir: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = fs::read_dir(dir)
-        .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "png")).collect())
+        .map(|rd| {
+            rd.flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "png"))
+                .collect()
+        })
         .unwrap_or_default();
     v.sort();
     v
@@ -244,7 +306,13 @@ pub fn diff_runs(label: &str, c: &Run, r: &Run) -> Option<String> {
     for n in names {
         match (c.files.get(n), r.files.get(n)) {
             (Some(a), Some(b)) if a == b => {}
-            (Some(a), Some(b)) => msg += &format!("file {n} differs (C {} bytes, Rust {} bytes)\n", a.len(), b.len()),
+            (Some(a), Some(b)) => {
+                msg += &format!(
+                    "file {n} differs (C {} bytes, Rust {} bytes)\n",
+                    a.len(),
+                    b.len()
+                )
+            }
             (Some(_), None) => msg += &format!("file {n} only produced by C\n"),
             (None, Some(_)) => msg += &format!("file {n} only produced by Rust\n"),
             _ => {}

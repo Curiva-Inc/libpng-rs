@@ -6,3 +6,4 @@ pub mod cutil;
 pub mod cfile;
 pub mod pngminus;
 pub mod gregbook;
+pub mod fuzzers;

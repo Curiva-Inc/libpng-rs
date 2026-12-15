@@ -40,8 +40,13 @@ pub struct ImageData {
 // C: readpng.c:readpng_version_info
 pub fn readpng_version_info() {
     let lib = get_libpng_ver();
-    eprint(&format!("   Compiled with libpng {lib}; using libpng {lib}.\n"));
-    eprint(&format!("   Compiled with zlib {z}; using zlib {z}.\n", z = zlib_ver()));
+    eprint(&format!(
+        "   Compiled with libpng {lib}; using libpng {lib}.\n"
+    ));
+    eprint(&format!(
+        "   Compiled with zlib {z}; using zlib {z}.\n",
+        z = zlib_ver()
+    ));
 }
 
 impl ReadPng {
@@ -111,7 +116,11 @@ impl ReadPng {
             None => return Err(1),
         };
         if self.bit_depth == 16 {
-            Ok(((bg.red >> 8) as u8, (bg.green >> 8) as u8, (bg.blue >> 8) as u8))
+            Ok((
+                (bg.red >> 8) as u8,
+                (bg.green >> 8) as u8,
+                (bg.blue >> 8) as u8,
+            ))
         } else if self.color_type == PNG_COLOR_TYPE_GRAY as i32 && self.bit_depth < 8 {
             let v: u8 = if self.bit_depth == 1 {
                 if bg.gray != 0 {
@@ -153,7 +162,9 @@ impl ReadPng {
             if bit_depth == 16 {
                 png.set_scale_16()?;
             }
-            if color_type == PNG_COLOR_TYPE_GRAY as i32 || color_type == PNG_COLOR_TYPE_GRAY_ALPHA as i32 {
+            if color_type == PNG_COLOR_TYPE_GRAY as i32
+                || color_type == PNG_COLOR_TYPE_GRAY_ALPHA as i32
+            {
                 png.set_gray_to_rgb()?;
             }
 
@@ -189,7 +200,11 @@ impl ReadPng {
                 self.png_ptr = Some(png);
                 self.info_ptr = Some(info);
                 self.image_data = Some(pixels.clone());
-                Some(ImageData { pixels, channels, rowbytes })
+                Some(ImageData {
+                    pixels,
+                    channels,
+                    rowbytes,
+                })
             }
             Ok(None) => {
                 // the "too large" and malloc-failure paths: C returns NULL (the too-large path without destroying)

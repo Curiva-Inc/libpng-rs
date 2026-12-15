@@ -24,7 +24,14 @@ pub struct CIn {
 
 impl CIn {
     pub fn new(src: Box<dyn Read>) -> CIn {
-        CIn { src, buf: vec![0; IN_BUF], pos: 0, len: 0, pushback: Vec::new(), eof: false }
+        CIn {
+            src,
+            buf: vec![0; IN_BUF],
+            pos: 0,
+            len: 0,
+            pushback: Vec::new(),
+            eof: false,
+        }
     }
 
     pub fn from_file(f: File) -> CIn {
@@ -135,7 +142,10 @@ pub struct CFile {
 
 impl CFile {
     pub fn new(f: File) -> CFile {
-        CFile { f, buf: Vec::with_capacity(OUT_BUF) }
+        CFile {
+            f,
+            buf: Vec::with_capacity(OUT_BUF),
+        }
     }
 
     fn raw_write(&mut self, data: &[u8]) -> bool {

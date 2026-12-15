@@ -27,6 +27,12 @@ pub fn readpng_version_info() {
     eprint("   Compiled without libpng, zlib or PBMPLUS/NetPBM.\n");
 }
 
+impl Default for ReadPpm {
+    fn default() -> Self {
+        ReadPpm::new()
+    }
+}
+
 impl ReadPpm {
     pub fn new() -> ReadPpm {
         ReadPpm {
@@ -112,7 +118,10 @@ impl ReadPpm {
         // zero when rowbytes == 0)
         if rowbytes.checked_mul(self.height).is_none() {
             // (PROGNAME is supplied by the including main program in the C)
-            eprint(&format!("{}:  image_data buffer would be too large\n", self.progname));
+            eprint(&format!(
+                "{}:  image_data buffer would be too large\n",
+                self.progname
+            ));
             return None;
         }
         let total = rowbytes.checked_mul(self.height)?;

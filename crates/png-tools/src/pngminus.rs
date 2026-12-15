@@ -23,7 +23,9 @@ fn eprint_bytes(parts: &[&[u8]]) {
 
 /// `fopen(name, "wb")`
 fn fopen_w(name: &[u8]) -> Option<COut> {
-    File::create(path_of(name)).ok().map(|f| COut::File(CFile::new(f)))
+    File::create(path_of(name))
+        .ok()
+        .map(|f| COut::File(CFile::new(f)))
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -44,7 +46,6 @@ fn usage_png2pnm() {
 }
 
 enum PngIn {
-    Stdin,
     File(File),
 }
 
@@ -75,7 +76,11 @@ pub fn png2pnm_main(argv: &[Vec<u8>]) -> i32 {
                         Some(f) => fp_al = Some(f),
                         None => {
                             eprint("PNG2PNM\n");
-                            eprint_bytes(&[b"Error:  cannot create alpha-channel file ", &name, b"\n"]);
+                            eprint_bytes(&[
+                                b"Error:  cannot create alpha-channel file ",
+                                &name,
+                                b"\n",
+                            ]);
                             cutil::exit(1);
                         }
                     }
@@ -120,7 +125,7 @@ pub fn png2pnm_main(argv: &[Vec<u8>]) -> i32 {
     }
 
     let reader: Box<dyn std::io::Read> = match fp_rd {
-        None | Some(PngIn::Stdin) => Box::new(std::io::stdin()),
+        None => Box::new(std::io::stdin()),
         Some(PngIn::File(f)) => Box::new(BufReader::new(f)),
     };
     let mut pnm = fp_wr.unwrap_or(COut::Stdout);
@@ -147,7 +152,13 @@ pub fn png2pnm_main(argv: &[Vec<u8>]) -> i32 {
 }
 
 // C: png2pnm.c:png2pnm
-fn png2pnm(png_file: Box<dyn std::io::Read>, pnm: &mut COut, alpha_file: &mut Option<COut>, raw: bool, alpha: bool) -> bool {
+fn png2pnm(
+    png_file: Box<dyn std::io::Read>,
+    pnm: &mut COut,
+    alpha_file: &mut Option<COut>,
+    raw: bool,
+    alpha: bool,
+) -> bool {
     let mut png = match Png::create_read_struct(get_libpng_ver_str(), 0, None, None) {
         Some(p) => p,
         None => return false,
@@ -180,7 +191,8 @@ fn do_png2pnm(
     png.read_png(info, 0)?;
 
     let ihdr = png.get_IHDR(info)?;
-    let (width, height, bit_depth, color_type) = (ihdr.width, ihdr.height, ihdr.bit_depth, ihdr.color_type);
+    let (width, height, bit_depth, color_type) =
+        (ihdr.width, ihdr.height, ihdr.bit_depth, ihdr.color_type);
 
     let channels: i32 = match color_type as u32 {
         x if x == PNG_COLOR_TYPE_GRAY as u32 => 1,
@@ -200,8 +212,10 @@ fn do_png2pnm(
     let rows: &[Vec<u8>] = png.get_rows(info).unwrap_or(&[]);
 
     let maxval = (1i64 << bit_depth) - 1;
-    let is_gray = color_type == PNG_COLOR_TYPE_GRAY as i32 || color_type == PNG_COLOR_TYPE_GRAY_ALPHA as i32;
-    let is_rgb = color_type == PNG_COLOR_TYPE_RGB as i32 || color_type == PNG_COLOR_TYPE_RGB_ALPHA as i32;
+    let is_gray =
+        color_type == PNG_COLOR_TYPE_GRAY as i32 || color_type == PNG_COLOR_TYPE_GRAY_ALPHA as i32;
+    let is_rgb =
+        color_type == PNG_COLOR_TYPE_RGB as i32 || color_type == PNG_COLOR_TYPE_RGB_ALPHA as i32;
     if is_gray {
         pnm.puts(&format!("{}\n", if raw { "P5" } else { "P2" }));
         pnm.puts(&format!("{} {}\n", width as i32, height as i32));
@@ -212,7 +226,10 @@ fn do_png2pnm(
         pnm.puts(&format!("{}\n", maxval));
     }
 
-    if alpha && (color_type == PNG_COLOR_TYPE_GRAY_ALPHA as i32 || color_type == PNG_COLOR_TYPE_RGB_ALPHA as i32) {
+    if alpha
+        && (color_type == PNG_COLOR_TYPE_GRAY_ALPHA as i32
+            || color_type == PNG_COLOR_TYPE_RGB_ALPHA as i32)
+    {
         if let Some(af) = alpha_file.as_mut() {
             af.puts(&format!("{}\n", if raw { "P5" } else { "P2" }));
             af.puts(&format!("{} {}\n", width as i32, height as i32));
@@ -225,7 +242,7 @@ fn do_png2pnm(
     for row in 0..height as usize {
         let rowdata: &[u8] = rows.get(row).map(|r| r.as_slice()).unwrap_or(&[]);
         let mut p = 0usize;
-        let mut next = |p: &mut usize| -> u8 {
+        let next = |p: &mut usize| -> u8 {
             let b = rowdata.get(*p).copied().unwrap_or(0);
             *p += 1;
             b
@@ -320,7 +337,11 @@ pub fn pnm2png_main(argv: &[Vec<u8>]) -> i32 {
                         Ok(f) => fp_al = Some(CIn::from_file(f)),
                         Err(_) => {
                             eprint("PNM2PNG\n");
-                            eprint_bytes(&[b"Error:  alpha-channel file ", &name, b" does not exist\n"]);
+                            eprint_bytes(&[
+                                b"Error:  alpha-channel file ",
+                                &name,
+                                b" does not exist\n",
+                            ]);
                             cutil::exit(1);
                         }
                     }
@@ -387,7 +408,13 @@ pub fn pnm2png_main(argv: &[Vec<u8>]) -> i32 {
 }
 
 // C: pnm2png.c:pnm2png
-fn pnm2png(pnm_file: &mut CIn, png_file: COut, alpha_file: &mut Option<CIn>, interlace: bool, alpha: bool) -> bool {
+fn pnm2png(
+    pnm_file: &mut CIn,
+    png_file: COut,
+    alpha_file: &mut Option<CIn>,
+    interlace: bool,
+    alpha: bool,
+) -> bool {
     let mut png = match Png::create_write_struct(get_libpng_ver_str(), 0, None, None) {
         Some(p) => p,
         None => return false,
@@ -398,7 +425,8 @@ fn pnm2png(pnm_file: &mut CIn, png_file: COut, alpha_file: &mut Option<CIn>, int
     };
     png.init_io_write(Box::new(COutWriter(png_file)));
     // setjmp(): any libpng error ends up here as FALSE
-    let ret = do_pnm2png(&mut png, &mut info, pnm_file, alpha_file, interlace, alpha).unwrap_or(false);
+    let ret =
+        do_pnm2png(&mut png, &mut info, pnm_file, alpha_file, interlace, alpha).unwrap_or(false);
     png.destroy_write_struct(Some(&mut info));
     ret
 }
@@ -504,7 +532,11 @@ fn fscan_pnm_uint_32(f: &mut CIn, num: &mut u32) -> i32 {
     match scan_ulong(s) {
         None => 0,
         Some((v, _)) => {
-            *num = if v > 0xFFFF_FFFF { 0xFFFF_FFFF } else { v as u32 };
+            *num = if v > 0xFFFF_FFFF {
+                0xFFFF_FFFF
+            } else {
+                v as u32
+            };
             1
         }
     }
@@ -601,10 +633,13 @@ fn do_pnm2png(
     }
     let m1 = magic_token[1];
     if m1 == b'1' || m1 == b'4' {
-        if fscan_pnm_uint_32(pnm_file, &mut width) != 1 || fscan_pnm_uint_32(pnm_file, &mut height) != 1 {
+        if fscan_pnm_uint_32(pnm_file, &mut width) != 1
+            || fscan_pnm_uint_32(pnm_file, &mut height) != 1
+        {
             return Ok(false); // bad PBM file header
         }
     } else if m1 == b'2' || m1 == b'5' || m1 == b'3' || m1 == b'6' {
+        #[allow(clippy::collapsible_if)] // keeps the structure of the C
         if fscan_pnm_uint_32(pnm_file, &mut width) != 1
             || fscan_pnm_uint_32(pnm_file, &mut height) != 1
             || fscan_pnm_uint_32(pnm_file, &mut maxval) != 1
@@ -647,7 +682,9 @@ fn do_pnm2png(
             Some(f) => f,
             None => return Ok(false),
         };
-        if fscan_pnm_magic(af, &mut magic_token) != 1 || (magic_token[1] != b'2' && magic_token[1] != b'5') {
+        if fscan_pnm_magic(af, &mut magic_token) != 1
+            || (magic_token[1] != b'2' && magic_token[1] != b'5')
+        {
             return Ok(false); // not a PGM file
         }
         let mut alpha_width = 0u32;
@@ -687,9 +724,15 @@ fn do_pnm2png(
 
     // png_uint_32 arithmetic (wraps like C)
     let row_bytes: u32 = if packed_bitmap {
-        (width.wrapping_mul(channels as u32).wrapping_mul(bit_depth as u32).wrapping_add(7)) / 8
+        (width
+            .wrapping_mul(channels as u32)
+            .wrapping_mul(bit_depth as u32)
+            .wrapping_add(7))
+            / 8
     } else {
-        width.wrapping_mul(channels as u32).wrapping_mul(if bit_depth <= 8 { 1 } else { 2 })
+        width
+            .wrapping_mul(channels as u32)
+            .wrapping_mul(if bit_depth <= 8 { 1 } else { 2 })
     };
     if row_bytes == 0 || (height as u64) > u64::MAX / (row_bytes as u64) {
         return Ok(false); // too big
@@ -709,10 +752,9 @@ fn do_pnm2png(
     }
 
     // read the data from PNM file
-    for row in 0..height as usize {
-        let rowbuf = &mut rows[row];
+    for rowbuf in rows.iter_mut().take(height as usize) {
         let mut pix: usize = 0;
-        let mut put = |rowbuf: &mut Vec<u8>, pix: &mut usize, v: u8| {
+        let put = |rowbuf: &mut Vec<u8>, pix: &mut usize, v: u8| {
             if *pix < rowbuf.len() {
                 rowbuf[*pix] = v;
             }
@@ -778,7 +820,11 @@ fn do_pnm2png(
         height,
         bit_depth,
         color_type,
-        if !interlace { PNG_INTERLACE_NONE as i32 } else { PNG_INTERLACE_ADAM7 as i32 },
+        if !interlace {
+            PNG_INTERLACE_NONE
+        } else {
+            PNG_INTERLACE_ADAM7
+        },
         PNG_COMPRESSION_TYPE_BASE as i32,
         PNG_FILTER_TYPE_BASE as i32,
     )?;

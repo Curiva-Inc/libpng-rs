@@ -46,8 +46,13 @@ pub struct Readpng2 {
 // C: readpng2.c:readpng2_version_info
 pub fn readpng2_version_info() {
     let lib = get_libpng_ver();
-    eprint(&format!("   Compiled with libpng {lib}; using libpng {lib}\n"));
-    eprint(&format!("   and with zlib {z}; using zlib {z}.\n", z = zlib_ver()));
+    eprint(&format!(
+        "   Compiled with libpng {lib}; using libpng {lib}\n"
+    ));
+    eprint(&format!(
+        "   and with zlib {z}; using zlib {z}.\n",
+        z = zlib_ver()
+    ));
 }
 
 /// `readpng2_check_sig`
@@ -64,12 +69,18 @@ impl Readpng2 {
     /// error "png_set_keep_unknown_chunks: invalid keep" and this function therefore *always* returns 2 (exactly like
     /// the C). [`Readpng2::init_intended`] passes the intended value so that the decoder itself can be exercised.
     // C: readpng2.c:readpng2_init
-    pub fn init(main: Rc<RefCell<MainProg>>, cb: Rc<RefCell<dyn MainProgCallbacks>>) -> (Readpng2, i32) {
+    pub fn init(
+        main: Rc<RefCell<MainProg>>,
+        cb: Rc<RefCell<dyn MainProgCallbacks>>,
+    ) -> (Readpng2, i32) {
         Readpng2::init_with_keep(main, cb, -1)
     }
 
     /// [`Readpng2::init`] with the evidently intended `PNG_HANDLE_CHUNK_NEVER` (1) instead of `-1`.
-    pub fn init_intended(main: Rc<RefCell<MainProg>>, cb: Rc<RefCell<dyn MainProgCallbacks>>) -> (Readpng2, i32) {
+    pub fn init_intended(
+        main: Rc<RefCell<MainProg>>,
+        cb: Rc<RefCell<dyn MainProgCallbacks>>,
+    ) -> (Readpng2, i32) {
         Readpng2::init_with_keep(main, cb, PNG_HANDLE_CHUNK_NEVER)
     }
 
@@ -78,7 +89,11 @@ impl Readpng2 {
         cb: Rc<RefCell<dyn MainProgCallbacks>>,
         never_keep: i32,
     ) -> (Readpng2, i32) {
-        let mut this = Readpng2 { png_ptr: None, info_ptr: None, main: main.clone() };
+        let mut this = Readpng2 {
+            png_ptr: None,
+            info_ptr: None,
+            main: main.clone(),
+        };
 
         let error_fn: ErrorFn = Box::new(|_png, msg| {
             // readpng2_error_handler: print, then longjmp back to readpng2_decode_data / readpng2_init
@@ -89,10 +104,11 @@ impl Readpng2 {
             super::eprint_msg("readpng2 libpng warning: ", msg);
             None
         });
-        let mut png = match Png::create_read_struct(get_libpng_ver(), 1, Some(error_fn), Some(warn_fn)) {
-            Some(p) => p,
-            None => return (this, 4),
-        };
+        let mut png =
+            match Png::create_read_struct(get_libpng_ver(), 1, Some(error_fn), Some(warn_fn)) {
+                Some(p) => p,
+                None => return (this, 4),
+            };
         let info = match png.create_info_struct() {
             Some(i) => i,
             None => return (this, 4),
@@ -107,7 +123,11 @@ impl Readpng2 {
         ];
         let r = (|| -> Result<()> {
             png.set_keep_unknown_chunks(never_keep, None, -1)?;
-            png.set_keep_unknown_chunks(0, Some(&chunks_to_process), (chunks_to_process.len() / 5) as i32)?;
+            png.set_keep_unknown_chunks(
+                0,
+                Some(&chunks_to_process),
+                (chunks_to_process.len() / 5) as i32,
+            )?;
             Ok(())
         })();
         if r.is_err() {
@@ -117,7 +137,8 @@ impl Readpng2 {
         // set up our callback functions for progressive decoding
         let m_info = main.clone();
         let cb_info = cb.clone();
-        let info_fn: ProgInfoFn = Box::new(move |png, info| readpng2_info_callback(png, info, &m_info, &cb_info));
+        let info_fn: ProgInfoFn =
+            Box::new(move |png, info| readpng2_info_callback(png, info, &m_info, &cb_info));
         let m_row = main.clone();
         let cb_row = cb.clone();
         let row_fn: ProgRowFn = Box::new(move |png, new_row, row_num, pass| {
@@ -270,7 +291,10 @@ fn readpng2_row_callback(
     // or else just copy the new row into the main program's image buffer
     let rb = m.rowbytes.max(0) as usize;
     let start = (row_num as usize).saturating_mul(rb);
-    if let Some(old) = start.checked_add(rb).and_then(|end| m.image_data.get_mut(start..end)) {
+    if let Some(old) = start
+        .checked_add(rb)
+        .and_then(|end| m.image_data.get_mut(start..end))
+    {
         png.progressive_combine_row(old, Some(&*new_row))?;
     }
 

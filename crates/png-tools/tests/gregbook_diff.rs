@@ -13,7 +13,10 @@ fn tests_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests")
 }
 
-const FPRINTF_FIX: (&str, &str) = ("too large\\n\",\n        return NULL;", "too large\\n\");\n        return NULL;");
+const FPRINTF_FIX: (&str, &str) = (
+    "too large\\n\",\n        return NULL;",
+    "too large\\n\");\n        return NULL;",
+);
 
 fn c_readpng() -> PathBuf {
     build_c(
@@ -43,12 +46,22 @@ fn c_readppm() -> PathBuf {
 /// (as shipped the call raises "invalid keep" and `readpng2_init` always fails).
 fn c_readpng2(intended: bool) -> PathBuf {
     let s = if intended {
-        src_patched("readpng2.c", vec![("png_set_keep_unknown_chunks(png_ptr, -1 /* PNG_HANDLE_CHUNK_NEVER */,", "png_set_keep_unknown_chunks(png_ptr, 1 /* PNG_HANDLE_CHUNK_NEVER */,")])
+        src_patched(
+            "readpng2.c",
+            vec![(
+                "png_set_keep_unknown_chunks(png_ptr, -1 /* PNG_HANDLE_CHUNK_NEVER */,",
+                "png_set_keep_unknown_chunks(png_ptr, 1 /* PNG_HANDLE_CHUNK_NEVER */,",
+            )],
+        )
     } else {
         src("readpng2.c")
     };
     build_c(
-        if intended { "gb_readpng2i" } else { "gb_readpng2" },
+        if intended {
+            "gb_readpng2i"
+        } else {
+            "gb_readpng2"
+        },
         "contrib/gregbook",
         &[s],
         &[],
@@ -61,7 +74,13 @@ fn c_readpng2(intended: bool) -> PathBuf {
 fn corpus() -> Vec<PathBuf> {
     let o = oracle_libpng();
     let mut v = vec![];
-    for d in ["contrib/pngsuite", "contrib/pngsuite/interlaced", "contrib/testpngs", "contrib/testpngs/crashers", "contrib/testpngs/badpal"] {
+    for d in [
+        "contrib/pngsuite",
+        "contrib/pngsuite/interlaced",
+        "contrib/testpngs",
+        "contrib/testpngs/crashers",
+        "contrib/testpngs/badpal",
+    ] {
         v.extend(pngs_in(&o.join(d)));
     }
     v.push(o.join("pngtest.png"));
@@ -87,7 +106,12 @@ fn pair(test: &str, cexe: &Path, mode: &str, arg: &str, file: &Path) -> (Run, Ru
 }
 
 fn report(fails: &[String]) {
-    assert!(fails.is_empty(), "{} differences:\n{}", fails.len(), fails.iter().take(8).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(
+        fails.is_empty(),
+        "{} differences:\n{}",
+        fails.len(),
+        fails.iter().take(8).cloned().collect::<Vec<_>>().join("\n")
+    );
 }
 
 #[test]
@@ -96,7 +120,11 @@ fn readpng_corpus() {
     let mut fails = vec![];
     let (mut ok, mut bad) = (0, 0);
     for p in corpus() {
-        let name = p.strip_prefix(oracle_libpng()).unwrap().display().to_string();
+        let name = p
+            .strip_prefix(oracle_libpng())
+            .unwrap()
+            .display()
+            .to_string();
         for exp in ["2.2", "1.0", "1.45"] {
             let (rc, rr) = pair("readpng", &c, "readpng", exp, &p);
             if rc.code == Some(0) && !String::from_utf8_lossy(&rc.stdout).contains("image NULL") {
@@ -126,11 +154,19 @@ fn readpng2_corpus_intended() {
 
 fn readpng2_corpus_impl(intended: bool) {
     let c = c_readpng2(intended);
-    let mode = if intended { "readpng2-intended" } else { "readpng2" };
+    let mode = if intended {
+        "readpng2-intended"
+    } else {
+        "readpng2"
+    };
     let mut fails = vec![];
     let (mut ok, mut bad) = (0, 0);
     for p in corpus() {
-        let name = p.strip_prefix(oracle_libpng()).unwrap().display().to_string();
+        let name = p
+            .strip_prefix(oracle_libpng())
+            .unwrap()
+            .display()
+            .to_string();
         for chunk in ["1", "7", "100", "4096", "1048576"] {
             let (rc, rr) = pair(&format!("readpng2-{intended}"), &c, mode, chunk, &p);
             if rc.code == Some(0) && String::from_utf8_lossy(&rc.stdout).contains("done=1") {
@@ -147,7 +183,10 @@ fn readpng2_corpus_impl(intended: bool) {
     if intended {
         assert!(ok > 400 && bad > 30);
     } else {
-        assert!(ok == 0, "the shipped readpng2_init is expected to fail for every input");
+        assert!(
+            ok == 0,
+            "the shipped readpng2_init is expected to fail for every input"
+        );
     }
     report(&fails);
 }
@@ -181,10 +220,22 @@ fn readppm_cases() {
         ("no-maxval".into(), b"P6\n2 2\n".to_vec()),
     ];
     // real images through the C png2pnm
-    let c2p = build_c("png2pnm", "contrib/pngminus", &[src("png2pnm.c")], &[], &[], &[], &[]);
+    let c2p = build_c(
+        "png2pnm",
+        "contrib/pngminus",
+        &[src("png2pnm.c")],
+        &[],
+        &[],
+        &[],
+        &[],
+    );
     for k in ["2c08", "3p08", "0g08", "6a08"] {
         let d = scratch("mkppm", "c");
-        fs::copy(oracle_libpng().join(format!("contrib/pngsuite/basn{k}.png")), d.join("in.png")).unwrap();
+        fs::copy(
+            oracle_libpng().join(format!("contrib/pngsuite/basn{k}.png")),
+            d.join("in.png"),
+        )
+        .unwrap();
         let r = run(&c2p, &["in.png", "out.pnm"], None, &d);
         inputs.push((format!("png2pnm-{k}"), r.files["out.pnm"].clone()));
     }

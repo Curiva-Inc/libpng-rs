@@ -31,7 +31,11 @@ pub fn run_basic(ppm: bool, args: &[Vec<u8>]) -> i32 {
         let mut rp = ReadPpm::new();
         rp.progname = "readppm".into();
         let (rc, w, h) = rp.init(CIn::from_file(f));
-        stdout_str(&format!("init rc={rc} w={} h={}\n", if rc != 0 { 0 } else { w }, if rc != 0 { 0 } else { h }));
+        stdout_str(&format!(
+            "init rc={rc} w={} h={}\n",
+            if rc != 0 { 0 } else { w },
+            if rc != 0 { 0 } else { h }
+        ));
         if rc != 0 {
             return rc;
         }
@@ -74,7 +78,10 @@ pub fn run_basic(ppm: bool, args: &[Vec<u8>]) -> i32 {
                 stdout_str("image NULL\n");
             }
             Some(img) => {
-                stdout_str(&format!("image channels={} rowbytes={}\n", img.channels, img.rowbytes));
+                stdout_str(&format!(
+                    "image channels={} rowbytes={}\n",
+                    img.channels, img.rowbytes
+                ));
                 stdout_write(&img.pixels);
             }
         }
@@ -89,7 +96,12 @@ struct Cb {
 
 impl MainProgCallbacks for Cb {
     fn init(&mut self, m: &mut MainProg) {
-        m.image_data = vec![0u8; (m.rowbytes.max(0) as usize).saturating_mul(m.height as usize).saturating_add(1)];
+        m.image_data = vec![
+            0u8;
+            (m.rowbytes.max(0) as usize)
+                .saturating_mul(m.height as usize)
+                .saturating_add(1)
+        ];
         stdout_str(&format!(
             "init w={} h={} rowbytes={} channels={} passes={} bg={},{},{}\n",
             m.width, m.height, m.rowbytes, m.channels, m.passes, m.bg_red, m.bg_green, m.bg_blue
@@ -109,7 +121,10 @@ pub fn run_progressive(args: &[Vec<u8>], intended: bool) -> i32 {
     if args.len() < 3 {
         return 99;
     }
-    let mut chunk = String::from_utf8_lossy(&args[1]).trim().parse::<usize>().unwrap_or(0);
+    let mut chunk = String::from_utf8_lossy(&args[1])
+        .trim()
+        .parse::<usize>()
+        .unwrap_or(0);
     if chunk == 0 {
         chunk = 1;
     }
@@ -119,9 +134,17 @@ pub fn run_progressive(args: &[Vec<u8>], intended: bool) -> i32 {
     };
     readpng2_version_info();
     let done = Rc::new(RefCell::new(false));
-    let main = Rc::new(RefCell::new(MainProg { display_exponent: 2.2, need_bgcolor: true, ..Default::default() }));
+    let main = Rc::new(RefCell::new(MainProg {
+        display_exponent: 2.2,
+        need_bgcolor: true,
+        ..Default::default()
+    }));
     let cb: Rc<RefCell<dyn MainProgCallbacks>> = Rc::new(RefCell::new(Cb { done: done.clone() }));
-    let (mut rp, rc) = if intended { Readpng2::init_intended(main.clone(), cb) } else { Readpng2::init(main.clone(), cb) };
+    let (mut rp, rc) = if intended {
+        Readpng2::init_intended(main.clone(), cb)
+    } else {
+        Readpng2::init(main.clone(), cb)
+    };
     stdout_str(&format!("init rc={rc}\n"));
     if rc != 0 {
         return rc;
@@ -142,7 +165,14 @@ pub fn run_progressive(args: &[Vec<u8>], intended: bool) -> i32 {
         if first {
             first = false;
             if n >= 8 {
-                stdout_str(&format!("sig {}\n", if readpng2_check_sig(&buf[..8]) { "ok" } else { "bad" }));
+                stdout_str(&format!(
+                    "sig {}\n",
+                    if readpng2_check_sig(&buf[..8]) {
+                        "ok"
+                    } else {
+                        "bad"
+                    }
+                ));
             }
         }
         let rc = rp.decode_data(&buf[..n]);
@@ -158,7 +188,9 @@ pub fn run_progressive(args: &[Vec<u8>], intended: bool) -> i32 {
     {
         let m = main.borrow();
         if !m.image_data.is_empty() {
-            let n = (m.rowbytes.max(0) as usize).saturating_mul(m.height as usize).min(m.image_data.len());
+            let n = (m.rowbytes.max(0) as usize)
+                .saturating_mul(m.height as usize)
+                .min(m.image_data.len());
             stdout_write(&m.image_data[..n]);
         }
     }
@@ -170,7 +202,9 @@ pub fn run_progressive(args: &[Vec<u8>], intended: bool) -> i32 {
 pub fn run() -> ! {
     let args = args_bytes();
     let mode = args.get(1).cloned().unwrap_or_default();
-    let rest: Vec<Vec<u8>> = std::iter::once(args[0].clone()).chain(args.iter().skip(2).cloned()).collect();
+    let rest: Vec<Vec<u8>> = std::iter::once(args[0].clone())
+        .chain(args.iter().skip(2).cloned())
+        .collect();
     let code = match mode.as_slice() {
         b"readpng" => run_basic(false, &rest),
         b"readppm" => run_basic(true, &rest),

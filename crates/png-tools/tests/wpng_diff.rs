@@ -105,7 +105,13 @@ fn both(test: &str, files: &[(&str, &[u8])], args: &[&str], stdin: Option<&[u8]>
     both_env(test, files, args, stdin, &[])
 }
 
-fn both_env(test: &str, files: &[(&str, &[u8])], args: &[&str], stdin: Option<&[u8]>, env: &[(&str, &str)]) -> (Run, Run) {
+fn both_env(
+    test: &str,
+    files: &[(&str, &[u8])],
+    args: &[&str],
+    stdin: Option<&[u8]>,
+    env: &[(&str, &str)],
+) -> (Run, Run) {
     let c = c_wpng();
     let mut res = vec![];
     for (tag, exe) in [("c", c.as_path()), ("rust", Path::new(RUST))] {
@@ -126,7 +132,12 @@ fn check(label: &str, c: &Run, r: &Run, fails: &mut Vec<String>) {
 }
 
 fn report(fails: &[String]) {
-    assert!(fails.is_empty(), "{} differences:\n{}", fails.len(), fails.iter().take(8).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(
+        fails.is_empty(),
+        "{} differences:\n{}",
+        fails.len(),
+        fails.iter().take(8).cloned().collect::<Vec<_>>().join("\n")
+    );
 }
 
 #[test]
@@ -148,19 +159,42 @@ fn conversions() {
     ];
     let mut n = 0;
     for kind in [5u8, 6, 8] {
-        for (w, h) in [(1, 1), (2, 3), (7, 5), (16, 16), (33, 20), (70, 50), (300, 120)] {
+        for (w, h) in [
+            (1, 1),
+            (2, 3),
+            (7, 5),
+            (16, 16),
+            (33, 20),
+            (70, 50),
+            (300, 120),
+        ] {
             let data = make_pnm(kind, w, h, rng.below(2) == 0, rng.next());
             for opts in &option_sets {
                 let mut a = opts.clone();
                 a.push("in.pnm");
                 let (c, r) = both("conv-file", &[("in.pnm", &data)], &a, None);
                 n += 1;
-                assert_eq!(c.code, Some(0), "C failed: {}", String::from_utf8_lossy(&c.stderr));
+                assert_eq!(
+                    c.code,
+                    Some(0),
+                    "C failed: {}",
+                    String::from_utf8_lossy(&c.stderr)
+                );
                 assert!(c.files.contains_key("in.png"));
-                check(&format!("P{kind} {w}x{h} {opts:?} file"), &c, &r, &mut fails);
+                check(
+                    &format!("P{kind} {w}x{h} {opts:?} file"),
+                    &c,
+                    &r,
+                    &mut fails,
+                );
                 let (c, r) = both("conv-stdin", &[], opts, Some(&data));
                 n += 1;
-                check(&format!("P{kind} {w}x{h} {opts:?} stdin"), &c, &r, &mut fails);
+                check(
+                    &format!("P{kind} {w}x{h} {opts:?} stdin"),
+                    &c,
+                    &r,
+                    &mut fails,
+                );
             }
         }
     }
@@ -173,35 +207,127 @@ fn naming_and_errors() {
     let mut fails = vec![];
     let good = make_pnm(6, 4, 4, false, 7);
     let long_name = format!("{}.pnm", "a".repeat(251));
-    let cases: Vec<(&str, Vec<(&str, Vec<u8>)>, Vec<&str>)> = vec![
+    type Case<'a> = (&'a str, Vec<(&'a str, Vec<u8>)>, Vec<&'a str>);
+    let cases: Vec<Case> = vec![
         ("name-ppm", vec![("img.ppm", good.clone())], vec!["img.ppm"]),
         ("name-noext", vec![("img", good.clone())], vec!["img"]),
-        ("name-dots", vec![("a.b.pnm", good.clone())], vec!["a.b.pnm"]),
+        (
+            "name-dots",
+            vec![("a.b.pnm", good.clone())],
+            vec!["a.b.pnm"],
+        ),
         ("name-short-ext", vec![("a.pn", good.clone())], vec!["a.pn"]),
-        ("name-long-ext", vec![("a.pnmx", good.clone())], vec!["a.pnmx"]),
-        ("output-exists", vec![("in.pnm", good.clone()), ("in.png", b"old".to_vec())], vec!["in.pnm"]),
+        (
+            "name-long-ext",
+            vec![("a.pnmx", good.clone())],
+            vec!["a.pnmx"],
+        ),
+        (
+            "output-exists",
+            vec![("in.pnm", good.clone()), ("in.png", b"old".to_vec())],
+            vec!["in.pnm"],
+        ),
         ("missing-input", vec![], vec!["nope.pnm"]),
-        ("too-many-args", vec![("in.pnm", good.clone())], vec!["in.pnm", "other"]),
-        ("unknown-option", vec![("in.pnm", good.clone())], vec!["-bogus", "in.pnm"]),
-        ("gamma-missing", vec![("in.pnm", good.clone())], vec!["in.pnm", "-gamma"]),
-        ("gamma-zero", vec![("in.pnm", good.clone())], vec!["-gamma", "0", "in.pnm"]),
-        ("gamma-negative", vec![("in.pnm", good.clone())], vec!["-gamma", "-1", "in.pnm"]),
-        ("gamma-junk", vec![("in.pnm", good.clone())], vec!["-gamma", "abc", "in.pnm"]),
-        ("bgcolor-missing", vec![("in.pnm", good.clone())], vec!["in.pnm", "-bgcolor"]),
-        ("bgcolor-short", vec![("in.pnm", good.clone())], vec!["-bgcolor", "#fff", "in.pnm"]),
-        ("bgcolor-nohash", vec![("in.pnm", good.clone())], vec!["-bgcolor", "ff7700a", "in.pnm"]),
-        ("not-pnm", vec![("in.pnm", b"hello world\n".to_vec())], vec!["in.pnm"]),
-        ("p4", vec![("in.pnm", b"P4\n8 1\n\xaa".to_vec())], vec!["in.pnm"]),
+        (
+            "too-many-args",
+            vec![("in.pnm", good.clone())],
+            vec!["in.pnm", "other"],
+        ),
+        (
+            "unknown-option",
+            vec![("in.pnm", good.clone())],
+            vec!["-bogus", "in.pnm"],
+        ),
+        (
+            "gamma-missing",
+            vec![("in.pnm", good.clone())],
+            vec!["in.pnm", "-gamma"],
+        ),
+        (
+            "gamma-zero",
+            vec![("in.pnm", good.clone())],
+            vec!["-gamma", "0", "in.pnm"],
+        ),
+        (
+            "gamma-negative",
+            vec![("in.pnm", good.clone())],
+            vec!["-gamma", "-1", "in.pnm"],
+        ),
+        (
+            "gamma-junk",
+            vec![("in.pnm", good.clone())],
+            vec!["-gamma", "abc", "in.pnm"],
+        ),
+        (
+            "bgcolor-missing",
+            vec![("in.pnm", good.clone())],
+            vec!["in.pnm", "-bgcolor"],
+        ),
+        (
+            "bgcolor-short",
+            vec![("in.pnm", good.clone())],
+            vec!["-bgcolor", "#fff", "in.pnm"],
+        ),
+        (
+            "bgcolor-nohash",
+            vec![("in.pnm", good.clone())],
+            vec!["-bgcolor", "ff7700a", "in.pnm"],
+        ),
+        (
+            "not-pnm",
+            vec![("in.pnm", b"hello world\n".to_vec())],
+            vec!["in.pnm"],
+        ),
+        (
+            "p4",
+            vec![("in.pnm", b"P4\n8 1\n\xaa".to_vec())],
+            vec!["in.pnm"],
+        ),
         ("p7", vec![("in.pnm", b"P7\n".to_vec())], vec!["in.pnm"]),
-        ("maxval-65535", vec![("in.pnm", b"P6\n1 1\n65535\n\x00\x01\x02\x03\x04\x05".to_vec())], vec!["in.pnm"]),
-        ("maxval-15", vec![("in.pnm", b"P5\n2 1\n15\n\x01\x02".to_vec())], vec!["in.pnm"]),
-        ("zero-width", vec![("in.pnm", b"P5\n0 3\n255\n".to_vec())], vec!["in.pnm"]),
-        ("zero-height", vec![("in.pnm", b"P5\n3 0\n255\n".to_vec())], vec!["in.pnm"]),
-        ("negative-width", vec![("in.pnm", b"P5\n-3 3\n255\n".to_vec())], vec!["in.pnm"]),
-        ("only-magic", vec![("in.pnm", b"P6\n".to_vec())], vec!["in.pnm"]),
-        ("magic-no-newline", vec![("in.pnm", b"P6".to_vec())], vec!["in.pnm"]),
+        (
+            "maxval-65535",
+            vec![(
+                "in.pnm",
+                b"P6\n1 1\n65535\n\x00\x01\x02\x03\x04\x05".to_vec(),
+            )],
+            vec!["in.pnm"],
+        ),
+        (
+            "maxval-15",
+            vec![("in.pnm", b"P5\n2 1\n15\n\x01\x02".to_vec())],
+            vec!["in.pnm"],
+        ),
+        (
+            "zero-width",
+            vec![("in.pnm", b"P5\n0 3\n255\n".to_vec())],
+            vec!["in.pnm"],
+        ),
+        (
+            "zero-height",
+            vec![("in.pnm", b"P5\n3 0\n255\n".to_vec())],
+            vec!["in.pnm"],
+        ),
+        (
+            "negative-width",
+            vec![("in.pnm", b"P5\n-3 3\n255\n".to_vec())],
+            vec!["in.pnm"],
+        ),
+        (
+            "only-magic",
+            vec![("in.pnm", b"P6\n".to_vec())],
+            vec!["in.pnm"],
+        ),
+        (
+            "magic-no-newline",
+            vec![("in.pnm", b"P6".to_vec())],
+            vec!["in.pnm"],
+        ),
         // (a header made only of comment lines makes the C loop forever; the port stops at EOF - not comparable)
-        ("long-name", vec![(&long_name, good.clone())], vec![&long_name]),
+        (
+            "long-name",
+            vec![(&long_name, good.clone())],
+            vec![&long_name],
+        ),
         ("help-like", vec![], vec!["-h"]),
         ("no-args-empty-stdin", vec![], vec![]),
     ];
@@ -211,7 +337,11 @@ fn naming_and_errors() {
         check(label, &c, &r, &mut fails);
     }
     // truncated pixel data: row-by-row and whole-image writers
-    for (label, cut) in [("trunc-mid-row", good.len() - 5), ("trunc-row-boundary", good.len() - 12), ("trunc-all", 15)] {
+    for (label, cut) in [
+        ("trunc-mid-row", good.len() - 5),
+        ("trunc-row-boundary", good.len() - 12),
+        ("trunc-all", 15),
+    ] {
         let d = &good[..cut];
         let (c, r) = both("trunc", &[("in.pnm", d)], &["in.pnm"], None);
         check(label, &c, &r, &mut fails);
@@ -244,7 +374,12 @@ fn interlaced_truncated() {
 #[test]
 fn usage_gamma_env() {
     let mut fails = vec![];
-    for env in [vec![], vec![("SCREEN_GAMMA", "1.7")], vec![("SCREEN_GAMMA", "0")], vec![("SCREEN_GAMMA", "x")]] {
+    for env in [
+        vec![],
+        vec![("SCREEN_GAMMA", "1.7")],
+        vec![("SCREEN_GAMMA", "0")],
+        vec![("SCREEN_GAMMA", "x")],
+    ] {
         let (c, r) = both_env("usage", &[], &["-bogus"], None, &env);
         check(&format!("usage {env:?}"), &c, &r, &mut fails);
     }
@@ -258,7 +393,11 @@ fn run_text(exe: &Path, args: &[&str], answers: &[u8], cwd: &Path, stdin: Option
     let mut cmd = Command::new(exe);
     cmd.args(args).current_dir(cwd).stdout(Stdio::piped());
     cmd.stderr(Stdio::from(std::os::fd::OwnedFd::from(child_end)));
-    cmd.stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() });
+    cmd.stdin(if stdin.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    });
     let mut child = cmd.spawn().unwrap();
     // `cmd` still owns a copy of the child's end: drop it so EOF is seen when the child exits
     drop(cmd);
@@ -281,7 +420,12 @@ fn run_text(exe: &Path, args: &[&str], answers: &[u8], cwd: &Path, stdin: Option
         let err = h.join().unwrap();
         (o, err)
     };
-    Run { code: o.0.status.code(), stdout: o.0.stdout, stderr: o.1, files: snapshot(cwd) }
+    Run {
+        code: o.0.status.code(),
+        stdout: o.0.stdout,
+        stderr: o.1,
+        files: snapshot(cwd),
+    }
 }
 
 #[test]
@@ -305,7 +449,10 @@ fn text_prompts() {
         ("no-trailing-newline", b"title no newline".to_vec()),
     ];
     for (label, ans) in &answers {
-        for opts in [vec!["-text", "in.pnm"], vec!["-text", "-i", "-gamma", "0.5", "in.pnm"]] {
+        for opts in [
+            vec!["-text", "in.pnm"],
+            vec!["-text", "-i", "-gamma", "0.5", "in.pnm"],
+        ] {
             let c = c_wpng();
             let mut res = vec![];
             for (tag, exe) in [("c", c.as_path()), ("rust", Path::new(RUST))] {
@@ -315,7 +462,12 @@ fn text_prompts() {
             }
             let r = res.pop().unwrap();
             let c = res.pop().unwrap();
-            assert_eq!(c.code, Some(0), "{label}: {}", String::from_utf8_lossy(&c.stderr));
+            assert_eq!(
+                c.code,
+                Some(0),
+                "{label}: {}",
+                String::from_utf8_lossy(&c.stderr)
+            );
             check(&format!("{label} {opts:?}"), &c, &r, &mut fails);
         }
     }
@@ -324,7 +476,13 @@ fn text_prompts() {
     let mut res = vec![];
     for (tag, exe) in [("c", c.as_path()), ("rust", Path::new(RUST))] {
         let d = scratch("text-stdin", tag);
-        res.push(norm(run_text(exe, &["-text"], b"T\nA\nD\n\nC\nE\nU\n", &d, Some(&good))));
+        res.push(norm(run_text(
+            exe,
+            &["-text"],
+            b"T\nA\nD\n\nC\nE\nU\n",
+            &d,
+            Some(&good),
+        )));
     }
     let r = res.pop().unwrap();
     let c = res.pop().unwrap();

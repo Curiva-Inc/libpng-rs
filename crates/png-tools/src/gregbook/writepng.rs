@@ -58,8 +58,13 @@ pub struct MainProgInfo {
 // C: writepng.c:writepng_version_info
 pub fn writepng_version_info() {
     let lib = get_libpng_ver();
-    eprint(&format!("   Compiled with libpng {lib}; using libpng {lib}.\n"));
-    eprint(&format!("   Compiled with zlib {z}; using zlib {z}.\n", z = zlib_ver()));
+    eprint(&format!(
+        "   Compiled with libpng {lib}; using libpng {lib}.\n"
+    ));
+    eprint(&format!(
+        "   Compiled with zlib {z}; using zlib {z}.\n",
+        z = zlib_ver()
+    ));
 }
 
 impl MainProgInfo {
@@ -80,10 +85,11 @@ impl MainProgInfo {
             super::eprint_msg("libpng warning: ", msg);
             None
         });
-        let mut png = match Png::create_write_struct(get_libpng_ver(), 1, Some(error_fn), Some(warn_fn)) {
-            Some(p) => p,
-            None => return 4,
-        };
+        let mut png =
+            match Png::create_write_struct(get_libpng_ver(), 1, Some(error_fn), Some(warn_fn)) {
+                Some(p) => p,
+                None => return 4,
+            };
         let mut info = match png.create_info_struct() {
             Some(i) => i,
             None => return 4,
@@ -103,7 +109,11 @@ impl MainProgInfo {
                 8 => PNG_COLOR_TYPE_RGB_ALPHA as i32,
                 _ => return Ok(11),
             };
-            let interlace_type = if self.interlaced { PNG_INTERLACE_ADAM7 as i32 } else { PNG_INTERLACE_NONE as i32 };
+            let interlace_type = if self.interlaced {
+                PNG_INTERLACE_ADAM7
+            } else {
+                PNG_INTERLACE_NONE
+            };
 
             png.set_IHDR(
                 &mut info,
@@ -198,7 +208,11 @@ impl MainProgInfo {
         };
         let rb = self.rowbytes.max(1);
         let r = (|| -> Result<()> {
-            let rows: Vec<&[u8]> = self.image_data.chunks(rb).take(self.height.max(0) as usize).collect();
+            let rows: Vec<&[u8]> = self
+                .image_data
+                .chunks(rb)
+                .take(self.height.max(0) as usize)
+                .collect();
             png.write_image(&rows)?;
             // since that's it, we also close out the end of the PNG file now
             png.write_end(None)?;

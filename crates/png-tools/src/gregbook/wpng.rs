@@ -120,7 +120,7 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
     let mut info = MainProgInfo::new();
     let mut infile: Option<CIn> = None;
     let mut inname: Option<Vec<u8>> = None;
-    let mut outname: Vec<u8> = Vec::new();
+    let mut outname: Vec<u8>;
     let mut pnmline = [0u8; 256];
     let mut error = 0;
     let mut text = false;
@@ -172,7 +172,9 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
                 if info.gamma <= 0.0 {
                     error += 1;
                 } else if info.gamma > 1.01 {
-                    eprint(&format!("{PROGNAME} warning:  file gammas are usually less than 1.0\n"));
+                    eprint(&format!(
+                        "{PROGNAME} warning:  file gammas are usually less than 1.0\n"
+                    ));
                 }
             }
         } else if strn_eq(a, "-bgcolor", 4) {
@@ -225,7 +227,9 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
     match &inname {
         None => {
             if std::io::stdin().is_terminal() {
-                eprint(&format!("{PROGNAME}:  must give input filename or provide image data via stdin\n"));
+                eprint(&format!(
+                    "{PROGNAME}:  must give input filename or provide image data via stdin\n"
+                ));
                 error += 1;
             } else {
                 infile = Some(CIn::stdin());
@@ -237,13 +241,20 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
         Some(n) => {
             len = n.len();
             if len > 250 {
-                eprint(&format!("{PROGNAME}:  input filename is too long [{len} chars]\n"));
+                eprint(&format!(
+                    "{PROGNAME}:  input filename is too long [{len} chars]\n"
+                ));
                 error += 1;
             } else {
                 match File::open(path_of(n)) {
                     Ok(f) => infile = Some(CIn::from_file(f)),
                     Err(_) => {
-                        eprint_b(&[PROGNAME.as_bytes(), b":  can't open input file [", n, b"]\n"]);
+                        eprint_b(&[
+                            PROGNAME.as_bytes(),
+                            b":  can't open input file [",
+                            n,
+                            b"]\n",
+                        ]);
                         error += 1;
                     }
                 }
@@ -297,7 +308,9 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
                 }
             }
             if info.width <= 0 || info.height <= 0 || maxval != 255 {
-                eprint(&format!("{PROGNAME}:  only positive width/height, maxval == 255 allowed \n"));
+                eprint(&format!(
+                    "{PROGNAME}:  only positive width/height, maxval == 255 allowed \n"
+                ));
                 error += 1;
             }
             info.sample_depth = 8; // <==> maxval 255
@@ -317,7 +330,12 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
                 }
                 // check if outname already exists; if not, open
                 if File::open(path_of(&outname)).is_ok() {
-                    eprint_b(&[PROGNAME.as_bytes(), b":  output file exists [", &outname, b"]\n"]);
+                    eprint_b(&[
+                        PROGNAME.as_bytes(),
+                        b":  output file exists [",
+                        &outname,
+                        b"]\n",
+                    ]);
                     error += 1;
                 } else {
                     match File::create(path_of(&outname)) {
@@ -326,7 +344,12 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
                             outfile_open = true;
                         }
                         Err(_) => {
-                            eprint_b(&[PROGNAME.as_bytes(), b":  can't open output file [", &outname, b"]\n"]);
+                            eprint_b(&[
+                                PROGNAME.as_bytes(),
+                                b":  can't open output file [",
+                                &outname,
+                                b"]\n",
+                            ]);
                             error += 1;
                         }
                     }
@@ -347,7 +370,9 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
     if error != 0 {
         eprint(&format!("\n{PROGNAME} {VERSION}:  {APPNAME}\n"));
         writepng_version_info();
-        let u = USAGE.replace("{prog}", PROGNAME).replace("{gamma}", &format!("{default_gamma:.5}"));
+        let u = USAGE
+            .replace("{prog}", PROGNAME)
+            .replace("{gamma}", &format!("{default_gamma:.5}"));
         eprint(&u);
         drop(info);
         cutil::exit(1);
@@ -356,10 +381,14 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
     let mut infile = infile.unwrap();
 
     // prepare the text buffers for libpng's use
-    let mut textbuf: Vec<u8> = Vec::new();
+    let mut textbuf: Vec<u8>;
     if text {
         // keybd = fdopen (fileno (stderr), "r")
-        let keybd = std::io::stderr().as_fd().try_clone_to_owned().ok().map(|fd| File::from(fd));
+        let keybd = std::io::stderr()
+            .as_fd()
+            .try_clone_to_owned()
+            .ok()
+            .map(File::from);
         if let Some(kf) = keybd {
             let mut keybd = CIn::from_file(kf);
             textbuf = vec![0u8; (5 + 9) * 75];
@@ -367,8 +396,22 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
             eprint("to skip a field, hit the <Enter> key.\n");
             // note:  just <Enter> leaves len == 1
             let mut have_text = info.have_text;
-            let o_title = prompt_field(&mut keybd, &mut textbuf, TEXT_TITLE_OFFSET, "  Title: ", TEXT_TITLE, &mut have_text);
-            let o_author = prompt_field(&mut keybd, &mut textbuf, TEXT_AUTHOR_OFFSET, "  Author: ", TEXT_AUTHOR, &mut have_text);
+            let o_title = prompt_field(
+                &mut keybd,
+                &mut textbuf,
+                TEXT_TITLE_OFFSET,
+                "  Title: ",
+                TEXT_TITLE,
+                &mut have_text,
+            );
+            let o_author = prompt_field(
+                &mut keybd,
+                &mut textbuf,
+                TEXT_AUTHOR_OFFSET,
+                "  Author: ",
+                TEXT_AUTHOR,
+                &mut have_text,
+            );
             // description: up to 9 lines
             let mut desc_set = false;
             loop {
@@ -405,13 +448,35 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
                     break;
                 }
             }
-            let o_copyright = prompt_field(&mut keybd, &mut textbuf, TEXT_COPY_OFFSET, "  Copyright: ", TEXT_COPY, &mut have_text);
-            let o_email = prompt_field(&mut keybd, &mut textbuf, TEXT_EMAIL_OFFSET, "  E-mail: ", TEXT_EMAIL, &mut have_text);
-            let o_url = prompt_field(&mut keybd, &mut textbuf, TEXT_URL_OFFSET, "  URL: ", TEXT_URL, &mut have_text);
+            let o_copyright = prompt_field(
+                &mut keybd,
+                &mut textbuf,
+                TEXT_COPY_OFFSET,
+                "  Copyright: ",
+                TEXT_COPY,
+                &mut have_text,
+            );
+            let o_email = prompt_field(
+                &mut keybd,
+                &mut textbuf,
+                TEXT_EMAIL_OFFSET,
+                "  E-mail: ",
+                TEXT_EMAIL,
+                &mut have_text,
+            );
+            let o_url = prompt_field(
+                &mut keybd,
+                &mut textbuf,
+                TEXT_URL_OFFSET,
+                "  URL: ",
+                TEXT_URL,
+                &mut have_text,
+            );
             // The text pointers refer into the shared `textbuf`: an over-long line spills (via fgets' 74 bytes into
             // 72-byte slots) into the next slot, so the strings are only read out now, like the C's strlen at
             // png_set_text() time.
-            let field = |o: Option<usize>| o.map(|o| textbuf[o..o + cstr_len(&textbuf[o..])].to_vec());
+            let field =
+                |o: Option<usize>| o.map(|o| textbuf[o..o + cstr_len(&textbuf[o..])].to_vec());
             if let Some(v) = field(o_title) {
                 info.title = v;
             }
@@ -419,7 +484,9 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
                 info.author = v;
             }
             if desc_set {
-                info.desc = textbuf[TEXT_DESC_OFFSET..TEXT_DESC_OFFSET + cstr_len(&textbuf[TEXT_DESC_OFFSET..])].to_vec();
+                info.desc = textbuf
+                    [TEXT_DESC_OFFSET..TEXT_DESC_OFFSET + cstr_len(&textbuf[TEXT_DESC_OFFSET..])]
+                    .to_vec();
             }
             if let Some(v) = field(o_copyright) {
                 info.copyright = v;
@@ -434,7 +501,9 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
             // fclose (keybd) closes descriptor 2
             close_stderr();
         } else {
-            eprint(&format!("{PROGNAME}:  unable to allocate memory for text\n"));
+            eprint(&format!(
+                "{PROGNAME}:  unable to allocate memory for text\n"
+            ));
             info.have_text = 0;
         }
     }
@@ -443,9 +512,13 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
     let rc = info.init();
     if rc != 0 {
         match rc {
-            2 => eprint(&format!("{PROGNAME}:  libpng initialization problem (longjmp)\n")),
+            2 => eprint(&format!(
+                "{PROGNAME}:  libpng initialization problem (longjmp)\n"
+            )),
             4 => eprint(&format!("{PROGNAME}:  insufficient memory\n")),
-            11 => eprint(&format!("{PROGNAME}:  internal logic error (unexpected PNM type)\n")),
+            11 => eprint(&format!(
+                "{PROGNAME}:  internal logic error (unexpected PNM type)\n"
+            )),
             _ => eprint(&format!("{PROGNAME}:  unknown writepng_init() error\n")),
         }
         drop(infile);
@@ -478,19 +551,26 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
         }
         let image_bytes = rowbytes * height;
         let mut data: Vec<u8> = Vec::new();
-        if image_bytes > usize::MAX as u64 || data.try_reserve_exact(image_bytes as usize).is_err() {
-            eprint(&format!("{PROGNAME}:  insufficient memory for image data\n"));
+        if image_bytes > usize::MAX as u64 || data.try_reserve_exact(image_bytes as usize).is_err()
+        {
+            eprint(&format!(
+                "{PROGNAME}:  insufficient memory for image data\n"
+            ));
             finish(&mut info, 5);
         }
         data.resize(image_bytes as usize, 0);
         let bytes = infile.read(&mut data) as u64;
         if bytes != image_bytes {
-            eprint(&format!("{PROGNAME}:  expected {image_bytes} bytes, got {bytes} bytes\n"));
+            eprint(&format!(
+                "{PROGNAME}:  expected {image_bytes} bytes, got {bytes} bytes\n"
+            ));
             eprint("  (continuing anyway)\n");
         }
         info.image_data = data;
         if info.encode_image() != 0 {
-            eprint(&format!("{PROGNAME}:  libpng problem (longjmp) while writing image data\n"));
+            eprint(&format!(
+                "{PROGNAME}:  libpng problem (longjmp) while writing image data\n"
+            ));
             finish(&mut info, 2);
         }
     } else {
@@ -515,7 +595,10 @@ pub fn wpng_main(argv: &[Vec<u8>]) -> i32 {
                 break;
             }
             if info.encode_row() != 0 {
-                eprint(&format!("{PROGNAME}:  libpng problem (longjmp) while writing row {}\n", info.height - j));
+                eprint(&format!(
+                    "{PROGNAME}:  libpng problem (longjmp) while writing row {}\n",
+                    info.height - j
+                ));
                 error += 1;
                 break;
             }
