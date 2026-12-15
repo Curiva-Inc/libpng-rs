@@ -1452,6 +1452,14 @@ impl Png {
 
             // Write the chunk out as it is (a shorter `trans_alpha` than `num_trans` is clamped; the C would read
             // out of bounds)
+            if trans_alpha.is_empty() {
+                // trans_alpha == NULL with num_trans > 0 (png_set_tRNS(NULL alpha, n, &color) on a palette image):
+                // the C png_write_complete_chunk writes the header with length num_trans, skips the NULL data and
+                // writes the CRC of the chunk name alone, i.e. a (malformed) chunk missing its data. Bit-identical
+                // output requires doing exactly that (found by difftest-write: trns-color on palette images).
+                self.write_chunk_header(png_tRNS, num_trans as u32)?;
+                return self.write_chunk_end();
+            }
             let n = (num_trans as usize).min(trans_alpha.len());
             self.write_complete_chunk(png_tRNS, &trans_alpha[..n])
         } else if color_type == PNG_COLOR_TYPE_GRAY as i32 {

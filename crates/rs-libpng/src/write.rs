@@ -171,8 +171,14 @@ impl Png {
         png.zlib_text_window_bits = 15;
         png.zlib_text_method = 8;
 
-        // PNG_BENIGN_WRITE_ERRORS_SUPPORTED is not defined in either libpng configuration (it requires
-        // BENIGN_ERRORS to be disabled), so PNG_FLAG_BENIGN_ERRORS_WARN is not set here.
+        // PNG_BENIGN_WRITE_ERRORS_SUPPORTED is not defined in the default libpng configuration (it requires
+        // BENIGN_ERRORS to be disabled), so PNG_FLAG_BENIGN_ERRORS_WARN is not set there. The full-feature
+        // pnglibconf.h defines every option regardless of such dependencies, and then pngwrite.c sets the flag
+        // (found by difftest-write: "Wrote palette index exceeding num_palette" is a warning in the full config).
+        #[cfg(feature = "full-config")]
+        {
+            png.flags |= PNG_FLAG_BENIGN_ERRORS_WARN;
+        }
 
         // App warnings are warnings in release (or release candidate) builds but errors during development.
         if PNG_RELEASE_BUILD {
