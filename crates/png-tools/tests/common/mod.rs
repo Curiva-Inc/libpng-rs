@@ -13,7 +13,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// The workspace root (the worktree this crate is built in).
 pub fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap().to_path_buf()
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf()
 }
 
 /// `$LIBPNG_RS_ORACLE`, else this checkout's `oracle/`, else the main checkout's (shared by worktrees).
@@ -45,7 +50,11 @@ pub fn oracle_dir() -> PathBuf {
 
 pub fn oracle_libpng() -> PathBuf {
     let d = oracle_dir().join("libpng");
-    assert!(d.join("png.h").is_file(), "{} missing: run `cargo xtask fetch-oracle`", d.display());
+    assert!(
+        d.join("png.h").is_file(),
+        "{} missing: run `cargo xtask fetch-oracle`",
+        d.display()
+    );
     d
 }
 
@@ -61,13 +70,25 @@ pub fn c_tool(name: &str) -> PathBuf {
     if !o.join("lib/libpng.a").is_file() {
         let st = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
             .current_dir(&r)
-            .args(["run", "-q", "-p", "xtask", "--", "build-oracle-c", "--jobs", "4", "default"])
+            .args([
+                "run",
+                "-q",
+                "-p",
+                "xtask",
+                "--",
+                "build-oracle-c",
+                "--jobs",
+                "4",
+                "default",
+            ])
             .status()
             .expect("cargo xtask build-oracle-c");
         assert!(st.success(), "build-oracle-c failed");
     }
     std::fs::create_dir_all(&out_dir).unwrap();
-    let src = oracle_libpng().join("contrib/tools").join(format!("{name}.c"));
+    let src = oracle_libpng()
+        .join("contrib/tools")
+        .join(format!("{name}.c"));
     let tmp = out_dir.join(format!("{name}.tmp{}", std::process::id()));
     let st = Command::new("gcc")
         .args(["-O1", "-g", "-w"])
@@ -102,10 +123,16 @@ pub fn run_in(dir: &Path, exe: &Path, argv0: &str, args: &[String], stdin: Optio
     cmd.arg0(argv0)
         .args(args)
         .current_dir(dir)
-        .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdin(if stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = cmd.spawn().unwrap_or_else(|e| panic!("spawn {}: {e}", exe.display()));
+    let mut child = cmd
+        .spawn()
+        .unwrap_or_else(|e| panic!("spawn {}: {e}", exe.display()));
     let writer = stdin.map(|d| {
         let mut si = child.stdin.take().unwrap();
         let d = d.to_vec();
@@ -121,11 +148,20 @@ pub fn run_in(dir: &Path, exe: &Path, argv0: &str, args: &[String], stdin: Optio
     if let Ok(rd) = std::fs::read_dir(dir) {
         for e in rd.flatten() {
             if e.file_type().map(|t| t.is_file()).unwrap_or(false) {
-                files.insert(e.file_name().to_string_lossy().into_owned(), std::fs::read(e.path()).unwrap_or_default());
+                files.insert(
+                    e.file_name().to_string_lossy().into_owned(),
+                    std::fs::read(e.path()).unwrap_or_default(),
+                );
             }
         }
     }
-    Run { stdout: out.stdout, stderr: out.stderr, code: out.status.code(), signal: out.status.signal(), files }
+    Run {
+        stdout: out.stdout,
+        stderr: out.stderr,
+        code: out.status.code(),
+        signal: out.status.signal(),
+        files,
+    }
 }
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -133,7 +169,8 @@ static COUNTER: AtomicUsize = AtomicUsize::new(0);
 /// A fresh scratch directory under the target tmp dir.
 pub fn scratch(tag: &str) -> PathBuf {
     let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let d = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{tag}-{}-{n}", std::process::id()));
+    let d =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{tag}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
@@ -143,7 +180,10 @@ pub fn scratch(tag: &str) -> PathBuf {
 pub fn describe_diff(c: &Run, r: &Run) -> String {
     let mut s = String::new();
     if c.code != r.code || c.signal != r.signal {
-        s += &format!("  status: C code={:?} sig={:?}  Rust code={:?} sig={:?}\n", c.code, c.signal, r.code, r.signal);
+        s += &format!(
+            "  status: C code={:?} sig={:?}  Rust code={:?} sig={:?}\n",
+            c.code, c.signal, r.code, r.signal
+        );
     }
     if c.stdout != r.stdout {
         s += &format!(
@@ -187,7 +227,9 @@ fn trunc(s: &str) -> String {
 // ---------------------------------------------------------------------------------------------------------------
 
 fn collect_png(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     let mut v: Vec<_> = rd.flatten().map(|e| e.path()).collect();
     v.sort();
     for p in v {
@@ -289,9 +331,18 @@ pub fn fix_crc(d: &mut [u8], off: usize, total: usize) {
 
 /// A gray 8-bit image whose rows repeat with a long period, deflated with a 32 KiB window, so the stream contains
 /// distances well beyond 256/1024/4096 bytes; `patch` says how to patch the zlib header window bits.
-pub fn far_back_png(width: u32, height: u32, period: u32, wbits_hdr: Option<u8>, fix_check: bool, split: usize) -> Vec<u8> {
+pub fn far_back_png(
+    width: u32,
+    height: u32,
+    period: u32,
+    wbits_hdr: Option<u8>,
+    fix_check: bool,
+    split: usize,
+) -> Vec<u8> {
     let mut rng = Rng(0x1234_5678_9abc_def1);
-    let rows: Vec<Vec<u8>> = (0..period).map(|_| (0..width).map(|_| rng.next() as u8).collect()).collect();
+    let rows: Vec<Vec<u8>> = (0..period)
+        .map(|_| (0..width).map(|_| rng.next() as u8).collect())
+        .collect();
     let mut raw = Vec::new();
     for y in 0..height {
         raw.push(0);
@@ -379,15 +430,24 @@ pub fn mutate(base: &[u8], seed: u64) -> Vec<u8> {
         5 => {
             // insert a random ancillary/unknown chunk before IEND
             const TYPES: [&[u8; 4]; 12] = [
-                b"teSt", b"tEsT", b"TEST", b"gAMA", b"sRGB", b"tEXt", b"pHYs", b"bKGD", b"cHRM", b"tIME", b"hIST", b"sBIT",
+                b"teSt", b"tEsT", b"TEST", b"gAMA", b"sRGB", b"tEXt", b"pHYs", b"bKGD", b"cHRM",
+                b"tIME", b"hIST", b"sBIT",
             ];
             let ty = TYPES[rng.below(TYPES.len())];
             let n = rng.below(40);
             let data: Vec<u8> = (0..n).map(|_| rng.next() as u8).collect();
             let c = chunk(ty, &data);
             if let Some(&(o, _, _)) = chunks.last() {
-                let at = if rng.below(2) == 0 { o } else { 8 + rng.below(d.len().saturating_sub(8)) };
-                let at = if chunks.iter().any(|c| c.0 == at) { at } else { o };
+                let at = if rng.below(2) == 0 {
+                    o
+                } else {
+                    8 + rng.below(d.len().saturating_sub(8))
+                };
+                let at = if chunks.iter().any(|c| c.0 == at) {
+                    at
+                } else {
+                    o
+                };
                 d.splice(at..at, c);
             }
         }
@@ -443,9 +503,11 @@ pub fn mutate(base: &[u8], seed: u64) -> Vec<u8> {
                 d.push(rng.next() as u8);
             }
         }
-        10 | 11 | 12 => {
+        10..=12 => {
             // insert a zTXt / iCCP / iTXt chunk with a valid or damaged zlib stream
-            let text: Vec<u8> = (0..(1 + rng.below(300))).map(|i| b"abcde fgh"[(i * 7 + rng.below(3)) % 9]).collect();
+            let text: Vec<u8> = (0..(1 + rng.below(300)))
+                .map(|i| b"abcde fgh"[(i * 7 + rng.below(3)) % 9])
+                .collect();
             let mut z = zlib_compress(&text, 6, 15);
             match rng.below(5) {
                 0 => {

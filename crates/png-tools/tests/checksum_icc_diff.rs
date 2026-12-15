@@ -62,24 +62,60 @@ fn checksum_icc_matches_c() {
         files.push((n.replace('/', "_"), d));
     }
 
+    #[allow(clippy::type_complexity)]
     let mut cases: Vec<(String, Vec<String>, Option<Vec<u8>>, Vec<(String, Vec<u8>)>)> = Vec::new();
     // each file alone, via argument and via stdin
     for (n, d) in &files {
-        cases.push((format!("arg {n}"), vec![n.clone()], None, vec![(n.clone(), d.clone())]));
+        cases.push((
+            format!("arg {n}"),
+            vec![n.clone()],
+            None,
+            vec![(n.clone(), d.clone())],
+        ));
         cases.push((format!("stdin {n}"), vec![], Some(d.clone()), vec![]));
     }
     // several files in one invocation
     let all: Vec<_> = files.iter().take(12).cloned().collect();
-    cases.push(("many".into(), all.iter().map(|f| f.0.clone()).collect(), None, all.clone()));
+    cases.push((
+        "many".into(),
+        all.iter().map(|f| f.0.clone()).collect(),
+        None,
+        all.clone(),
+    ));
     // directory argument (read error EISDIR), then a good file
     cases.push(("dir".into(), vec![".".into()], None, vec![]));
-    cases.push(("dir then good".into(), vec![".".into(), files[3].0.clone()], None, vec![files[3].clone()]));
-    cases.push(("good then dir".into(), vec![files[3].0.clone(), ".".into()], None, vec![files[3].clone()]));
+    cases.push((
+        "dir then good".into(),
+        vec![".".into(), files[3].0.clone()],
+        None,
+        vec![files[3].clone()],
+    ));
+    cases.push((
+        "good then dir".into(),
+        vec![files[3].0.clone(), ".".into()],
+        None,
+        vec![files[3].clone()],
+    ));
     // a missing file makes the C program crash in fclose(NULL)
-    cases.push(("missing".into(), vec!["nonexistent.icc".into()], None, vec![]));
-    cases.push(("good then missing".into(), vec![files[3].0.clone(), "nonexistent.icc".into()], None, vec![files[3].clone()]));
+    cases.push((
+        "missing".into(),
+        vec!["nonexistent.icc".into()],
+        None,
+        vec![],
+    ));
+    cases.push((
+        "good then missing".into(),
+        vec![files[3].0.clone(), "nonexistent.icc".into()],
+        None,
+        vec![files[3].clone()],
+    ));
     cases.push(("empty name".into(), vec!["".into()], None, vec![]));
-    cases.push(("file name with spaces/percent".into(), vec!["a %s b.icc".into()], None, vec![("a %s b.icc".into(), icc_like(150, 3))]));
+    cases.push((
+        "file name with spaces/percent".into(),
+        vec!["a %s b.icc".into()],
+        None,
+        vec![("a %s b.icc".into(), icc_like(150, 3))],
+    ));
     cases.push(("stdin directory".into(), vec![], None, vec![]));
 
     let mut bad = Vec::new();
@@ -96,7 +132,9 @@ fn checksum_icc_matches_c() {
         }
         // Inputs shorter than 132 bytes print header fields read from an uninitialised C array (indeterminate):
         // for those only the checksums, length and name are compared.
-        let short = (args.is_empty() && stdin.is_none()) || put.iter().any(|(_, d)| d.len() < 132) || stdin.as_ref().is_some_and(|d| d.len() < 132);
+        let short = (args.is_empty() && stdin.is_none())
+            || put.iter().any(|(_, d)| d.len() < 132)
+            || stdin.as_ref().is_some_and(|d| d.len() < 132);
         if short {
             for r in res.iter_mut() {
                 r.stdout = mask_header(&r.stdout);
@@ -111,5 +149,10 @@ fn checksum_icc_matches_c() {
     for b in bad.iter().take(10) {
         eprintln!("MISMATCH {b}");
     }
-    assert!(bad.is_empty(), "{} of {} cases differ", bad.len(), cases.len());
+    assert!(
+        bad.is_empty(),
+        "{} of {} cases differ",
+        bad.len(),
+        cases.len()
+    );
 }

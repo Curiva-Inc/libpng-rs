@@ -46,7 +46,15 @@ fn full_sets() -> Vec<Vec<String>> {
         s(&["--suffix=.fix"]),
         s(&["--prefix=p_"]),
         s(&["--prefix=p_", "--suffix=.s", "-e"]),
-        s(&["--out=out.png", "-o", "-e", "-w", "-v", "--max=100", "--strip=all"]),
+        s(&[
+            "--out=out.png",
+            "-o",
+            "-e",
+            "-w",
+            "-v",
+            "--max=100",
+            "--strip=all",
+        ]),
     ]
 }
 
@@ -86,10 +94,17 @@ fn run_pair(job: &Job, c: &std::path::Path, r: &std::path::Path) -> Option<Strin
         let _ = std::fs::remove_dir_all(&base);
         None
     } else {
-        let keep = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("pngfix-fail-{}.png", job.name.replace('/', "_")));
+        let keep = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("pngfix-fail-{}.png", job.name.replace('/', "_")));
         let _ = std::fs::write(&keep, &job.data);
         let _ = std::fs::remove_dir_all(&base);
-        Some(format!("{} args {:?} (input saved to {}):\n{}", job.name, job.args, keep.display(), d))
+        Some(format!(
+            "{} args {:?} (input saved to {}):\n{}",
+            job.name,
+            job.args,
+            keep.display(),
+            d
+        ))
     }
 }
 
@@ -116,7 +131,11 @@ fn run_jobs(label: &str, jobs: Vec<Job>) {
     for f in fails.iter().take(12) {
         eprintln!("MISMATCH {f}");
     }
-    assert!(fails.is_empty(), "{label}: {} of {n} C-vs-Rust comparisons differ", fails.len());
+    assert!(
+        fails.is_empty(),
+        "{label}: {} of {n} C-vs-Rust comparisons differ",
+        fails.len()
+    );
     eprintln!("{label}: {n} comparisons identical");
 }
 
@@ -125,7 +144,11 @@ fn corpus_all_option_sets() {
     let mut jobs = Vec::new();
     for (name, data) in corpus() {
         for a in full_sets() {
-            jobs.push(Job { name: name.clone(), data: data.clone(), args: a });
+            jobs.push(Job {
+                name: name.clone(),
+                data: data.clone(),
+                args: a,
+            });
         }
     }
     run_jobs("corpus x full option sets", jobs);
@@ -133,14 +156,21 @@ fn corpus_all_option_sets() {
 
 #[test]
 fn mutated_corpus() {
-    let base: Vec<(String, Vec<u8>)> = corpus().into_iter().filter(|(n, _)| n.contains("pngsuite/") && n.ends_with(".png")).collect();
+    let base: Vec<(String, Vec<u8>)> = corpus()
+        .into_iter()
+        .filter(|(n, _)| n.contains("pngsuite/") && n.ends_with(".png"))
+        .collect();
     let sets = core_sets();
     let mut jobs = Vec::new();
     for seed in 0..600u64 {
         let (n, d) = &base[(seed as usize) % base.len()];
         let m = mutate(d, seed);
         for a in &sets {
-            jobs.push(Job { name: format!("mut{seed}-{n}"), data: m.clone(), args: a.clone() });
+            jobs.push(Job {
+                name: format!("mut{seed}-{n}"),
+                data: m.clone(),
+                args: a.clone(),
+            });
         }
     }
     run_jobs("mutated pngsuite x core option sets", jobs);
@@ -148,14 +178,21 @@ fn mutated_corpus() {
 
 #[test]
 fn mutated_testpngs_and_crashers() {
-    let base: Vec<(String, Vec<u8>)> = corpus().into_iter().filter(|(n, _)| !n.contains("pngsuite/")).collect();
+    let base: Vec<(String, Vec<u8>)> = corpus()
+        .into_iter()
+        .filter(|(n, _)| !n.contains("pngsuite/"))
+        .collect();
     let sets = core_sets();
     let mut jobs = Vec::new();
     for seed in 1000..1300u64 {
         let (n, d) = &base[(seed as usize) % base.len()];
         let m = mutate(d, seed);
         for a in &sets {
-            jobs.push(Job { name: format!("mut{seed}-{n}"), data: m.clone(), args: a.clone() });
+            jobs.push(Job {
+                name: format!("mut{seed}-{n}"),
+                data: m.clone(),
+                args: a.clone(),
+            });
         }
     }
     run_jobs("mutated testpngs/crashers x core option sets", jobs);
@@ -166,14 +203,34 @@ fn mutated_testpngs_and_crashers() {
 #[test]
 fn too_far_back_and_window_optimisation() {
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
-    for &(w, h, period) in &[(100u32, 60u32, 20u32), (300, 200, 7), (300, 200, 30), (300, 200, 55), (300, 200, 90), (60, 400, 150)] {
-        for hdr in [None, Some(8u8), Some(9), Some(10), Some(11), Some(12), Some(13), Some(14), Some(15)] {
+    for &(w, h, period) in &[
+        (100u32, 60u32, 20u32),
+        (300, 200, 7),
+        (300, 200, 30),
+        (300, 200, 55),
+        (300, 200, 90),
+        (60, 400, 150),
+    ] {
+        for hdr in [
+            None,
+            Some(8u8),
+            Some(9),
+            Some(10),
+            Some(11),
+            Some(12),
+            Some(13),
+            Some(14),
+            Some(15),
+        ] {
             for fix in [true, false] {
                 for split in [0usize, 3001, 77] {
                     if hdr.is_none() && !fix {
                         continue;
                     }
-                    files.push((format!("far-{w}x{h}p{period}-{hdr:?}-{fix}-{split}"), far_back_png(w, h, period, hdr, fix, split)));
+                    files.push((
+                        format!("far-{w}x{h}p{period}-{hdr:?}-{fix}-{split}"),
+                        far_back_png(w, h, period, hdr, fix, split),
+                    ));
                 }
             }
         }
@@ -191,7 +248,11 @@ fn too_far_back_and_window_optimisation() {
     let mut jobs = Vec::new();
     for (n, d) in &files {
         for a in &sets {
-            jobs.push(Job { name: n.clone(), data: d.clone(), args: a.clone() });
+            jobs.push(Job {
+                name: n.clone(),
+                data: d.clone(),
+                args: a.clone(),
+            });
         }
     }
     run_jobs("too-far-back streams x option sets", jobs);
@@ -201,7 +262,11 @@ fn too_far_back_and_window_optimisation() {
         let (n, d) = &files[(seed as usize * 7) % files.len()];
         let m = mutate(d, 5000 + seed);
         for a in &sets {
-            jobs.push(Job { name: format!("mutfar{seed}-{n}"), data: m.clone(), args: a.clone() });
+            jobs.push(Job {
+                name: format!("mutfar{seed}-{n}"),
+                data: m.clone(),
+                args: a.clone(),
+            });
         }
     }
     run_jobs("mutated too-far-back streams x option sets", jobs);
@@ -236,7 +301,10 @@ fn too_far_back_corpus_exercises_all_summary_kinds() {
         }
     }
     for k in ["OK", "TFB", "OPT", "CHK", "SKP"] {
-        assert!(seen.contains(k), "summary kind {k} never produced: {seen:?}");
+        assert!(
+            seen.contains(k),
+            "summary kind {k} never produced: {seen:?}"
+        );
     }
 }
 
@@ -246,7 +314,12 @@ fn command_line_and_failure_paths() {
     let c = c_tool("pngfix");
     let r = rust_bin();
     let suite = corpus();
-    let good = suite.iter().find(|(n, _)| n.ends_with("basn2c08.png")).unwrap().1.clone();
+    let good = suite
+        .iter()
+        .find(|(n, _)| n.ends_with("basn2c08.png"))
+        .unwrap()
+        .1
+        .clone();
     let ihdr_only = {
         let mut v = SIG.to_vec();
         v.extend(chunk(b"IHDR", &[0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0, 0, 0]));
@@ -262,36 +335,113 @@ fn command_line_and_failure_paths() {
         ("bad long", s(&["--bogus"]), None),
         ("options only", s(&["-q", "-e"]), None),
         ("missing file", s(&["nonexistent.png"]), None),
-        ("missing file -q -q", s(&["-q", "-q", "nonexistent.png"]), None),
+        (
+            "missing file -q -q",
+            s(&["-q", "-q", "nonexistent.png"]),
+            None,
+        ),
         ("missing then good", s(&["nonexistent.png", "in.png"]), None),
         ("directory input", s(&["."]), None),
         ("directory input -e", s(&["-e", "."]), None),
-        ("out in missing dir", s(&["--out=nodir/x.png", "in.png"]), None),
+        (
+            "out in missing dir",
+            s(&["--out=nodir/x.png", "in.png"]),
+            None,
+        ),
         ("out to /dev/full", s(&["--out=/dev/full", "in.png"]), None),
-        ("out to /dev/full max", s(&["--out=/dev/full", "--max", "in.png"]), None),
-        ("out to /dev/null", s(&["--out=/dev/null", "-e", "in.png"]), None),
+        (
+            "out to /dev/full max",
+            s(&["--out=/dev/full", "--max", "in.png"]),
+            None,
+        ),
+        (
+            "out to /dev/null",
+            s(&["--out=/dev/null", "-e", "in.png"]),
+            None,
+        ),
         ("out equals input", s(&["--out=in.png", "in.png"]), None),
-        ("two files, suffix", s(&["--suffix=.o", "in.png", "in.png"]), None),
-        ("two files, one out", s(&["--out=a.png", "in.png", "in.png"]), None),
-        ("two files, prefix, bad second", s(&["--prefix=q_", "in.png", "nope.png"]), None),
+        (
+            "two files, suffix",
+            s(&["--suffix=.o", "in.png", "in.png"]),
+            None,
+        ),
+        (
+            "two files, one out",
+            s(&["--out=a.png", "in.png", "in.png"]),
+            None,
+        ),
+        (
+            "two files, prefix, bad second",
+            s(&["--prefix=q_", "in.png", "nope.png"]),
+            None,
+        ),
         ("max=abc", s(&["--max=abc", "--out=o.png", "in.png"]), None),
         ("max=-5", s(&["--max=-5", "--out=o.png", "in.png"]), None),
-        ("max=4294967297", s(&["--max=4294967297", "--out=o.png", "in.png"]), None),
+        (
+            "max=4294967297",
+            s(&["--max=4294967297", "--out=o.png", "in.png"]),
+            None,
+        ),
         ("max= 12", s(&["--max= 12", "--out=o.png", "in.png"]), None),
         ("empty out name", s(&["--out=", "in.png"]), None),
         ("name too long", s(&[long.as_str()]), None),
-        ("name too long, prefix", s(&["--prefix=pre_", long.as_str()]), None),
-        ("name too long, suffix", s(&["--suffix=.sfx", long.as_str()]), None),
-        ("name just too long with prefix", s(&["--prefix=ABCDEFGHIJ", mid.as_str()]), None),
-        ("name just too long with suffix", s(&["--suffix=ABCDEFGHIJ", mid.as_str()]), None),
-        ("prefix too long then good file", s(&["--prefix=ABCDEFGHIJ", "--suffix=zzzzzzzzzzzzzzz", mid.as_str(), "in.png"]), None),
-        ("suffix too long then out reuse", s(&["--prefix=P_", "--suffix=ABCDEFGHIJ", mid.as_str(), "in.png"]), None),
-        ("verbose x8 wraps", s(&["-v", "-v", "-v", "-v", "-v", "-v", "-v", "-v", "in.png"]), None),
+        (
+            "name too long, prefix",
+            s(&["--prefix=pre_", long.as_str()]),
+            None,
+        ),
+        (
+            "name too long, suffix",
+            s(&["--suffix=.sfx", long.as_str()]),
+            None,
+        ),
+        (
+            "name just too long with prefix",
+            s(&["--prefix=ABCDEFGHIJ", mid.as_str()]),
+            None,
+        ),
+        (
+            "name just too long with suffix",
+            s(&["--suffix=ABCDEFGHIJ", mid.as_str()]),
+            None,
+        ),
+        (
+            "prefix too long then good file",
+            s(&[
+                "--prefix=ABCDEFGHIJ",
+                "--suffix=zzzzzzzzzzzzzzz",
+                mid.as_str(),
+                "in.png",
+            ]),
+            None,
+        ),
+        (
+            "suffix too long then out reuse",
+            s(&["--prefix=P_", "--suffix=ABCDEFGHIJ", mid.as_str(), "in.png"]),
+            None,
+        ),
+        (
+            "verbose x8 wraps",
+            s(&["-v", "-v", "-v", "-v", "-v", "-v", "-v", "-v", "in.png"]),
+            None,
+        ),
         ("quiet x3", s(&["-q", "-q", "-q", "in.png"]), None),
-        ("strip then none", s(&["--strip=all", "--strip=none", "--out=o.png", "in.png"]), None),
-        ("max then strip none", s(&["--max=100", "--strip=none", "--out=o.png", "in.png"]), None),
+        (
+            "strip then none",
+            s(&["--strip=all", "--strip=none", "--out=o.png", "in.png"]),
+            None,
+        ),
+        (
+            "max then strip none",
+            s(&["--max=100", "--strip=none", "--out=o.png", "in.png"]),
+            None,
+        ),
         ("stdin pipe", s(&["/dev/stdin"]), Some(good.clone())),
-        ("stdin pipe -e", s(&["-e", "-o", "/dev/stdin"]), Some(good.clone())),
+        (
+            "stdin pipe -e",
+            s(&["-e", "-o", "/dev/stdin"]),
+            Some(good.clone()),
+        ),
         ("ihdr only", s(&["-e", "ihdr.png"]), None),
         ("empty file", s(&["-e", "empty.png"]), None),
         ("short file", s(&["-e", "short.png"]), None),
@@ -307,7 +457,11 @@ fn command_line_and_failure_paths() {
             std::fs::write(d.join("ihdr.png"), &ihdr_only).unwrap();
             std::fs::write(d.join("empty.png"), b"").unwrap();
             std::fs::write(d.join("short.png"), &good[..5]).unwrap();
-            std::fs::write(d.join("text.png"), b"this is not a png file at all, not even close").unwrap();
+            std::fs::write(
+                d.join("text.png"),
+                b"this is not a png file at all, not even close",
+            )
+            .unwrap();
             res.push(run_in(&d, exe, "pngfix", &args, stdin.as_deref()));
         }
         let d = describe_diff(&res[0], &res[1]);
@@ -336,7 +490,12 @@ fn odd_file_names() {
     let c = c_tool("pngfix");
     let r = rust_bin();
     let suite = corpus();
-    let good = suite.iter().find(|(n, _)| n.ends_with("basn0g02.png")).unwrap().1.clone();
+    let good = suite
+        .iter()
+        .find(|(n, _)| n.ends_with("basn0g02.png"))
+        .unwrap()
+        .1
+        .clone();
     let mut bad = good.clone();
     let n = bad.len();
     bad[n - 20] ^= 0x33;
@@ -357,7 +516,10 @@ fn odd_file_names() {
                     let mut args: Vec<std::ffi::OsString> = extra.iter().map(Into::into).collect();
                     args.push("--out=o.png".into());
                     args.push(std::ffi::OsStr::from_bytes(&name).into());
-                    let args: Vec<String> = args.iter().map(|a| unsafe { String::from_utf8_unchecked(a.as_bytes().to_vec()) }).collect();
+                    let args: Vec<String> = args
+                        .iter()
+                        .map(|a| unsafe { String::from_utf8_unchecked(a.as_bytes().to_vec()) })
+                        .collect();
                     res.push(run_in(&d, exe, "pngfix", &args, None));
                 }
                 let d = describe_diff(&res[0], &res[1]);

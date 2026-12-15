@@ -74,8 +74,8 @@ fn run(inp: &mut Input, out: &mut Output) {
         length += u64::from(buf[3]);
 
         // Read the chunkname
-        for i in 4..8 {
-            buf[i] = get!();
+        for slot in &mut buf[4..8] {
+            *slot = get!();
         }
 
         // iTXt = (105, 84, 88, 116)
@@ -86,8 +86,8 @@ fn run(inp: &mut Input, out: &mut Output) {
             let mut len = length as usize;
 
             // Copy the data bytes
-            for i in 8..len + 12 {
-                buf[i] = get!();
+            for slot in &mut buf[8..len + 12] {
+                *slot = get!();
             }
 
             // Calculate the CRC
@@ -148,8 +148,12 @@ fn run(inp: &mut Input, out: &mut Output) {
 }
 
 fn main() {
-    let mut inp = Input { r: io::BufReader::with_capacity(1 << 16, io::stdin()) };
-    let mut out = Output { w: io::BufWriter::with_capacity(1 << 16, io::stdout()) };
+    let mut inp = Input {
+        r: io::BufReader::with_capacity(1 << 16, io::stdin()),
+    };
+    let mut out = Output {
+        w: io::BufWriter::with_capacity(1 << 16, io::stdout()),
+    };
     run(&mut inp, &mut out);
     let _ = out.w.flush();
 }

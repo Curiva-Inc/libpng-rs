@@ -114,7 +114,6 @@ fn main() {
                     }
                 }
                 Err(e) => {
-                    err = 1;
                     report_error(name, e.raw_os_error().unwrap_or(2), name);
                     // C then calls fclose(NULL), which crashes glibc with SIGSEGV; the unflushed stdio buffer is lost.
                     crash_like_fclose_null();

@@ -13,8 +13,8 @@ use crate::cutil::*;
 use crate::pngfix_usage::USAGE;
 use rs_libpng::{ErrorFn, Png, PngError, WarnFn};
 use rs_zlib::{
-    Inflater, Z_BUF_ERROR, Z_DATA_ERROR, Z_ERRNO, Z_MEM_ERROR, Z_NEED_DICT, Z_NO_FLUSH, Z_OK, Z_STREAM_END,
-    Z_STREAM_ERROR, Z_SYNC_FLUSH, Z_VERSION_ERROR,
+    Inflater, Z_BUF_ERROR, Z_DATA_ERROR, Z_ERRNO, Z_MEM_ERROR, Z_NEED_DICT, Z_NO_FLUSH, Z_OK,
+    Z_STREAM_END, Z_STREAM_ERROR, Z_SYNC_FLUSH, Z_VERSION_ERROR,
 };
 use std::cell::RefCell;
 use std::io::{Read, Write};
@@ -262,7 +262,11 @@ const fn make_crc_table() -> [u32; 256] {
         let mut c = n as u32;
         let mut k = 0;
         while k < 8 {
-            c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 != 0 {
+                0xedb8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
             k += 1;
         }
         t[n] = c;
@@ -309,7 +313,11 @@ fn chunk_type_valid(c: u32) -> bool {
 // (LP64 glibc layout; `jmp_buf` is 312 bytes on aarch64 and 200 on x86_64).
 // ---------------------------------------------------------------------------------------------------------------
 
-const JMP_BUF_SIZE: usize = if cfg!(target_arch = "aarch64") { 312 } else { 200 };
+const JMP_BUF_SIZE: usize = if cfg!(target_arch = "aarch64") {
+    312
+} else {
+    200
+};
 const SIZEOF_GLOBAL: usize = 96;
 const SIZEOF_IDAT_LIST: usize = 80;
 const SIZEOF_FILE: usize = JMP_BUF_SIZE + 152;
@@ -330,7 +338,11 @@ thread_local! {
 fn clear_impl(size: usize, keep: bool) -> Vec<u8> {
     let mut seed = CLEAR_SEED.with(|c| c.get());
     let (mut u0, mut u1) = (seed[0], seed[1]);
-    let mut out = if keep { Vec::with_capacity(size) } else { Vec::new() };
+    let mut out = if keep {
+        Vec::with_capacity(size)
+    } else {
+        Vec::new()
+    };
     for _ in 0..size {
         let u = ((u0 >> (20 - 8)) ^ ((u1 << 7) | (u0 >> (32 - 7)))) & 0xff;
         u1 <<= 8;
@@ -416,10 +428,9 @@ fn skip_chunk_type(global: &Global, type_: u32) -> bool {
         PNG_G_AMA | PNG_S_RGB => global.skip >= SKIP_ALL,
         PNG_C_HRM | PNG_I_CCP => global.skip >= SKIP_COLOR,
         PNG_B_KGD => global.skip >= SKIP_TRANSFORM,
-        PNG_F_RAC | PNG_G_IFG | PNG_G_IFT | PNG_G_IFX | PNG_H_IST | PNG_I_TXT | PNG_O_FFS | PNG_P_CAL
-        | PNG_P_HYS | PNG_S_CAL | PNG_S_PLT | PNG_S_TER | PNG_T_EXT | PNG_T_IME | PNG_Z_TXT => {
-            global.skip >= SKIP_UNUSED
-        }
+        PNG_F_RAC | PNG_G_IFG | PNG_G_IFT | PNG_G_IFX | PNG_H_IST | PNG_I_TXT | PNG_O_FFS
+        | PNG_P_CAL | PNG_P_HYS | PNG_S_CAL | PNG_S_PLT | PNG_S_TER | PNG_T_EXT | PNG_T_IME
+        | PNG_Z_TXT => global.skip >= SKIP_UNUSED,
         _ => {
             if safe_to_copy(type_) {
                 global.skip >= SKIP_UNUSED
@@ -454,19 +465,9 @@ const ERANGE: i32 = 34;
 const EDOM: i32 = 33;
 const _: (i32, i32) = (ERANGE, EDOM);
 
-#[derive(Clone, Copy, PartialEq)]
-enum Sink {
-    Out,
-    Err,
-}
-
-fn put(sink: Sink, b: &[u8]) {
-    match sink {
-        Sink::Out => {
-            stdout_write(b);
-        }
-        Sink::Err => stderr_write(b),
-    }
+/// `fwrite(.., stdout)`
+fn put_out(b: &[u8]) {
+    stdout_write(b);
 }
 
 // C: pngfix.c:type_char
@@ -678,7 +679,14 @@ impl File {
     // C: pngfix.c:file_init (the open part; returns the status code)
     fn open(global: &Global, file_name: &[u8], out_name: Option<&[u8]>) -> (File, i32) {
         let garbage = clear_bytes(SIZEOF_FILE); // CLEAR(*file)
-        let gu32 = |off: usize| u32::from_le_bytes([garbage[off], garbage[off + 1], garbage[off + 2], garbage[off + 3]]);
+        let gu32 = |off: usize| {
+            u32::from_le_bytes([
+                garbage[off],
+                garbage[off + 1],
+                garbage[off + 2],
+                garbage[off + 3],
+            ])
+        };
         let mut file = File {
             global: global.clone(),
             file_name: file_name.to_vec(),
@@ -725,11 +733,21 @@ impl File {
                     file.status_code |= WRITE_ERROR;
                     perror(on, file.write_errno);
                     // the input stays open (closed by file_end); nothing is ever read from it
-                    file.input = Some(InFile { data: Vec::new(), pos: 0, err: None, seekable: false });
+                    file.input = Some(InFile {
+                        data: Vec::new(),
+                        pos: 0,
+                        err: None,
+                        seekable: false,
+                    });
                     return (file, WRITE_ERROR);
                 }
                 Ok(f) => {
-                    file.out = Some(OutFile { f, buf: Vec::with_capacity(OUT_BUFSIZ), error: false, errno: 0 });
+                    file.out = Some(OutFile {
+                        f,
+                        buf: Vec::with_capacity(OUT_BUFSIZ),
+                        error: false,
+                        errno: 0,
+                    });
                 }
             }
         }
@@ -742,7 +760,12 @@ impl File {
         if let Err(e) = infile.read_to_end(&mut data) {
             err = Some(errno_of(&e));
         }
-        file.input = Some(InFile { data, pos: 0, err, seekable });
+        file.input = Some(InFile {
+            data,
+            pos: 0,
+            err,
+            seekable,
+        });
 
         (file, 0)
     }
@@ -785,9 +808,14 @@ impl File {
             INVALID_ERROR_CODE => ("invalid", 0),
             READ_ERROR_CODE => ("read failure:", self.read_errno),
             WRITE_ERROR_CODE => ("write error", self.write_errno),
-            UNEXPECTED_ERROR_CODE => {
-                ("unexpected error:", if self.read_errno == 0 { self.write_errno } else { self.read_errno })
-            }
+            UNEXPECTED_ERROR_CODE => (
+                "unexpected error:",
+                if self.read_errno == 0 {
+                    self.write_errno
+                } else {
+                    self.read_errno
+                },
+            ),
             _ => ("INVALID (internal error):", 0),
         };
         let mut m = self.file_name.clone();
@@ -829,14 +857,20 @@ impl File {
         self.log_error(code, what);
 
         if self.global.quiet < 2 {
-            let type_ = if self.chunk.is_some() { self.current_type(code) } else { self.type_ };
+            let type_ = if self.chunk.is_some() {
+                self.current_type(code)
+            } else {
+                self.type_
+            };
             let mut o = Vec::new();
             if type_ != 0 {
                 type_name_into(type_, &mut o);
             } else {
                 o.extend_from_slice(b"HEAD");
             }
-            o.extend_from_slice(format!(" ERR {:02x} {} ", self.status_code, strcode(code)).as_bytes());
+            o.extend_from_slice(
+                format!(" ERR {:02x} {} ", self.status_code, strcode(code)).as_bytes(),
+            );
             emit_string_into(strerror_code(self.read_errno).as_bytes(), &mut o);
             o.push(b' ');
             emit_string_into(strerror_code(self.write_errno).as_bytes(), &mut o);
@@ -845,7 +879,7 @@ impl File {
             o.push(b' ');
             o.extend_from_slice(&self.file_name);
             o.push(b'\n');
-            put(Sink::Out, &o);
+            put_out(&o);
         }
 
         self.status_code |= FILE_ERROR;
@@ -1084,7 +1118,8 @@ impl File {
                 let mut digits = uarb_mult_digit(&mut row_bytes, a, &row_width, n, pd);
                 digits = uarb_shift(&mut row_bytes, digits, 3);
                 digits = uarb_inc(&mut row_bytes, digits, 1);
-                self.image_digits = uarb_mult32(&mut self.image_bytes, 0, &row_bytes, digits, self.height);
+                self.image_digits =
+                    uarb_mult32(&mut self.image_bytes, 0, &row_bytes, digits, self.height);
             }
             _ => return Err(self.stop_invalid(b"IHDR: interlace method")),
         }
@@ -1118,7 +1153,12 @@ impl File {
         assert!(self.idat.is_none());
         clear(SIZEOF_IDAT);
         self.chunk_init();
-        self.idat = Some(Idat { lengths: Vec::new(), cur: 0, idat_index: 0, idat_length: 0 });
+        self.idat = Some(Idat {
+            lengths: Vec::new(),
+            cur: 0,
+            idat_index: 0,
+            idat_length: 0,
+        });
     }
 
     // C: pngfix.c:IDAT_end
@@ -1223,7 +1263,9 @@ impl File {
             if start {
                 return idat.idat_length; // use the cache
             }
-            assert!(idat.idat_index == idat.idat_length && idat.idat_length == idat.lengths[idat.cur]);
+            assert!(
+                idat.idat_index == idat.idat_length && idat.idat_length == idat.lengths[idat.cur]
+            );
             // Return length of the *next* chunk
             let next = idat.cur + 1;
             assert!(next < idat.lengths.len());
@@ -1232,8 +1274,8 @@ impl File {
             // The chunk size is the lesser of idat_max and the number of remaining bytes.
             let mut have = idat.idat_length.wrapping_sub(idat.idat_index);
             if len > have {
-                for j in idat.cur + 1..idat.lengths.len() {
-                    have = have.wrapping_add(idat.lengths[j]);
+                for &l in &idat.lengths[idat.cur + 1..] {
+                    have = have.wrapping_add(l);
                     if len <= have {
                         return len;
                     }
@@ -1262,7 +1304,12 @@ impl File {
 
         if self.zlib_check(0)? {
             let ch = self.chunk.as_ref().expect("chunk");
-            let cmp = uarb_cmp(&self.image_bytes, self.image_digits, &ch.uncompressed_bytes, ch.uncompressed_digits);
+            let cmp = uarb_cmp(
+                &self.image_bytes,
+                self.image_digits,
+                &ch.uncompressed_bytes,
+                ch.uncompressed_digits,
+            );
 
             if cmp < 0 {
                 self.type_message(PNG_IDAT, b"extra uncompressed data");
@@ -1314,7 +1361,10 @@ impl File {
                     max_bits = 15;
                 }
                 ZLIB_STREAM_END_RC => {
-                    if !self.global.optimize_zlib && zlib.window_bits == zlib.file_bits && !zlib.cksum {
+                    if !self.global.optimize_zlib
+                        && zlib.window_bits == zlib.file_bits
+                        && !zlib.cksum
+                    {
                         // The trivial case where the stream is ok and optimization was not requested.
                         zlib.end(self);
                         return Ok(true);
@@ -1396,7 +1446,13 @@ impl File {
             let mut o = b"  ".to_vec();
             type_name_into(self.type_, &mut o);
             o.extend_from_slice(
-                format!(" {} 0x{:08x} 0x{:08x}\n", self.length, self.crc ^ 0xffff_ffff, file_crc).as_bytes(),
+                format!(
+                    " {} 0x{:08x} 0x{:08x}\n",
+                    self.length,
+                    self.crc ^ 0xffff_ffff,
+                    file_crc
+                )
+                .as_bytes(),
             );
             stderr_write(&o);
         }
@@ -1555,17 +1611,16 @@ impl File {
                     }
                 }
 
-                let ch: u32;
-                if nread <= nused {
+                let ch: u32 = if nread <= nused {
                     let c = self.read_byte();
                     if c == -1 {
                         return Err(self.stop(READ_ERROR_CODE, b"damaged PNG stream"));
                     }
-                    ch = c as u32;
+                    c as u32
                 } else {
                     nused += 1;
-                    ch = u32::from(buffer[(nused & 7) as usize]);
-                }
+                    u32::from(buffer[(nused & 7) as usize])
+                };
 
                 crc = crc_one_byte(crc, (file_crc >> 24) as i32);
                 file_crc = (file_crc << 8).wrapping_add(ch);
@@ -1688,7 +1743,10 @@ impl File {
                 assert!(self.read_count == 8);
                 assert!(self.idat.is_none());
                 self.read_chunk()?;
-                let c = self.chunk.as_ref().expect("read_chunk instantiates a chunk");
+                let c = self
+                    .chunk
+                    .as_ref()
+                    .expect("read_chunk instantiates a chunk");
                 have_chunk = true;
                 length = c.chunk_length;
                 type_ = c.chunk_type;
@@ -1745,7 +1803,9 @@ impl File {
                         if self.global.verbose > 2 {
                             let mut o = b"   ".to_vec();
                             type_name_into(type_, &mut o);
-                            o.extend_from_slice(format!(" {} 0x{:08x}\n", length, wcrc ^ 0xffff_ffff).as_bytes());
+                            o.extend_from_slice(
+                                format!(" {} 0x{:08x}\n", length, wcrc ^ 0xffff_ffff).as_bytes(),
+                            );
                             stderr_write(&o);
                         }
 
@@ -1760,7 +1820,8 @@ impl File {
                             self.chunk.as_mut().expect("chunk").chunk_length = l;
                             assert!(type_ == PNG_IDAT);
                             self.write_count = 0;
-                            self.write_count = self.write_count.wrapping_sub(1); // fake out the increment below
+                            self.write_count = self.write_count.wrapping_sub(1);
+                        // fake out the increment below
                         } else {
                             let ch = self.chunk.as_ref().expect("chunk");
                             if ch.rewrite_length > 0 || ch.rewrite_offset > 0 {
@@ -1791,7 +1852,8 @@ impl File {
                                 assert!(idat.idat_index == idat.idat_length);
                                 idat.cur += 1;
                                 if idat.cur >= idat.lengths.len() {
-                                    return Err(self.stop(UNEXPECTED_ERROR_CODE, b"read beyond end of IDAT"));
+                                    return Err(self
+                                        .stop(UNEXPECTED_ERROR_CODE, b"read beyond end of IDAT"));
                                 }
                                 idat.idat_index = 0;
                                 idat.idat_length = idat.lengths[idat.cur];
@@ -1918,7 +1980,10 @@ impl Zlib {
             state: -1,
             rc: 0,
             window_bits,
-            header: [garbage[OFFSETOF_ZLIB_HEADER], garbage[OFFSETOF_ZLIB_HEADER + 1]],
+            header: [
+                garbage[OFFSETOF_ZLIB_HEADER],
+                garbage[OFFSETOF_ZLIB_HEADER + 1],
+            ],
         };
 
         match Inflater::new(0) {
@@ -1964,10 +2029,16 @@ impl Zlib {
     // C: pngfix.c:zlib_message
     fn message(&self, file: &File, unexpected: bool) {
         if file.global.errors {
-            let reason = self.msg.clone().unwrap_or_else(|| "[no message]".to_string());
+            let reason = self
+                .msg
+                .clone()
+                .unwrap_or_else(|| "[no message]".to_string());
             let mut o = file.file_name.clone();
             o.extend_from_slice(b": ");
-            type_name_into(file.chunk.as_ref().map(|c| c.chunk_type).unwrap_or(0), &mut o);
+            type_name_into(
+                file.chunk.as_ref().map(|c| c.chunk_type).unwrap_or(0),
+                &mut o,
+            );
             o.extend_from_slice(
                 format!(
                     ": {}zlib error: {} ({}) ({})\n",
@@ -1999,7 +2070,14 @@ impl Zlib {
                 };
                 type_name_into(chunk_type, &mut o);
                 o.extend_from_slice(
-                    format!(" {} {} {} {} ", reason, self.flevel(), self.file_bits, self.ok_bits).as_bytes(),
+                    format!(
+                        " {} {} {} {} ",
+                        reason,
+                        self.flevel(),
+                        self.file_bits,
+                        self.ok_bits
+                    )
+                    .as_bytes(),
                 );
                 uarb_print(&self.compressed_bytes, self.compressed_digits, &mut o);
                 o.push(b' ');
@@ -2010,16 +2088,25 @@ impl Zlib {
             } else {
                 type_name_into(chunk_type, &mut o);
                 o.extend_from_slice(
-                    format!(" SKP {} {} {} ", self.flevel(), self.file_bits, self.rc_str()).as_bytes(),
+                    format!(
+                        " SKP {} {} {} ",
+                        self.flevel(),
+                        self.file_bits,
+                        self.rc_str()
+                    )
+                    .as_bytes(),
                 );
                 uarb_print(&self.compressed_bytes, self.compressed_digits, &mut o);
                 o.push(b' ');
-                emit_string_into(self.msg.as_deref().unwrap_or("[no_message]").as_bytes(), &mut o);
+                emit_string_into(
+                    self.msg.as_deref().unwrap_or("[no_message]").as_bytes(),
+                    &mut o,
+                );
                 o.push(b' ');
                 o.extend_from_slice(&file.file_name);
                 o.push(b'\n');
             }
-            put(Sink::Out, &o);
+            put_out(&o);
         }
 
         if self.state >= 0 {
@@ -2110,7 +2197,11 @@ impl Zlib {
                 if endrc != ZLIB_OK_RC {
                     break;
                 }
-                let input: &[u8] = if avail_in == 1 { std::slice::from_ref(&b_in) } else { &[] };
+                let input: &[u8] = if avail_in == 1 {
+                    std::slice::from_ref(&b_in)
+                } else {
+                    &[]
+                };
                 let (rc, consumed, produced) = {
                     let inf = self.inf.as_mut().expect("inflater");
                     let out: &mut [u8] = &mut b_out[..avail_out as usize];
@@ -2148,7 +2239,9 @@ impl Zlib {
                         self.message(file, false);
                         endrc = ZLIB_FATAL;
                     }
-                    Z_DATA_ERROR if self.msg.as_deref() == Some("invalid distance too far back") => {
+                    Z_DATA_ERROR
+                        if self.msg.as_deref() == Some("invalid distance too far back") =>
+                    {
                         endrc = ZLIB_TOO_FAR_BACK;
                     }
                     _ => {
@@ -2168,8 +2261,11 @@ impl Zlib {
             }
 
             // Keep a running count of output byte produced:
-            self.uncompressed_digits =
-                uarb_add32(&mut self.uncompressed_bytes, self.uncompressed_digits, out_bytes);
+            self.uncompressed_digits = uarb_add32(
+                &mut self.uncompressed_bytes,
+                self.uncompressed_digits,
+                out_bytes,
+            );
 
             assert!(avail_in == 0 || endrc != ZLIB_OK_RC);
 
@@ -2179,16 +2275,25 @@ impl Zlib {
         assert!(in_bytes == nbytes || endrc != ZLIB_OK_RC);
 
         // Update the running total of input bytes consumed
-        self.compressed_digits =
-            uarb_add32(&mut self.compressed_bytes, self.compressed_digits, in_bytes.wrapping_sub(avail_in));
+        self.compressed_digits = uarb_add32(
+            &mut self.compressed_bytes,
+            self.compressed_digits,
+            in_bytes.wrapping_sub(avail_in),
+        );
 
         // At the end of the stream update the chunk with the accumulated information if it is an improvement:
         if endrc == ZLIB_STREAM_END_RC && self.window_bits < self.ok_bits {
             let chunk_ref = file.chunk.as_mut().expect("chunk");
-            chunk_ref.uncompressed_digits =
-                uarb_copy(&mut chunk_ref.uncompressed_bytes, &self.uncompressed_bytes, self.uncompressed_digits);
-            chunk_ref.compressed_digits =
-                uarb_copy(&mut chunk_ref.compressed_bytes, &self.compressed_bytes, self.compressed_digits);
+            chunk_ref.uncompressed_digits = uarb_copy(
+                &mut chunk_ref.uncompressed_bytes,
+                &self.uncompressed_bytes,
+                self.uncompressed_digits,
+            );
+            chunk_ref.compressed_digits = uarb_copy(
+                &mut chunk_ref.compressed_bytes,
+                &self.compressed_bytes,
+                self.compressed_digits,
+            );
             chunk_ref.rewrite_buffer[0] = self.header[0];
             chunk_ref.rewrite_buffer[1] = self.header[1];
 
@@ -2241,7 +2346,9 @@ impl Zlib {
                     ZLIB_STREAM_END_RC => {
                         // There may be extra chunks; if one of them is not zero length output a message.
                         if file.global.errors && self.extra_bytes == 0 {
-                            let any = file.idat.as_ref().expect("idat").lengths[i + 1..].iter().any(|&l| l > 0);
+                            let any = file.idat.as_ref().expect("idat").lengths[i + 1..]
+                                .iter()
+                                .any(|&l| l > 0);
                             if any {
                                 file.chunk_message(b"extra compressed data");
                             }
@@ -2315,10 +2422,15 @@ fn read_png(ctl: &Rc<RefCell<File>>) -> i32 {
 
         png.set_read_fn(
             0,
-            Some(Box::new(move |_png: &mut Png, data: &mut [u8]| -> rs_libpng::Result<()> {
-                let mut f = c_read.borrow_mut();
-                f.read_callback(data).map_err(|j| PngError { message: Vec::new(), longjmp_val: j.0 })
-            })),
+            Some(Box::new(
+                move |_png: &mut Png, data: &mut [u8]| -> rs_libpng::Result<()> {
+                    let mut f = c_read.borrow_mut();
+                    f.read_callback(data).map_err(|j| PngError {
+                        message: Vec::new(),
+                        longjmp_val: j.0,
+                    })
+                },
+            )),
         );
 
         let mut info = match png.create_info_struct() {
@@ -2460,17 +2572,18 @@ pub fn main_with_args(args: &[Vec<u8>]) -> i32 {
     let mut temp_name = vec![0u8; FILENAME_MAX + 1];
     let mut done = 0;
 
-    let too_long = |prefix: &Option<Vec<u8>>, arg: &[u8], suffix: &Option<Vec<u8>>, with_prefix: bool| {
-        let mut m = prog.to_vec();
-        m.extend_from_slice(b": output file name too long: ");
-        if with_prefix {
-            m.extend_from_slice(prefix.as_deref().unwrap_or(b"(null)"));
-        }
-        m.extend_from_slice(arg);
-        m.extend_from_slice(suffix.as_deref().unwrap_or(b""));
-        m.push(b'\n');
-        stderr_write(&m);
-    };
+    let too_long =
+        |prefix: &Option<Vec<u8>>, arg: &[u8], suffix: &Option<Vec<u8>>, with_prefix: bool| {
+            let mut m = prog.to_vec();
+            m.extend_from_slice(b": output file name too long: ");
+            if with_prefix {
+                m.extend_from_slice(prefix.as_deref().unwrap_or(b"(null)"));
+            }
+            m.extend_from_slice(arg);
+            m.extend_from_slice(suffix.as_deref().unwrap_or(b""));
+            m.push(b'\n');
+            stderr_write(&m);
+        };
 
     for arg in args.iter().skip(1) {
         let a: &[u8] = arg;
