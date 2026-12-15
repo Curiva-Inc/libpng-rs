@@ -5,3 +5,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
+
+[features]
+# C: -DINFLATE_ALLOW_INVALID_DISTANCE_TOOFAR_ARRR (inflateUndermine works; used by the infcover test build)
+allow-invalid-distance-toofar-arrr = []

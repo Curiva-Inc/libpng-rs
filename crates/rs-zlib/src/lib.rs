@@ -36,3 +36,4 @@ pub use gzheader::GzHeader;
 pub use infback::{BackResult, InflateBack};
 pub use inflate::Inflater;
 pub use uncompress::{uncompress, uncompress2};
+pub use zutil::{z_error, zlib_compile_flags, zlib_version};
