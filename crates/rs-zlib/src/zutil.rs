@@ -34,3 +34,19 @@ pub fn err_msg(err: i32) -> &'static str {
 
 /// C: `zlibVersion()`
 pub const ZLIB_VERSION: &str = "1.3.1";
+
+/// C: zutil.c:zlibVersion
+pub fn zlib_version() -> &'static str {
+    ZLIB_VERSION
+}
+
+/// C: zutil.c:zlibCompileFlags for the reference build on LP64 (4-byte uInt, 8-byte uLong / pointers / z_off_t,
+/// no debug/asm/`NO_*` options): the size codes only.
+pub fn zlib_compile_flags() -> u64 {
+    1 | (2 << 2) | (2 << 4) | (2 << 6)
+}
+
+/// C: zutil.c:zError
+pub fn z_error(err: i32) -> &'static str {
+    err_msg(err)
+}
