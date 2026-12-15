@@ -14,7 +14,7 @@ use crate::types::*;
 use std::io::Write;
 
 /// `PNG_LIBPNG_VER_STRING`
-const LIBPNG_VER_STRING: &[u8] = b"1.6.59";
+const LIBPNG_VER_STRING: &str = "1.6.59";
 
 /// `png_image_write_control` plus the pieces of C state that live behind pointers.
 struct Display<'a> {
@@ -727,7 +727,7 @@ impl Image {
             if let Some(info) = png.create_info_struct() {
                 // control->for_write = 1
                 self.opaque = Some(Box::new(Control {
-                    png,
+                    png: *png,
                     info: *info,
                     for_write: true,
                     owned_file: false,
