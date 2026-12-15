@@ -110,7 +110,11 @@ impl WarningParams {
     }
     /// `png_warning_parameter_signed`
     pub fn set_signed(&mut self, number: i32, format: i32, value: i32) {
-        let u = if value < 0 { (value as i64).unsigned_abs() } else { value as u64 };
+        let u = if value < 0 {
+            (value as i64).unsigned_abs()
+        } else {
+            value as u64
+        };
         let mut s = format_number(format, u);
         if value < 0 {
             s.insert(0, b'-');
@@ -134,7 +138,10 @@ impl Png {
                 self.error_fn = Some(f);
             }
             if let Some(v) = r {
-                return PngError { message: msg.to_vec(), longjmp_val: v };
+                return PngError {
+                    message: msg.to_vec(),
+                    longjmp_val: v,
+                };
             }
         }
         // png_default_error
@@ -143,7 +150,10 @@ impl Png {
         out.extend_from_slice(msg);
         out.push(b'\n');
         let _ = std::io::stderr().write_all(&out);
-        PngError { message: msg.to_vec(), longjmp_val: 1 }
+        PngError {
+            message: msg.to_vec(),
+            longjmp_val: 1,
+        }
     }
 
     /// `png_warning()`
@@ -321,7 +331,12 @@ impl Png {
 
     /// `png_set_error_fn()` (the Rust form: closures own the user pointer; `error_ptr` is the opaque C token).
     // C: pngerror.c:png_set_error_fn
-    pub fn set_error_fn(&mut self, error_ptr: usize, error_fn: Option<ErrorFn>, warning_fn: Option<WarnFn>) {
+    pub fn set_error_fn(
+        &mut self,
+        error_ptr: usize,
+        error_fn: Option<ErrorFn>,
+        warning_fn: Option<WarnFn>,
+    ) {
         self.error_ptr = error_ptr;
         self.error_fn = error_fn;
         self.warning_fn = warning_fn;
