@@ -8,3 +8,10 @@ publish = false
 
 [dependencies]
 rs-zlib = { path = "../rs-zlib" }
+
+[features]
+default = []
+# Selects the behaviour of the full-feature pnglibconf.h (see PORTING.md "Config").
+full-config = []
+# Selects the integer (non-floating-point) arithmetic branches of png.c (PNG_FLOATING_ARITHMETIC_SUPPORTED undefined).
+fixed-arithmetic = []
