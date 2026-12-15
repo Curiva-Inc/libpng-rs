@@ -345,3 +345,31 @@ pub unsafe extern "C" fn png_image_write_to_memory(
         im.write_to_memory_c(mem, mb, convert_to_8bit, buf, row_stride, cm)
     })
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Orphan exports found by `cargo xtask capi-symbols` that no other capi module owned: the deprecated
+// write-filter-heuristics setters, which are empty functions in libpng 1.6 (pngwrite.c).  (Move next to the other
+// png_set_filter* setters if the owner of write.rs prefers; the symbols must exist exactly once.)
+// ---------------------------------------------------------------------------------------------------------------
+
+// C: pngwrite.c:png_set_filter_heuristics
+#[no_mangle]
+pub extern "C" fn png_set_filter_heuristics(
+    _png_ptr: *mut c_void,
+    _heuristic_method: c_int,
+    _num_weights: c_int,
+    _filter_weights: *const f64,
+    _filter_costs: *const f64,
+) {
+}
+
+// C: pngwrite.c:png_set_filter_heuristics_fixed
+#[no_mangle]
+pub extern "C" fn png_set_filter_heuristics_fixed(
+    _png_ptr: *mut c_void,
+    _heuristic_method: c_int,
+    _num_weights: c_int,
+    _filter_weights: *const i32,
+    _filter_costs: *const i32,
+) {
+}

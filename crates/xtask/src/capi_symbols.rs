@@ -72,6 +72,39 @@ fn declared(include: &Path) -> Result<BTreeSet<String>> {
     Ok(out)
 }
 
+/// Every function name `png.h` declares through an export macro in any configuration: a textual scan that ignores the
+/// `#ifdef` guards (so `png_err`, declared only when error text is compiled out, and the like are known names).
+fn declared_any_config(include: &Path) -> Result<BTreeSet<String>> {
+    let text = std::fs::read_to_string(include.join("png.h")).ctx("read png.h")?;
+    let mut out = BTreeSet::new();
+    for mac in [
+        "PNG_EXPORT(",
+        "PNG_EXPORTA(",
+        "PNG_FP_EXPORT(",
+        "PNG_FIXED_EXPORT(",
+    ] {
+        for (at, _) in text.match_indices(mac) {
+            // The macro name must start the token ("PNG_EXPORT(" must not match inside "PNG_FP_EXPORT(").
+            if text[..at]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_')
+            {
+                continue;
+            }
+            // Third argument: `mac(ordinal, type, name, ...`.
+            if let Some(name) = text[at + mac.len()..].split(',').nth(2) {
+                let name = name.trim();
+                if name.starts_with("png_") && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+                {
+                    out.insert(name.to_string());
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Defined, globally visible symbols of a shared (`nm -D`) or static library.
 fn exported(lib: &Path) -> Result<BTreeSet<String>> {
     let is_static = lib.extension().is_some_and(|e| e == "a");
@@ -168,10 +201,22 @@ pub fn run_cmd(args: &[String]) -> Result<()> {
         union.extend(decl);
     }
 
+    // Names png.h declares only in some other configuration (e.g. `png_err` when error text is compiled out): the real
+    // library has them in those configurations, so exporting them is allowed (listed as a note).
+    let any = declared_any_config(&inc.join("default"))?;
+    for o in have
+        .iter()
+        .filter(|s| !union.contains(*s) && any.contains(*s))
+    {
+        println!("  note     {o}: declared by png.h only in a configuration neither header variant selects");
+    }
+    // A static library also carries compiler-builtins/std/libm objects, so only a shared library is checked for extras.
+    let is_static = lib.extension().is_some_and(|e| e == "a");
     let extra: Vec<&String> = have
         .iter()
         .filter(|s| {
-            !union.contains(*s)
+            !is_static
+                && !any.contains(*s)
                 && !s.starts_with(SHIM_PREFIX)
                 && !LINKER_SYMBOLS.contains(&s.as_str())
         })

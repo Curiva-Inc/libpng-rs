@@ -234,6 +234,45 @@ int main(int argc, char **argv)
       CHECK(strcmp(wi.message, "No such file or directory") == 0);
    }
 
+   /* --- more error texts (identical to the C original's) --- */
+   {
+      memset(&wi, 0, sizeof wi);
+      wi.version = PNG_IMAGE_VERSION; wi.width = W; wi.height = H; wi.format = PNG_FORMAT_RGBA;
+      FILE *ro = fopen("/dev/null", "rb");
+      CHECK(ro != NULL);
+      CHECK(png_image_write_to_stdio(&wi, ro, 0, src, 0, NULL) == 0);
+      CHECK(strcmp(wi.message, "Write Error") == 0 && PNG_IMAGE_FAILED(wi) && wi.opaque == NULL);
+      if (ro) fclose(ro);
+
+      memset(&wi, 0, sizeof wi);
+      wi.version = PNG_IMAGE_VERSION; wi.width = W; wi.height = H; wi.format = PNG_FORMAT_RGBA;
+      CHECK(png_image_write_to_stdio(&wi, NULL, 0, src, 0, NULL) == 0);
+      CHECK(strcmp(wi.message, "png_image_write_to_stdio: invalid argument") == 0);
+
+      memset(&wi, 0, sizeof wi);
+      wi.version = PNG_IMAGE_VERSION; wi.width = W; wi.height = H; wi.format = PNG_FORMAT_RGBA;
+      /* (a failed write_to_file removes the file it created, so use a scratch name) */
+      snprintf(path2, sizeof path2, "%s/simp-scratch.png", dir);
+      CHECK(png_image_write_to_file(&wi, path2, 0, src, 3, NULL) == 0);
+      CHECK(strcmp(wi.message, "supplied row stride too small") == 0);
+
+      png_image ri;
+      memset(&ri, 0, sizeof ri);
+      ri.version = PNG_IMAGE_VERSION;
+      FILE *f = fopen(path, "rb");
+      CHECK(png_image_begin_read_from_stdio(&ri, f) != 0);
+      CHECK(png_image_begin_read_from_stdio(&ri, f) == 0);
+      CHECK(strcmp(ri.message, "png_image_read: opaque pointer not NULL") == 0 && ri.opaque == NULL);
+      fclose(f);
+
+      memset(&ri, 0, sizeof ri);
+      ri.version = PNG_IMAGE_VERSION;
+      f = fopen("/dev/null", "rb");
+      CHECK(png_image_begin_read_from_stdio(&ri, f) == 0);
+      CHECK(strcmp(ri.message, "Read Error") == 0);
+      fclose(f);
+   }
+
    free(mem);
    if (failures) { fprintf(stderr, "%d failure(s)\n", failures); return 1; }
    printf("simplified round trip OK\n");
