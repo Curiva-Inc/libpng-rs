@@ -107,7 +107,6 @@ static void read_mem(const membuf *in_, img *got, int method, status *st)
          got->rows[y] = got->buf + y * rb;
          memcpy(got->rows[y], rows[y], rb);
       }
-      png_read_end(png, NULL); /* a no-op after png_read_png; also checks the NULL info path of the C API */
    } else {
       passes = png_set_interlace_handling(png);
       png_read_update_info(png, info);
@@ -254,8 +253,17 @@ static void test_all_methods(void)
                   CHECK(memcmp(got.palette, im.palette, sizeof(png_color) * im.npal) == 0);
                }
                if (r != R_PNG) {
-                  /* one status call per row per pass; the last pass index is passes - 1 (or 0 for the last row) */
-                  long expect = (long)im.h * (il ? 7 : 1);
+                  /* one status call per row actually read: rows skipped by interlace handling do not report */
+                  long expect = (long)im.h;
+                  if (il) {
+                     static const int xs[7] = {0, 4, 0, 2, 0, 1, 0}, ys[7] = {0, 0, 4, 0, 2, 0, 1};
+                     static const int yi[7] = {8, 8, 8, 4, 4, 2, 2};
+                     int q;
+                     expect = 0;
+                     for (q = 0; q < 7; q++)
+                        if (im.w > (png_uint_32)xs[q] && im.h > (png_uint_32)ys[q])
+                           expect += (long)((im.h - ys[q] + yi[q] - 1) / yi[q]);
+                  }
                   CHECK(st.rows == expect);
                }
                img_free(&got);

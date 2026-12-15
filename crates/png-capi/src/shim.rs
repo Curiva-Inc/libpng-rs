@@ -9,6 +9,8 @@ extern "C" {
     /// `longjmp_fn(buf, val)`, else `abort()`.  Never returns.
     pub fn png_rs_raise(png: png_structp, longjmp_fn: png_longjmp_ptr, buf: *mut c_void, val: c_int) -> !;
     pub fn png_rs_jmp_buf_size() -> usize;
+    /// Drop guards of wrapper frames that a direct application `longjmp` skipped (frames below `sp`).
+    pub fn png_rs_trim(sp: *const c_void);
     pub fn png_rs_call_error(png: png_structp, f: unsafe extern "C" fn(png_structp, *const c_char), msg: *const c_char, jv: *mut c_int) -> c_int;
     pub fn png_rs_call_rw(png: png_structp, f: unsafe extern "C" fn(png_structp, *mut u8, usize), buf: *mut u8, n: usize, jv: *mut c_int) -> c_int;
     pub fn png_rs_call_flush(png: png_structp, f: unsafe extern "C" fn(png_structp), jv: *mut c_int) -> c_int;
