@@ -391,7 +391,7 @@ impl Png {
     /// `png_handle_zTXt`
     // C: pngrutil.c:png_handle_zTXt
     pub(super) fn handle_ztxt(&mut self, info: &mut Info, length: u32) -> Result<HandleResult> {
-        let mut errmsg: Option<String> = None;
+        let errmsg: Option<String>;
         if let Some(r) = self.text_chunk_cache(length)? {
             return Ok(r);
         }
@@ -569,12 +569,9 @@ impl Png {
                 self.unknown_chunk.data = Vec::new();
             } else {
                 // Do a 'warn' here - it is handled below.
-                match self.malloc_warn_zeroed(length as usize) {
-                    Some(d) => {
-                        self.unknown_chunk.data = d;
-                        have_data = true;
-                    }
-                    None => {}
+                if let Some(d) = self.malloc_warn_zeroed(length as usize) {
+                    self.unknown_chunk.data = d;
+                    have_data = true;
                 }
             }
         }

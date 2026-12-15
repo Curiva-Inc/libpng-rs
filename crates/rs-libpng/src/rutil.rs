@@ -457,7 +457,7 @@ impl Png {
         // is left (ZLIB_IO_MAX is the largest uInt and a chunk is at most 2^31-1 bytes).
         self.zstream.input = input[..avail_in.min(input.len())].to_vec();
         self.zstream.in_pos = 0;
-        let mut z_avail_in: usize = 0;
+        let mut z_avail_in: usize = 0; // z_stream.avail_in
         let mut z_avail_out: usize = 0;
         let mut out_pos: usize = 0;
         let mut local_buffer = [0u8; PNG_INFLATE_BUF_SIZE];
@@ -470,7 +470,8 @@ impl Png {
                 avail = avail_in;
             }
             avail_in -= avail;
-            z_avail_in = avail;
+            // (zlib is handed all of `avail` bytes: they are exactly the unconsumed part of `zstream.input`.)
+            debug_assert_eq!(avail, self.zstream.input.len() - self.zstream.in_pos);
             // zlib OUTPUT BUFFER
             avail_out += z_avail_out; // not written last time
             avail = ZLIB_IO_MAX;
