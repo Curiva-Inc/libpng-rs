@@ -5,7 +5,6 @@
 //! application after all Rust locals are dropped.
 use crate::callbacks::*;
 use crate::ffi::*;
-use crate::handles::*;
 use crate::util::*;
 use std::io::Write;
 use std::os::raw::{c_char, c_int, c_void};
