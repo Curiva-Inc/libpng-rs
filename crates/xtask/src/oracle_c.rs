@@ -184,7 +184,7 @@ pub fn build(cfg: Cfg, jobs: usize) -> Result<OracleC> {
     let conf = inc.join("pnglibconf.h");
 
     let (extra_src, extra_def) = arch_flags(cfg.simd);
-    let mut png_args: Vec<String> = ["-O2", "-w", "-fPIC", "-std=gnu11"]
+    let mut png_args: Vec<String> = ["-O2", "-w", "-fPIC", "-std=gnu11", "-ffp-contract=off"]
         .iter()
         .map(|s| s.to_string())
         .collect();
