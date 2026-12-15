@@ -75,7 +75,45 @@ pub fn trunc(mut s: String, bufsize: usize) -> String {
 
 /// `safecatd`: `%.*f`
 pub fn fmt_d(d: f64, precision: usize) -> String {
+    if d.is_nan() {
+        return if d.is_sign_negative() { "-nan".to_string() } else { "nan".to_string() };
+    }
+    if d.is_infinite() {
+        return if d < 0.0 { "-inf".to_string() } else { "inf".to_string() };
+    }
     format!("{:.*}", precision, d)
+}
+
+/// C `printf("%.*g", precision, d)`.
+pub fn fmt_g(d: f64, precision: usize) -> String {
+    if d.is_nan() {
+        return if d.is_sign_negative() { "-nan".to_string() } else { "nan".to_string() };
+    }
+    if d.is_infinite() {
+        return if d < 0.0 { "-inf".to_string() } else { "inf".to_string() };
+    }
+    let p = if precision == 0 { 1 } else { precision };
+    if d == 0.0 {
+        return if d.is_sign_negative() { "-0".to_string() } else { "0".to_string() };
+    }
+    // The exponent X of the %e conversion with precision P-1 (after rounding).
+    let e = format!("{:.*e}", p - 1, d);
+    let (mant, exp) = e.split_once('e').unwrap();
+    let x: i32 = exp.parse().unwrap();
+    let strip = |s: String| -> String {
+        if s.contains('.') {
+            s.trim_end_matches('0').trim_end_matches('.').to_string()
+        } else {
+            s
+        }
+    };
+    if x >= -4 && (x as i64) < p as i64 {
+        strip(format!("{:.*}", (p as i64 - 1 - x as i64) as usize, d))
+    } else {
+        let m = strip(mant.to_string());
+        let sign = if x < 0 { '-' } else { '+' };
+        format!("{}e{}{:02}", m, sign, x.abs())
+    }
 }
 
 pub const COLOUR_TYPES: [&str; 8] = [
