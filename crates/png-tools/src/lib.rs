@@ -3,3 +3,5 @@
 #![forbid(unsafe_code)]
 
 pub mod cutil;
+pub mod cfile;
+pub mod pngminus;
