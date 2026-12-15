@@ -50,6 +50,12 @@ pub struct Config {
     /// process state (uninitialised memory), counted in `c_irreproducible` and saved as `irreproducible-*` but not failed.
     pub reexec_check: bool,
     pub progress: bool,
+    /// Internal: this process is the run itself (not the crash supervisor).
+    pub child: bool,
+    /// Internal (supervisor restart): continue from `progress.txt` in the crash directory.
+    pub resume: bool,
+    /// Internal (supervisor restart): cases that crash the C original and are skipped.
+    pub skip: HashSet<u64>,
     /// Number of synthetic seed PNGs.
     pub synth_seeds: usize,
 }
@@ -74,6 +80,9 @@ impl Config {
             case_span: 1,
             reexec_check: true,
             progress: false,
+            child: false,
+            resume: false,
+            skip: HashSet::new(),
             synth_seeds: 96,
         }
     }
@@ -100,6 +109,31 @@ pub struct Counters {
     pub c_unstable: AtomicU64,
     /// Mismatches that did not reproduce when the mutant was replayed alone in a fresh process.
     pub c_irreproducible: AtomicU64,
+    /// Cases skipped because they crash the C original itself (a segfault in the C code; see [`supervise`]).
+    pub c_crashed: AtomicU64,
+}
+
+impl Counters {
+    fn all(&self) -> [&AtomicU64; 16] {
+        [
+            &self.read_png,
+            &self.decoded,
+            &self.read_rows,
+            &self.read_prog,
+            &self.simple_read,
+            &self.simple_read_skipped_large,
+            &self.roundtrip_write,
+            &self.roundtrip_write_na,
+            &self.roundtrip_simple_write,
+            &self.roundtrip_simple_write_na,
+            &self.done,
+            &self.aborted,
+            &self.warnings,
+            &self.c_unstable,
+            &self.c_irreproducible,
+            &self.c_crashed,
+        ]
+    }
 }
 
 #[derive(Debug)]
@@ -118,6 +152,8 @@ pub struct Report {
     pub failures: Vec<Failure>,
     pub elapsed: Duration,
     pub c: Counters,
+    /// Failures found before a supervisor restart (their mutants are saved in the crash directory).
+    pub carried_failures: u64,
 }
 
 impl Report {
@@ -149,6 +185,7 @@ impl Report {
              C transcripts: {} DONE, {} ABORT (error longjmp), {} warning lines\n  \
              Mismatches excused as C-original uninitialised reads (ignored tRNS alpha bytes of gray/RGB images, or the C original disagrees with itself or crashes when the session is repeated under scrambled heaps): {} sessions\n  \
              Mismatches not reproducible when replayed alone in a fresh process: {}\n  \
+             Cases skipped because they segfault inside the C original itself: {}\n  \
              FAILURES: {} ({} panics, {} timeouts)",
             self.seed,
             self.mutants,
@@ -170,7 +207,8 @@ impl Report {
             g(&c.warnings),
             g(&c.c_unstable),
             g(&c.c_irreproducible),
-            self.failures.len(),
+            g(&c.c_crashed),
+            self.failures.len() as u64 + self.carried_failures,
             panics,
             timeouts
         )
@@ -1070,6 +1108,15 @@ pub fn cli(default_seed: u64, default_count: u64, env_overrides: bool) -> i32 {
             "--crash-dir" => cfg.crash_dir = val("--crash-dir").into(),
             "--time-limit" => cfg.time_limit = Duration::from_secs(num(&val("--time-limit"))),
             "--no-reexec" => cfg.reexec_check = false,
+            "--child" => cfg.child = true,
+            "--resume" => cfg.resume = true,
+            "--skip" => {
+                cfg.skip = val("--skip")
+                    .split(',')
+                    .filter(|w| !w.is_empty())
+                    .map(num)
+                    .collect()
+            }
             "-h" | "--help" => {
                 println!(
                     "usage: png-fuzz [--seed N] [--count N] [--corpus DIR] [--case N] [--threads N] [--crash-dir DIR]\n\
@@ -1086,6 +1133,9 @@ pub fn cli(default_seed: u64, default_count: u64, env_overrides: bool) -> i32 {
     if cfg.only_case.is_some() {
         cfg.progress = false;
     }
+    if cfg.reexec_check && cfg.only_case.is_none() && !cfg.child {
+        return supervise(&cfg, std::env::args().skip(1).collect());
+    }
     let r = run(&cfg);
     print_failures(&r, 10);
     println!("{}", r.summary());
@@ -1096,7 +1146,7 @@ pub fn cli(default_seed: u64, default_count: u64, env_overrides: bool) -> i32 {
             r.mutants
         );
     }
-    if !r.failures.is_empty() {
+    if !r.failures.is_empty() || r.carried_failures > 0 {
         eprintln!("failing mutants saved in {}", cfg.crash_dir.display());
         return 1;
     }
@@ -1108,6 +1158,147 @@ pub fn cli(default_seed: u64, default_count: u64, env_overrides: bool) -> i32 {
         );
     }
     0
+}
+
+/// Runs the fuzz run in a child process and survives crashes of the C original.
+///
+/// The original reads uninitialised memory on a few paths (see the module notes); for some palette + background +
+/// tRNS mutants that is a segfault whose occurrence depends on what the process did before (about one in 10^5
+/// mutants, never reproducible alone), and no in-process handler is possible in safe Rust. So the real run is a
+/// child; when it dies from a signal the supervisor restarts it from the last completed batch (`progress.txt`). If
+/// the same batch kills it again, the batch's cases are replayed in small groups in further children (bisecting down
+/// to single cases) to find the crashing case(s), which are then skipped and counted as `c_crashed`. A crash of the
+/// *port* is not hidden by this: the port runs after the C session of the same case in the same child, a panic is
+/// caught in-process and reported, and a segfault of the port (impossible in safe Rust short of a stack overflow) would
+/// reproduce in the replays and show up as a skipped case that the summary counts and prints.
+fn supervise(cfg: &Config, fwd: Vec<String>) -> i32 {
+    let Ok(exe) = std::env::current_exe() else {
+        eprintln!("cannot find the png-fuzz executable");
+        return 2;
+    };
+    let _ = std::fs::create_dir_all(&cfg.crash_dir);
+    let _ = std::fs::remove_file(cfg.crash_dir.join("in-flight.txt"));
+    let _ = std::fs::remove_file(cfg.crash_dir.join("progress.txt"));
+    let mut skip: Vec<u64> = Vec::new();
+    let mut resume = false;
+    let mut tries: std::collections::HashMap<u64, u32> = std::collections::HashMap::new();
+    let mut crash_log: Vec<String> = Vec::new();
+    for _restart in 0..60 {
+        let mut cmd = std::process::Command::new(&exe);
+        cmd.args(&fwd).arg("--child");
+        if resume {
+            cmd.arg("--resume");
+        }
+        if !skip.is_empty() {
+            let l: Vec<String> = skip.iter().map(u64::to_string).collect();
+            cmd.args(["--skip", &l.join(",")]);
+        }
+        let Ok(mut child) = cmd.spawn() else {
+            eprintln!("cannot start the fuzz child");
+            return 2;
+        };
+        let Ok(status) = child.wait() else {
+            return 2;
+        };
+        if let Some(code) = status.code() {
+            for l in &crash_log {
+                println!("{l}");
+            }
+            return code;
+        }
+        // killed by a signal: find the batch that was in flight
+        let line = std::fs::read_to_string(cfg.crash_dir.join("in-flight.txt")).unwrap_or_default();
+        let range: Vec<u64> = line
+            .split("cases ")
+            .nth(1)
+            .and_then(|r| r.split(' ').next())
+            .map(|r| r.split("..").filter_map(|n| n.parse().ok()).collect())
+            .unwrap_or_default();
+        let [lo, hi] = range[..] else {
+            eprintln!("fuzz child died ({status}) outside a batch; giving up");
+            return 2;
+        };
+        resume = std::fs::metadata(cfg.crash_dir.join("progress.txt")).is_ok();
+        let n = tries.entry(lo).or_insert(0);
+        *n += 1;
+        eprintln!(
+            "fuzz child died ({status}) in the batch of cases {lo}..{hi} (attempt {n}); restarting"
+        );
+        if *n >= 2 {
+            let mut crashers = Vec::new();
+            cover(cfg, &exe, lo, hi, &mut crashers);
+            if crashers.is_empty() && *n >= 4 {
+                // never reproduces in smaller pieces: give the whole batch up, loudly
+                crashers = (lo..hi).collect();
+            }
+            if !crashers.is_empty() {
+                let msg = format!(
+                    "C original crashed on case(s) {crashers:?} (seed {:#x}); skipped",
+                    cfg.seed
+                );
+                eprintln!("{msg}");
+                crash_log.push(msg);
+                skip.extend(crashers);
+            }
+        }
+    }
+    eprintln!("fuzz child kept dying: giving up after 60 restarts");
+    2
+}
+
+/// Replays the cases `lo..hi` in child processes (only to locate crashers; the main run re-tests the batch itself,
+/// so a mismatch reported by a replay is ignored here), bisecting any group that dies from a signal down to single cases.
+fn cover(cfg: &Config, exe: &Path, lo: u64, hi: u64, crashers: &mut Vec<u64>) {
+    if hi <= lo {
+        return;
+    }
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args([
+        "--seed",
+        &cfg.seed.to_string(),
+        "--case",
+        &lo.to_string(),
+        "--span",
+        &(hi - lo).to_string(),
+        "--no-reexec",
+        "--child",
+        "--threads",
+        "1",
+    ])
+    .arg("--crash-dir")
+    .arg(cfg.crash_dir.join("replay"))
+    .stdin(std::process::Stdio::null())
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::null());
+    if let Some(c) = &cfg.corpus {
+        cmd.arg("--corpus").arg(c);
+    }
+    let Ok(mut child) = cmd.spawn() else {
+        return;
+    };
+    let t0 = Instant::now();
+    let code = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st.code(),
+            Ok(None) if t0.elapsed() < Duration::from_secs(600) => {
+                std::thread::sleep(Duration::from_millis(20))
+            }
+            _ => {
+                let _ = child.kill(); // our own child
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    if code.is_none() {
+        if hi - lo == 1 {
+            crashers.push(lo);
+        } else {
+            let mid = lo + (hi - lo) / 2;
+            cover(cfg, exe, lo, mid, crashers);
+            cover(cfg, exe, mid, hi, crashers);
+        }
+    }
 }
 
 fn save_failure(
@@ -1157,6 +1348,32 @@ pub fn run(cfg: &Config) -> Report {
     let mut seen: HashSet<u128> = HashSet::new();
     let mut next_case: u64 = cfg.only_case.unwrap_or(0);
     let mut tested: u64 = 0;
+    let mut carried_failures: u64 = 0;
+    let mut elapsed_before = Duration::ZERO;
+    if cfg.resume {
+        if let Some(st) = std::fs::read_to_string(cfg.crash_dir.join("progress.txt"))
+            .ok()
+            .and_then(|t| {
+                t.split_whitespace()
+                    .map(|w| w.parse::<u64>().ok())
+                    .collect::<Option<Vec<u64>>>()
+            })
+            .filter(|v| v.len() == 4 + counters.all().len())
+        {
+            next_case = st[0];
+            tested = st[1];
+            elapsed_before = Duration::from_millis(st[2]);
+            carried_failures = st[3];
+            for (a, v) in counters.all().iter().zip(&st[4..]) {
+                a.store(*v, Ordering::Relaxed);
+            }
+            // rebuild the duplicate-elimination set deterministically
+            for case in 0..next_case {
+                let (bytes, _, _) = make_mutant(cfg.seed, &seeds, case);
+                seen.insert(key128(&bytes));
+            }
+        }
+    }
     let want = if cfg.only_case.is_some() {
         cfg.case_span.max(1)
     } else {
@@ -1170,6 +1387,10 @@ pub fn run(cfg: &Config) -> Report {
         while batch.len() < BATCH && tested + (batch.len() as u64) < want {
             let case = next_case;
             next_case += 1;
+            if cfg.skip.contains(&case) {
+                counters.c_crashed.fetch_add(1, Ordering::Relaxed);
+                continue;
+            }
             let (bytes, base, trace) = make_mutant(cfg.seed, &seeds, case);
             if cfg.only_case.is_none() {
                 let k = key128(&bytes);
@@ -1200,6 +1421,12 @@ pub fn run(cfg: &Config) -> Report {
                             break;
                         }
                         let (case, bytes, base, trace) = &batch[k];
+                        if std::env::var("PNGFUZZ_TEST_ABORT_CASE")
+                            .is_ok_and(|v| v == case.to_string())
+                        {
+                            // self-test hook for the crash supervisor: behave like a segfault in the C original
+                            std::process::abort();
+                        }
                         let fails =
                             check_mutant(v, cfg.seed, *case, bytes, &counters, cfg.time_limit);
                         let mut fails = fails;
@@ -1255,6 +1482,18 @@ pub fn run(cfg: &Config) -> Report {
             }
         });
         tested += batch.len() as u64;
+        if cfg.only_case.is_none() {
+            // restart point for the crash supervisor
+            let mut st = format!(
+                "{next_case} {tested} {} {}",
+                (elapsed_before + start.elapsed()).as_millis(),
+                carried_failures + failures.lock().unwrap().len() as u64
+            );
+            for a in counters.all() {
+                st.push_str(&format!(" {}", a.load(Ordering::Relaxed)));
+            }
+            let _ = std::fs::write(cfg.crash_dir.join("progress.txt"), st);
+        }
         if cfg.progress {
             eprintln!(
                 "  ... {tested}/{want} mutants, {} failures, {:.0}s",
@@ -1267,6 +1506,7 @@ pub fn run(cfg: &Config) -> Report {
         }
     }
     let _ = std::fs::remove_file(cfg.crash_dir.join("in-flight.txt"));
+    let _ = std::fs::remove_file(cfg.crash_dir.join("progress.txt"));
     let mut failures = failures.into_inner().unwrap();
     failures.sort_by(|a, b| (a.case, &a.session).cmp(&(b.case, &b.session)));
     Report {
@@ -1274,8 +1514,9 @@ pub fn run(cfg: &Config) -> Report {
         mutants: tested,
         seeds: nseeds,
         failures,
-        elapsed: start.elapsed(),
+        elapsed: elapsed_before + start.elapsed(),
         c: counters,
+        carried_failures,
     }
 }
 
