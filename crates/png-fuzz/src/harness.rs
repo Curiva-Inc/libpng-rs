@@ -39,6 +39,8 @@ pub struct Config {
     pub time_limit: Duration,
     /// Test only this case number (replay).
     pub only_case: Option<u64>,
+    /// With `only_case`: number of consecutive cases to replay (default 1).
+    pub case_span: u64,
     /// Replay every failing mutant in a fresh process (this executable with `--case N --no-reexec`): a divergence of
     /// the port is deterministic and reproduces there; a mismatch that does not is the C original depending on
     /// process state (uninitialised memory), counted in `c_irreproducible` and saved as `irreproducible-*` but not failed.
@@ -63,6 +65,7 @@ impl Config {
             crash_dir: target.join("fuzz-crashes"),
             time_limit: Duration::from_secs(20),
             only_case: None,
+            case_span: 1,
             reexec_check: true,
             progress: false,
             synth_seeds: 96,
@@ -550,30 +553,13 @@ fn mask_trns_alpha(t: &str) -> String {
     out
 }
 
-/// The C session on a fresh thread whose stack was first scribbled over (pattern depends on `k`) and with a scrambled
-/// heap: uninitialised locals and malloc'ed bytes of the C original then take different values from run to run.
+/// The C session with a scrambled heap (pattern depends on `k`): malloc'ed-but-never-written bytes of the C original
+/// then take different values from run to run. (The stack is deliberately NOT scribbled: the original reads an
+/// uninitialised local in `png_init_read_transformations` for some palette+bg+tRNS inputs and segfaults on a wild
+/// value; whether such a mismatch is a process-state artefact is decided by the fresh-process replay instead.)
 fn read_session_perturbed(v: Variant, case: &ReadCase, k: usize) -> String {
-    std::thread::scope(|sc| {
-        std::thread::Builder::new()
-            .stack_size(16 << 20)
-            .spawn_scoped(sc, || {
-                scramble_heap(k);
-                scribble_stack(k as u8 * 7 + 1);
-                read_session(v, case)
-            })
-            .expect("spawn")
-            .join()
-            .expect("C session thread")
-    })
-}
-
-#[inline(never)]
-fn scribble_stack(pattern: u8) {
-    let mut buf = [0u8; 1 << 18];
-    for (i, b) in buf.iter_mut().enumerate() {
-        *b = pattern.wrapping_add(i as u8);
-    }
-    std::hint::black_box(&mut buf);
+    scramble_heap(k);
+    read_session(v, case)
 }
 
 /// Fills and frees heap blocks of assorted sizes with a pattern depending on `k`, so that a later uninitialised
@@ -1043,6 +1029,7 @@ pub fn cli(default_seed: u64, default_count: u64, env_overrides: bool) -> i32 {
             }
             "--corpus" => cfg.corpus = Some(val("--corpus").into()),
             "--case" => cfg.only_case = Some(num(&val("--case"))),
+            "--span" => cfg.case_span = num(&val("--span")),
             "--threads" => cfg.threads = num(&val("--threads")) as usize,
             "--crash-dir" => cfg.crash_dir = val("--crash-dir").into(),
             "--time-limit" => cfg.time_limit = Duration::from_secs(num(&val("--time-limit"))),
@@ -1050,7 +1037,7 @@ pub fn cli(default_seed: u64, default_count: u64, env_overrides: bool) -> i32 {
             "-h" | "--help" => {
                 println!(
                     "usage: png-fuzz [--seed N] [--count N] [--corpus DIR] [--case N] [--threads N] [--crash-dir DIR]\n\
-                     \x20               [--time-limit SECS] [--no-reexec]\n\
+                     \x20               [--time-limit SECS] [--no-reexec] [--span K (with --case: K consecutive cases)]\n\
                      failing mutants are saved to target/fuzz-crashes/"
                 );
                 return 0;
