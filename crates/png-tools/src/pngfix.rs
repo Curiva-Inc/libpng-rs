@@ -299,6 +299,81 @@ fn chunk_type_valid(c: u32) -> bool {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// CLEAR() emulation
+//
+// The C program overwrites every control structure with a deterministic pseudo-random byte sequence (`CLEAR`) when
+// it is initialised and when it is finished, to catch uses of dead/uninitialised memory.  A few paths print
+// fields that were never set (the chunk type of a file shorter than 8 bytes, the zlib header of a zero-length
+// stream), so the *text* of those messages is that sequence.  The generator state is global to the process and
+// advances with every CLEAR; every CLEAR site of the C is mirrored here with the C structure's size
+// (LP64 glibc layout; `jmp_buf` is 312 bytes on aarch64 and 200 on x86_64).
+// ---------------------------------------------------------------------------------------------------------------
+
+const JMP_BUF_SIZE: usize = if cfg!(target_arch = "aarch64") { 312 } else { 200 };
+const SIZEOF_GLOBAL: usize = 96;
+const SIZEOF_IDAT_LIST: usize = 80;
+const SIZEOF_FILE: usize = JMP_BUF_SIZE + 152;
+const OFFSETOF_FILE_TYPE: usize = JMP_BUF_SIZE + 100;
+const SIZEOF_CHUNK: usize = 88;
+const SIZEOF_IDAT: usize = 56;
+const SIZEOF_ZLIB: usize = 216;
+const OFFSETOF_ZLIB_HEADER: usize = 208;
+
+thread_local! {
+    static CLEAR_SEED: std::cell::Cell<[u32; 2]> = const { std::cell::Cell::new([0x1234_5678, 0x9abc_def0]) };
+    /// IDAT_list blocks allocated so far (the global cache): the embedded head block plus malloc'ed ones.
+    static IDAT_NODES: std::cell::Cell<usize> = const { std::cell::Cell::new(1) };
+}
+
+/// `make_random_bytes(clear_seed, ...)` for `size` bytes, optionally returning them.
+// C: pngfix.c:make_random_bytes / clear
+fn clear_impl(size: usize, keep: bool) -> Vec<u8> {
+    let mut seed = CLEAR_SEED.with(|c| c.get());
+    let (mut u0, mut u1) = (seed[0], seed[1]);
+    let mut out = if keep { Vec::with_capacity(size) } else { Vec::new() };
+    for _ in 0..size {
+        let u = ((u0 >> (20 - 8)) ^ ((u1 << 7) | (u0 >> (32 - 7)))) & 0xff;
+        u1 <<= 8;
+        u1 |= u0 >> 24;
+        u0 <<= 8;
+        u0 |= u;
+        if keep {
+            out.push(u as u8);
+        }
+    }
+    seed[0] = u0;
+    seed[1] = u1;
+    CLEAR_SEED.with(|c| c.set(seed));
+    out
+}
+
+/// `CLEAR(object)` of an object of `size` bytes (state advance only).
+fn clear(size: usize) {
+    clear_impl(size, false);
+}
+
+/// `CLEAR(object)` when the garbage is going to be inspected.
+fn clear_bytes(size: usize) -> Vec<u8> {
+    clear_impl(size, true)
+}
+
+/// `IDAT_list_extend` for the block holding entry index `n` (the C allocates and CLEARs a block the first time the
+/// cache has to grow that far).
+fn idat_list_grow_for(n: usize) {
+    // blocks 0..k hold 16, 32, 64, ... entries; entry n lives in block k when 16*(2^k-1) <= n < 16*(2^(k+1)-1)
+    let mut k = 0usize;
+    while n >= 16 * ((1usize << (k + 1)) - 1) {
+        k += 1;
+    }
+    IDAT_NODES.with(|c| {
+        while c.get() <= k {
+            clear(SIZEOF_IDAT_LIST);
+            c.set(c.get() + 1);
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Control information
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -445,8 +520,11 @@ fn strcode(code: i32) -> &'static str {
 
 /// `perror(name)` with the given errno
 fn perror(name: &[u8], errno: i32) {
+    // glibc perror: an empty string prints no prefix
     let mut m = name.to_vec();
-    m.extend_from_slice(b": ");
+    if !name.is_empty() {
+        m.extend_from_slice(b": ");
+    }
     m.extend_from_slice(strerror_code(errno).as_bytes());
     m.push(b'\n');
     stderr_write(&m);
@@ -570,10 +648,10 @@ enum Action {
 
 // C: pngfix.c:pass macros
 fn pass_start_row(pass: u32) -> u32 {
-    ((1 & !pass) << (3 - ((pass + 1) >> 1))) & 7
+    ((1 & !pass) << (3 - (pass >> 1))) & 7
 }
 fn pass_start_col(pass: u32) -> u32 {
-    ((1 & pass) << (3 - (pass >> 1))) & 7
+    ((1 & pass) << (3 - ((pass + 1) >> 1))) & 7
 }
 fn pass_row_shift(pass: u32) -> u32 {
     if pass > 2 {
@@ -599,6 +677,8 @@ fn pass_cols(width: u32, pass: u32) -> u32 {
 impl File {
     // C: pngfix.c:file_init (the open part; returns the status code)
     fn open(global: &Global, file_name: &[u8], out_name: Option<&[u8]>) -> (File, i32) {
+        let garbage = clear_bytes(SIZEOF_FILE); // CLEAR(*file)
+        let gu32 = |off: usize| u32::from_le_bytes([garbage[off], garbage[off + 1], garbage[off + 2], garbage[off + 3]]);
         let mut file = File {
             global: global.clone(),
             file_name: file_name.to_vec(),
@@ -618,33 +698,25 @@ impl File {
             input: None,
             out: None,
             data_pos: 0,
-            length: 0,
-            type_: 0,
-            crc: 0,
+            length: gu32(OFFSETOF_FILE_TYPE - 4),
+            type_: gu32(OFFSETOF_FILE_TYPE),
+            crc: gu32(OFFSETOF_FILE_TYPE + 4),
             read_count: 0,
-            write_count: 0,
+            write_count: gu32(OFFSETOF_FILE_TYPE + 12),
             state: STATE_SIGNATURE,
             chunk: None,
             idat: None,
         };
 
-        match std::fs::File::open(path_of(file_name)) {
+        let mut infile = match std::fs::File::open(path_of(file_name)) {
             Err(e) => {
                 file.read_errno = errno_of(&e);
                 file.status_code |= FILE_ERROR;
                 perror(file_name, file.read_errno);
                 return (file, FILE_ERROR);
             }
-            Ok(mut f) => {
-                let seekable = f.metadata().map(|m| m.is_file()).unwrap_or(false);
-                let mut data = Vec::new();
-                let mut err = None;
-                if let Err(e) = f.read_to_end(&mut data) {
-                    err = Some(errno_of(&e));
-                }
-                file.input = Some(InFile { data, pos: 0, err, seekable });
-            }
-        }
+            Ok(f) => f,
+        };
 
         if let Some(on) = out_name {
             match std::fs::File::create(path_of(on)) {
@@ -652,6 +724,8 @@ impl File {
                     file.write_errno = errno_of(&e);
                     file.status_code |= WRITE_ERROR;
                     perror(on, file.write_errno);
+                    // the input stays open (closed by file_end); nothing is ever read from it
+                    file.input = Some(InFile { data: Vec::new(), pos: 0, err: None, seekable: false });
                     return (file, WRITE_ERROR);
                 }
                 Ok(f) => {
@@ -659,6 +733,16 @@ impl File {
                 }
             }
         }
+
+        // The C reads the input lazily, i.e. after the output file was created (and so truncated, if it is the
+        // same file).
+        let seekable = infile.metadata().map(|m| m.is_file()).unwrap_or(false);
+        let mut data = Vec::new();
+        let mut err = None;
+        if let Err(e) = infile.read_to_end(&mut data) {
+            err = Some(errno_of(&e));
+        }
+        file.input = Some(InFile { data, pos: 0, err, seekable });
 
         (file, 0)
     }
@@ -669,7 +753,7 @@ impl File {
             self.idat_end();
         }
         if self.chunk.is_some() {
-            self.chunk = None;
+            self.chunk_end();
         }
 
         let mut rc = self.status_code;
@@ -688,6 +772,7 @@ impl File {
                 rc |= WRITE_ERROR;
             }
         }
+        clear(SIZEOF_FILE); // CLEAR(*file)
         rc
     }
 
@@ -1011,6 +1096,7 @@ impl File {
     // C: pngfix.c:chunk_init (via the allocator)
     fn chunk_init(&mut self) {
         assert!(self.chunk.is_none());
+        clear(SIZEOF_CHUNK);
         self.chunk = Some(Chunk {
             uncompressed_bytes: [0; 5],
             uncompressed_digits: 0,
@@ -1030,6 +1116,7 @@ impl File {
     fn idat_init(&mut self) {
         assert!(self.chunk.is_none());
         assert!(self.idat.is_none());
+        clear(SIZEOF_IDAT);
         self.chunk_init();
         self.idat = Some(Idat { lengths: Vec::new(), cur: 0, idat_index: 0, idat_length: 0 });
     }
@@ -1037,9 +1124,16 @@ impl File {
     // C: pngfix.c:IDAT_end
     fn idat_end(&mut self) {
         self.idat = None;
+        clear(SIZEOF_IDAT);
         assert!(self.chunk.is_some());
-        self.chunk = None;
+        self.chunk_end();
         self.state = STATE_CHUNKS;
+    }
+
+    // C: pngfix.c:chunk_end
+    fn chunk_end(&mut self) {
+        self.chunk = None;
+        clear(SIZEOF_CHUNK);
     }
 
     // C: pngfix.c:setpos
@@ -1155,6 +1249,7 @@ impl File {
         assert!(self.idat.is_some() && self.chunk.is_some());
 
         let clen = self.chunk.as_ref().expect("chunk").chunk_length;
+        idat_list_grow_for(self.idat.as_ref().expect("idat").lengths.len());
         self.idat.as_mut().expect("idat").lengths.push(clen);
 
         // The type of the next chunk was recorded in the file control structure by the caller.
@@ -1370,7 +1465,7 @@ impl File {
                 if self.process_ztxt_iccp()? {
                     return Ok(Action::Done);
                 }
-                self.chunk = None;
+                self.chunk_end();
                 let p = self.data_pos;
                 self.file_setpos(p)?;
             }
@@ -1378,7 +1473,7 @@ impl File {
                 if self.process_itxt()? {
                     return Ok(Action::Done);
                 }
-                self.chunk = None;
+                self.chunk_end();
                 let p = self.data_pos;
                 self.file_setpos(p)?;
             }
@@ -1677,7 +1772,7 @@ impl File {
                             self.file_setpos(p)?;
 
                             if self.idat.is_none() {
-                                self.chunk = None;
+                                self.chunk_end();
                             } else {
                                 self.idat_end();
                             }
@@ -1807,6 +1902,7 @@ fn max_window_bits(size: &[u16], ndigits: i32) -> i32 {
 impl Zlib {
     // C: pngfix.c:zlib_init
     fn init(file: &File, window_bits: i32, offset: u32) -> (Zlib, bool) {
+        let garbage = clear_bytes(SIZEOF_ZLIB); // CLEAR(*zlib)
         let mut z = Zlib {
             rewrite_offset: offset,
             compressed_bytes: [0; 5],
@@ -1822,7 +1918,7 @@ impl Zlib {
             state: -1,
             rc: 0,
             window_bits,
-            header: [0; 2],
+            header: [garbage[OFFSETOF_ZLIB_HEADER], garbage[OFFSETOF_ZLIB_HEADER + 1]],
         };
 
         match Inflater::new(0) {
@@ -1932,6 +2028,7 @@ impl Zlib {
                 self.message(file, true);
             }
         }
+        clear(SIZEOF_ZLIB); // CLEAR(*zlib)
     }
 
     // C: pngfix.c:zlib_reset
@@ -2347,6 +2444,8 @@ fn cstr(b: &[u8]) -> &[u8] {
 pub fn main_with_args(args: &[Vec<u8>]) -> i32 {
     let prog: &[u8] = args.first().map(|v| v.as_slice()).unwrap_or(b"");
     let mut global = Global::default();
+    clear(SIZEOF_GLOBAL); // global_init: CLEAR(*global)
+    clear(SIZEOF_IDAT_LIST); // IDAT_list_init: CLEAR(*list)
 
     // Output name selection state of the C `main`.
     #[derive(Clone)]

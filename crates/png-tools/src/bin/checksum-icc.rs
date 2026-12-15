@@ -3,7 +3,7 @@
 // C: contrib/tools/checksum-icc.c
 
 use png_tools::cutil::*;
-use rs_zlib::{adler32, crc32};
+use rs_zlib::{adler32, adler32_z, crc32, crc32_z};
 use std::fs::File;
 use std::io::{self, Read};
 
@@ -11,8 +11,10 @@ use std::io::{self, Read};
 // C: checksum-icc.c:read_one_file
 fn read_one_file(ip: &mut dyn Read, name: &[u8]) -> Result<(), i32> {
     let mut length: u64 = 0;
-    let mut a32 = adler32(0, &[]);
-    let mut c32 = crc32(0, &[]);
+    let mut a32 = adler32_z(0, None);
+    let mut c32 = crc32_z(0, None);
+    // NOTE: the C `header` is uninitialised stack memory; for inputs shorter than 132 bytes the header fields
+    // printed from it are indeterminate there (zero here).
     let mut header = [0u8; 132];
 
     let mut chunk = vec![0u8; 1 << 16];
@@ -79,8 +81,11 @@ fn read_one_file(ip: &mut dyn Read, name: &[u8]) -> Result<(), i32> {
 
 /// `perror(name)` + the "read error" line + the `/* ERROR */` marker on stdout.
 fn report_error(name: &[u8], errno: i32, what_for_marker: &[u8]) {
+    // glibc perror: an empty string prints no prefix
     let mut e = name.to_vec();
-    e.extend_from_slice(b": ");
+    if !name.is_empty() {
+        e.extend_from_slice(b": ");
+    }
     e.extend_from_slice(strerror_code(errno).as_bytes());
     e.push(b'\n');
     stderr_write(&e);
