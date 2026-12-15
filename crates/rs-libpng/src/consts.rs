@@ -429,22 +429,36 @@ pub const fn png_pass_start_col(pass: u32) -> u32 {
     ((1 & pass) << (3 - ((pass + 1) >> 1))) & 7
 }
 pub const fn png_pass_row_offset(pass: u32) -> u32 {
-    if pass > 2 { 8 >> ((pass - 1) >> 1) } else { 8 }
+    if pass > 2 {
+        8 >> ((pass - 1) >> 1)
+    } else {
+        8
+    }
 }
 pub const fn png_pass_col_offset(pass: u32) -> u32 {
     1 << ((7 - pass) >> 1)
 }
 pub const fn png_pass_row_shift(pass: u32) -> u32 {
-    if pass > 2 { (8 - pass) >> 1 } else { 3 }
+    if pass > 2 {
+        (8 - pass) >> 1
+    } else {
+        3
+    }
 }
 pub const fn png_pass_col_shift(pass: u32) -> u32 {
-    if pass > 1 { (7 - pass) >> 1 } else { 3 }
+    if pass > 1 {
+        (7 - pass) >> 1
+    } else {
+        3
+    }
 }
 pub const fn png_pass_rows(height: u32, pass: u32) -> u32 {
-    (height + ((1 << png_pass_row_shift(pass)) - 1 - png_pass_start_row(pass))) >> png_pass_row_shift(pass)
+    (height + ((1 << png_pass_row_shift(pass)) - 1 - png_pass_start_row(pass)))
+        >> png_pass_row_shift(pass)
 }
 pub const fn png_pass_cols(width: u32, pass: u32) -> u32 {
-    (width + ((1 << png_pass_col_shift(pass)) - 1 - png_pass_start_col(pass))) >> png_pass_col_shift(pass)
+    (width + ((1 << png_pass_col_shift(pass)) - 1 - png_pass_start_col(pass)))
+        >> png_pass_col_shift(pass)
 }
 
 pub const PNG_PASS_START: [u8; 7] = [0, 4, 0, 2, 0, 1, 0];

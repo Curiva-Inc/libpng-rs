@@ -1077,8 +1077,8 @@ impl Png {
         }
 
         // Now reduce the location to the top-most set bit by removing each least significant bit in turn.
-        while location != (location & location.wrapping_neg()) {
-            location &= !(location & location.wrapping_neg());
+        while location != location.isolate_lowest_one() {
+            location &= !location.isolate_lowest_one();
         }
 
         Ok(location as u8)
@@ -1208,7 +1208,9 @@ impl Png {
             };
             num_chunks = num_chunks_in as u32;
             list = cl
-                .chunks_exact(5)
+                .as_chunks::<5>()
+                .0
+                .iter()
                 .take(num_chunks_in as usize)
                 .map(|c| [c[0], c[1], c[2], c[3], c[4]])
                 .collect();

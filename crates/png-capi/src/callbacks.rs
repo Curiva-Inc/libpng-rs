@@ -4,7 +4,10 @@
 use crate::ffi::*;
 use crate::shim::*;
 use crate::util::nul_terminated;
-use rs_libpng::{ErrorFn, FlushFn, Info, Png, PngError, ProgInfoFn, ProgRowFn, ReadFn, Result, RowInfo, StatusFn, UnknownChunk, UserChunkFn, UserTransformFn, WarnFn, WriteFn};
+use rs_libpng::{
+    ErrorFn, FlushFn, Info, Png, PngError, ProgInfoFn, ProgRowFn, ReadFn, Result, RowInfo,
+    StatusFn, UnknownChunk, UserChunkFn, UserTransformFn, WarnFn, WriteFn,
+};
 use std::os::raw::c_char;
 
 /// The pointer handed to the application's callback. When `png` is the core struct embedded in the `PngS` that `p`
@@ -20,10 +23,16 @@ fn derive(png: &mut Png, p: png_structp) -> png_structp {
 }
 
 fn jumped(jv: i32) -> PngError {
-    PngError { message: b"longjmp from user callback".to_vec(), longjmp_val: jv }
+    PngError {
+        message: b"longjmp from user callback".to_vec(),
+        longjmp_val: jv,
+    }
 }
 
-pub fn error_closure(f: unsafe extern "C" fn(png_structp, *const c_char), p: png_structp) -> ErrorFn {
+pub fn error_closure(
+    f: unsafe extern "C" fn(png_structp, *const c_char),
+    p: png_structp,
+) -> ErrorFn {
     Box::new(move |png: &mut Png, msg: &[u8]| -> Option<i32> {
         let cmsg = nul_terminated(msg);
         let pp = derive(png, p);
@@ -38,11 +47,17 @@ pub fn error_closure(f: unsafe extern "C" fn(png_structp, *const c_char), p: png
     })
 }
 
-pub fn warning_closure(f: unsafe extern "C" fn(png_structp, *const c_char), p: png_structp) -> WarnFn {
+pub fn warning_closure(
+    f: unsafe extern "C" fn(png_structp, *const c_char),
+    p: png_structp,
+) -> WarnFn {
     error_closure(f, p)
 }
 
-pub fn read_closure(f: unsafe extern "C" fn(png_structp, *mut u8, usize), p: png_structp) -> ReadFn {
+pub fn read_closure(
+    f: unsafe extern "C" fn(png_structp, *mut u8, usize),
+    p: png_structp,
+) -> ReadFn {
     Box::new(move |png: &mut Png, buf: &mut [u8]| -> Result<()> {
         let pp = derive(png, p);
         let mut jv = 0;
@@ -56,7 +71,10 @@ pub fn read_closure(f: unsafe extern "C" fn(png_structp, *mut u8, usize), p: png
     })
 }
 
-pub fn write_closure(f: unsafe extern "C" fn(png_structp, *mut u8, usize), p: png_structp) -> WriteFn {
+pub fn write_closure(
+    f: unsafe extern "C" fn(png_structp, *mut u8, usize),
+    p: png_structp,
+) -> WriteFn {
     Box::new(move |png: &mut Png, buf: &[u8]| -> Result<()> {
         let pp = derive(png, p);
         let mut jv = 0;
@@ -98,40 +116,62 @@ pub fn status_closure(f: unsafe extern "C" fn(png_structp, u32, i32), p: png_str
     })
 }
 
-pub fn transform_closure(f: unsafe extern "C" fn(png_structp, *mut CRowInfo, *mut u8), p: png_structp) -> UserTransformFn {
-    Box::new(move |png: &mut Png, ri: &mut RowInfo, row: &mut [u8]| -> Result<()> {
-        let mut c = CRowInfo { width: ri.width, rowbytes: ri.rowbytes, color_type: ri.color_type, bit_depth: ri.bit_depth, channels: ri.channels, pixel_depth: ri.pixel_depth };
-        let pp = derive(png, p);
-        let mut jv = 0;
-        // SAFETY: the callback gets the row info and the (writable) row buffer.
-        let j = unsafe { png_rs_call_transform(pp, f, &mut c, row.as_mut_ptr(), &mut jv) };
-        if j != 0 {
-            return Err(jumped(jv));
-        }
-        ri.width = c.width;
-        ri.rowbytes = c.rowbytes;
-        ri.color_type = c.color_type;
-        ri.bit_depth = c.bit_depth;
-        ri.channels = c.channels;
-        ri.pixel_depth = c.pixel_depth;
-        Ok(())
-    })
+pub fn transform_closure(
+    f: unsafe extern "C" fn(png_structp, *mut CRowInfo, *mut u8),
+    p: png_structp,
+) -> UserTransformFn {
+    Box::new(
+        move |png: &mut Png, ri: &mut RowInfo, row: &mut [u8]| -> Result<()> {
+            let mut c = CRowInfo {
+                width: ri.width,
+                rowbytes: ri.rowbytes,
+                color_type: ri.color_type,
+                bit_depth: ri.bit_depth,
+                channels: ri.channels,
+                pixel_depth: ri.pixel_depth,
+            };
+            let pp = derive(png, p);
+            let mut jv = 0;
+            // SAFETY: the callback gets the row info and the (writable) row buffer.
+            let j = unsafe { png_rs_call_transform(pp, f, &mut c, row.as_mut_ptr(), &mut jv) };
+            if j != 0 {
+                return Err(jumped(jv));
+            }
+            ri.width = c.width;
+            ri.rowbytes = c.rowbytes;
+            ri.color_type = c.color_type;
+            ri.bit_depth = c.bit_depth;
+            ri.channels = c.channels;
+            ri.pixel_depth = c.pixel_depth;
+            Ok(())
+        },
+    )
 }
 
-pub fn user_chunk_closure(f: unsafe extern "C" fn(png_structp, *mut CUnknownChunk) -> i32, p: png_structp) -> UserChunkFn {
-    Box::new(move |png: &mut Png, chunk: &mut UnknownChunk| -> Result<i32> {
-        let mut c = CUnknownChunk { name: chunk.name, data: chunk.data.as_mut_ptr(), size: chunk.data.len(), location: chunk.location };
-        let mut ret = 0;
-        let pp = derive(png, p);
-        let mut jv = 0;
-        // SAFETY: the callback gets a C view of the chunk that stays valid for the duration of the call.
-        let j = unsafe { png_rs_call_chunk(pp, f, &mut c, &mut ret, &mut jv) };
-        if j != 0 {
-            return Err(jumped(jv));
-        }
-        chunk.location = c.location;
-        Ok(ret)
-    })
+pub fn user_chunk_closure(
+    f: unsafe extern "C" fn(png_structp, *mut CUnknownChunk) -> i32,
+    p: png_structp,
+) -> UserChunkFn {
+    Box::new(
+        move |png: &mut Png, chunk: &mut UnknownChunk| -> Result<i32> {
+            let mut c = CUnknownChunk {
+                name: chunk.name,
+                data: chunk.data.as_mut_ptr(),
+                size: chunk.data.len(),
+                location: chunk.location,
+            };
+            let mut ret = 0;
+            let pp = derive(png, p);
+            let mut jv = 0;
+            // SAFETY: the callback gets a C view of the chunk that stays valid for the duration of the call.
+            let j = unsafe { png_rs_call_chunk(pp, f, &mut c, &mut ret, &mut jv) };
+            if j != 0 {
+                return Err(jumped(jv));
+            }
+            chunk.location = c.location;
+            Ok(ret)
+        },
+    )
 }
 
 pub fn info_closure(f: unsafe extern "C" fn(png_structp, png_infop), p: png_structp) -> ProgInfoFn {
@@ -151,20 +191,25 @@ pub fn info_closure(f: unsafe extern "C" fn(png_structp, png_infop), p: png_stru
     })
 }
 
-pub fn row_closure(f: unsafe extern "C" fn(png_structp, *mut u8, u32, i32), p: png_structp) -> ProgRowFn {
-    Box::new(move |png: &mut Png, row: Option<&mut [u8]>, num: u32, pass: i32| -> Result<()> {
-        let rp = match row {
-            Some(r) => r.as_mut_ptr(),
-            None => std::ptr::null_mut(),
-        };
-        let pp = derive(png, p);
-        let mut jv = 0;
-        // SAFETY: application row callback; `rp` is NULL or the new row.
-        let j = unsafe { png_rs_call_row(pp, f, rp, num, pass, &mut jv) };
-        if j != 0 {
-            Err(jumped(jv))
-        } else {
-            Ok(())
-        }
-    })
+pub fn row_closure(
+    f: unsafe extern "C" fn(png_structp, *mut u8, u32, i32),
+    p: png_structp,
+) -> ProgRowFn {
+    Box::new(
+        move |png: &mut Png, row: Option<&mut [u8]>, num: u32, pass: i32| -> Result<()> {
+            let rp = match row {
+                Some(r) => r.as_mut_ptr(),
+                None => std::ptr::null_mut(),
+            };
+            let pp = derive(png, p);
+            let mut jv = 0;
+            // SAFETY: application row callback; `rp` is NULL or the new row.
+            let j = unsafe { png_rs_call_row(pp, f, rp, num, pass, &mut jv) };
+            if j != 0 {
+                Err(jumped(jv))
+            } else {
+                Ok(())
+            }
+        },
+    )
 }

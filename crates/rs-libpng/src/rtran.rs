@@ -86,7 +86,9 @@ fn png_div257(v16: u32) -> u32 {
 /// `PNG_COLOR_DIST(c1, c2)`
 #[inline]
 fn png_color_dist(c1: &Color, c2: &Color) -> i32 {
-    (c1.red as i32 - c2.red as i32).abs() + (c1.green as i32 - c2.green as i32).abs() + (c1.blue as i32 - c2.blue as i32).abs()
+    (c1.red as i32 - c2.red as i32).abs()
+        + (c1.green as i32 - c2.green as i32).abs()
+        + (c1.blue as i32 - c2.blue as i32).abs()
 }
 
 /// `translate_gamma_flags`
@@ -469,7 +471,11 @@ impl Png {
                 }
 
                 let qs = |idx: i32| -> i32 {
-                    if idx >= 0 && (idx as usize) < quantize_sort.len() { quantize_sort[idx as usize] as i32 } else { 0 }
+                    if idx >= 0 && (idx as usize) < quantize_sort.len() {
+                        quantize_sort[idx as usize] as i32
+                    } else {
+                        0
+                    }
                 };
 
                 // Swap the palette around, and set up a table, if necessary
@@ -502,9 +508,7 @@ impl Png {
                                 }
                             }
 
-                            let tmp_color = palette[j as usize];
-                            palette[j as usize] = palette[i as usize];
-                            palette[i as usize] = tmp_color;
+                            palette.swap(j as usize, i as usize);
                             // Indicate where the color went
                             self.quantize_index[j as usize] = i as u8;
                             self.quantize_index[i as usize] = j as u8;
@@ -573,7 +577,10 @@ impl Png {
                                 }
                                 t = true;
 
-                                hash[d as usize].push((palette_to_index[i as usize], palette_to_index[j as usize]));
+                                hash[d as usize].push((
+                                    palette_to_index[i as usize],
+                                    palette_to_index[j as usize],
+                                ));
                             }
                             j += 1;
                         }
@@ -591,7 +598,8 @@ impl Png {
                                 let entries = hash[i as usize].clone();
                                 for &(left, right) in entries.iter().rev() {
                                     if (index_to_palette[left as usize] as i32) < num_new_palette
-                                        && (index_to_palette[right as usize] as i32) < num_new_palette
+                                        && (index_to_palette[right as usize] as i32)
+                                            < num_new_palette
                                     {
                                         let (j, next_j) = if (num_new_palette & 0x01) != 0 {
                                             (left as usize, right as usize)
@@ -600,20 +608,24 @@ impl Png {
                                         };
 
                                         num_new_palette -= 1;
-                                        palette[index_to_palette[j] as usize] = palette[num_new_palette as usize];
+                                        palette[index_to_palette[j] as usize] =
+                                            palette[num_new_palette as usize];
                                         if full_quantize == 0 {
                                             for k in 0..num_palette as usize {
                                                 if self.quantize_index[k] == index_to_palette[j] {
-                                                    self.quantize_index[k] = index_to_palette[next_j];
+                                                    self.quantize_index[k] =
+                                                        index_to_palette[next_j];
                                                 }
 
-                                                if self.quantize_index[k] as i32 == num_new_palette {
+                                                if self.quantize_index[k] as i32 == num_new_palette
+                                                {
                                                     self.quantize_index[k] = index_to_palette[j];
                                                 }
                                             }
                                         }
 
-                                        index_to_palette[palette_to_index[num_new_palette as usize] as usize] =
+                                        index_to_palette
+                                            [palette_to_index[num_new_palette as usize] as usize] =
                                             index_to_palette[j];
 
                                         palette_to_index[index_to_palette[j] as usize] =
@@ -661,7 +673,8 @@ impl Png {
         self.num_palette = num_palette as u16;
 
         if full_quantize != 0 {
-            let total_bits = PNG_QUANTIZE_RED_BITS + PNG_QUANTIZE_GREEN_BITS + PNG_QUANTIZE_BLUE_BITS;
+            let total_bits =
+                PNG_QUANTIZE_RED_BITS + PNG_QUANTIZE_GREEN_BITS + PNG_QUANTIZE_BLUE_BITS;
             let num_red: i32 = 1 << PNG_QUANTIZE_RED_BITS;
             let num_green: i32 = 1 << PNG_QUANTIZE_GREEN_BITS;
             let num_blue: i32 = 1 << PNG_QUANTIZE_BLUE_BITS;
@@ -943,21 +956,27 @@ impl Png {
 
         // png_set_background handling - deals with the complexity of whether the background color is in the file
         // format or the screen format in the case where an 'expand' will happen.
-        if (self.transformations & PNG_BACKGROUND_EXPAND) != 0 && (self.transformations & PNG_EXPAND) != 0 {
-            let c = self.palette.get(self.background.index as usize).copied().unwrap_or_default();
+        if (self.transformations & PNG_BACKGROUND_EXPAND) != 0
+            && (self.transformations & PNG_EXPAND) != 0
+        {
+            let c = self
+                .palette
+                .get(self.background.index as usize)
+                .copied()
+                .unwrap_or_default();
             self.background.red = c.red as u16;
             self.background.green = c.green as u16;
             self.background.blue = c.blue as u16;
 
-            if (self.transformations & PNG_INVERT_ALPHA) != 0 {
-                if (self.transformations & PNG_EXPAND_tRNS) == 0 {
-                    // Invert the alpha channel (in tRNS) unless the pixels are going to be expanded, in which case
-                    // leave it for later
-                    let istop = self.num_trans as usize;
-                    for i in 0..istop {
-                        if let Some(a) = self.trans_alpha.get_mut(i) {
-                            *a = 255u8.wrapping_sub(*a);
-                        }
+            if (self.transformations & PNG_INVERT_ALPHA) != 0
+                && (self.transformations & PNG_EXPAND_tRNS) == 0
+            {
+                // Invert the alpha channel (in tRNS) unless the pixels are going to be expanded, in which case
+                // leave it for later
+                let istop = self.num_trans as usize;
+                for i in 0..istop {
+                    if let Some(a) = self.trans_alpha.get_mut(i) {
+                        *a = 255u8.wrapping_sub(*a);
                     }
                 }
             }
@@ -1032,7 +1051,9 @@ impl Png {
 
         // Certain transformations have the effect of preventing other transformations that happen afterward in
         // png_do_read_transformations; resolve the interdependencies here.
-        if (self.transformations & PNG_STRIP_ALPHA) != 0 && (self.transformations & PNG_COMPOSE) == 0 {
+        if (self.transformations & PNG_STRIP_ALPHA) != 0
+            && (self.transformations & PNG_COMPOSE) == 0
+        {
             // Stripping the alpha channel happens immediately after the 'expand' transformations, before all other
             // transformation, so it cancels out the alpha handling. It has the side effect negating the effect of
             // PNG_EXPAND_tRNS too:
@@ -1064,11 +1085,12 @@ impl Png {
         } else if (self.transformations & PNG_COMPOSE) != 0 {
             // PNG_COMPOSE: png_set_background was called with need_expand false, so the color is in the color space
             // of the output or png_set_alpha_mode was called and the color is black.
-            if (self.transformations & PNG_GRAY_TO_RGB) != 0 {
-                if self.background.red == self.background.green && self.background.red == self.background.blue {
-                    self.mode |= PNG_BACKGROUND_IS_GRAY;
-                    self.background.gray = self.background.red;
-                }
+            if (self.transformations & PNG_GRAY_TO_RGB) != 0
+                && self.background.red == self.background.green
+                && self.background.red == self.background.blue
+            {
+                self.mode |= PNG_BACKGROUND_IS_GRAY;
+                self.background.gray = self.background.red;
             }
         }
 
@@ -1111,13 +1133,15 @@ impl Png {
 
         let gamma_tables_needed = (self.transformations & PNG_GAMMA) != 0
             || ((self.transformations & PNG_RGB_TO_GRAY) != 0
-                && (dep::gamma_significant(self.file_gamma) || dep::gamma_significant(self.screen_gamma)))
+                && (dep::gamma_significant(self.file_gamma)
+                    || dep::gamma_significant(self.screen_gamma)))
             || ((self.transformations & PNG_COMPOSE) != 0
                 && (dep::gamma_significant(self.file_gamma)
                     || dep::gamma_significant(self.screen_gamma)
                     || (self.background_gamma_type == PNG_BACKGROUND_GAMMA_UNIQUE as u8
                         && dep::gamma_significant(self.background_gamma))))
-            || ((self.transformations & PNG_ENCODE_ALPHA) != 0 && dep::gamma_significant(self.screen_gamma));
+            || ((self.transformations & PNG_ENCODE_ALPHA) != 0
+                && dep::gamma_significant(self.screen_gamma));
 
         let mut handled_gamma_branch = false;
         if gamma_tables_needed {
@@ -1138,7 +1162,10 @@ impl Png {
                     let mut back_1 = Color::default();
                     let num_palette = self.num_palette as usize;
                     let tbl = |t: &Option<Vec<u8>>, i: u16| -> u8 {
-                        t.as_ref().and_then(|v| v.get(i as usize)).copied().unwrap_or(0)
+                        t.as_ref()
+                            .and_then(|v| v.get(i as usize))
+                            .copied()
+                            .unwrap_or(0)
                     };
                     if self.background_gamma_type == PNG_BACKGROUND_GAMMA_FILE as u8 {
                         back.red = tbl(&self.gamma_table, self.background.red);
@@ -1204,7 +1231,11 @@ impl Png {
                                 Some(p) => p,
                                 None => break,
                             };
-                            let ta = if i < self.num_trans as usize { self.trans_alpha.get(i).copied().unwrap_or(0) } else { 0xff };
+                            let ta = if i < self.num_trans as usize {
+                                self.trans_alpha.get(i).copied().unwrap_or(0)
+                            } else {
+                                0xff
+                            };
                             if i < self.num_trans as usize && ta != 0xff {
                                 if ta == 0 {
                                     *p = back;
@@ -1227,7 +1258,8 @@ impl Png {
                                     // Composite with background color: component = alpha * component + (1 - alpha) *
                                     // background
                                     let mut v = at(gamma_to_1, p.red as usize);
-                                    let mut w = png_composite(v as u32, ta as u32, back_1.red as u32);
+                                    let mut w =
+                                        png_composite(v as u32, ta as u32, back_1.red as u32);
                                     p.red = at(gamma_from_1, w as usize);
 
                                     v = at(gamma_to_1, p.green as usize);
@@ -1277,11 +1309,13 @@ impl Png {
                     let gs_sig = dep::gamma_significant(gs);
 
                     if g_sig {
-                        self.background_1.gray = dep::gamma_correct(self, self.background.gray as u32, g);
+                        self.background_1.gray =
+                            dep::gamma_correct(self, self.background.gray as u32, g);
                     }
 
                     if gs_sig {
-                        self.background.gray = dep::gamma_correct(self, self.background.gray as u32, gs);
+                        self.background.gray =
+                            dep::gamma_correct(self, self.background.gray as u32, gs);
                     }
 
                     if self.background.red != self.background.green
@@ -1290,15 +1324,21 @@ impl Png {
                     {
                         // RGB or RGBA with color background
                         if g_sig {
-                            self.background_1.red = dep::gamma_correct(self, self.background.red as u32, g);
-                            self.background_1.green = dep::gamma_correct(self, self.background.green as u32, g);
-                            self.background_1.blue = dep::gamma_correct(self, self.background.blue as u32, g);
+                            self.background_1.red =
+                                dep::gamma_correct(self, self.background.red as u32, g);
+                            self.background_1.green =
+                                dep::gamma_correct(self, self.background.green as u32, g);
+                            self.background_1.blue =
+                                dep::gamma_correct(self, self.background.blue as u32, g);
                         }
 
                         if gs_sig {
-                            self.background.red = dep::gamma_correct(self, self.background.red as u32, gs);
-                            self.background.green = dep::gamma_correct(self, self.background.green as u32, gs);
-                            self.background.blue = dep::gamma_correct(self, self.background.blue as u32, gs);
+                            self.background.red =
+                                dep::gamma_correct(self, self.background.red as u32, gs);
+                            self.background.green =
+                                dep::gamma_correct(self, self.background.green as u32, gs);
+                            self.background.blue =
+                                dep::gamma_correct(self, self.background.blue as u32, gs);
                         }
                     } else {
                         // GRAY, GRAY ALPHA, RGB, or RGBA with gray background
@@ -1416,10 +1456,15 @@ impl Png {
     /// Modify the info structure to reflect the transformations.
     // C: pngrtran.c:png_read_transform_info
     pub fn read_transform_info(&mut self, info: &mut Info) -> Result<()> {
-        if info.color_type == PNG_COLOR_TYPE_PALETTE && !info.palette.is_empty() && !self.palette.is_empty() {
+        if info.color_type == PNG_COLOR_TYPE_PALETTE
+            && !info.palette.is_empty()
+            && !self.palette.is_empty()
+        {
             // Sync info_ptr->palette with png_ptr->palette, which may have been modified by
             // png_init_read_transformations (e.g. for gamma correction or background compositing).
-            let n = (PNG_MAX_PALETTE_LENGTH as usize).min(info.palette.len()).min(self.palette.len());
+            let n = (PNG_MAX_PALETTE_LENGTH as usize)
+                .min(info.palette.len())
+                .min(self.palette.len());
             info.palette[..n].copy_from_slice(&self.palette[..n]);
         }
 
@@ -1439,10 +1484,8 @@ impl Png {
                     return Err(self.error("Palette is NULL in indexed image"));
                 }
             } else {
-                if self.num_trans != 0 {
-                    if (self.transformations & PNG_EXPAND_tRNS) != 0 {
-                        info.color_type |= PNG_COLOR_MASK_ALPHA;
-                    }
+                if self.num_trans != 0 && (self.transformations & PNG_EXPAND_tRNS) != 0 {
+                    info.color_type |= PNG_COLOR_MASK_ALPHA;
                 }
                 if info.bit_depth < 8 {
                     info.bit_depth = 8;
@@ -1480,13 +1523,13 @@ impl Png {
             info.color_type &= !PNG_COLOR_MASK_COLOR;
         }
 
-        if (self.transformations & PNG_QUANTIZE) != 0 {
-            if (info.color_type == PNG_COLOR_TYPE_RGB || info.color_type == PNG_COLOR_TYPE_RGB_ALPHA)
-                && !self.palette_lookup.is_empty()
-                && info.bit_depth == 8
-            {
-                info.color_type = PNG_COLOR_TYPE_PALETTE;
-            }
+        if (self.transformations & PNG_QUANTIZE) != 0
+            && (info.color_type == PNG_COLOR_TYPE_RGB
+                || info.color_type == PNG_COLOR_TYPE_RGB_ALPHA)
+            && !self.palette_lookup.is_empty()
+            && info.bit_depth == 8
+        {
+            info.color_type = PNG_COLOR_TYPE_PALETTE;
         }
 
         if (self.transformations & PNG_EXPAND_16) != 0
@@ -1563,11 +1606,17 @@ impl Png {
     }
 
     /// `buf` is `png_ptr->big_row_buf`; `row_buf` is `buf[ROW_OFF..]` and the pixels start at `buf[ROW_OFF + 1]`.
-    fn do_read_transformations_buf(&mut self, row_info: &mut RowInfo, buf: &mut [u8]) -> Result<()> {
+    fn do_read_transformations_buf(
+        &mut self,
+        row_info: &mut RowInfo,
+        buf: &mut [u8],
+    ) -> Result<()> {
         const P: usize = ROW_OFF + 1;
 
         // PNG_FLAG_DETECT_UNINITIALIZED was added in 1.5.4.
-        if (self.flags & PNG_FLAG_DETECT_UNINITIALIZED) != 0 && (self.flags & PNG_FLAG_ROW_INIT) == 0 {
+        if (self.flags & PNG_FLAG_DETECT_UNINITIALIZED) != 0
+            && (self.flags & PNG_FLAG_ROW_INIT) == 0
+        {
             // Application has failed to call either png_read_start_image() or png_read_update_info() after
             // setting transforms that expand pixels.
             return Err(self.error("Uninitialized row"));
@@ -1594,9 +1643,14 @@ impl Png {
 
         if (self.transformations & PNG_STRIP_ALPHA) != 0
             && (self.transformations & PNG_COMPOSE) == 0
-            && (row_info.color_type == PNG_COLOR_TYPE_RGB_ALPHA || row_info.color_type == PNG_COLOR_TYPE_GRAY_ALPHA)
+            && (row_info.color_type == PNG_COLOR_TYPE_RGB_ALPHA
+                || row_info.color_type == PNG_COLOR_TYPE_GRAY_ALPHA)
         {
-            crate::trans::do_strip_channel(row_info, &mut buf[P..], 0 /* at_start == false, because SWAP_ALPHA happens later */);
+            crate::trans::do_strip_channel(
+                row_info,
+                &mut buf[P..],
+                0, /* at_start == false, because SWAP_ALPHA happens later */
+            );
         }
 
         if (self.transformations & PNG_RGB_TO_GRAY) != 0 {
@@ -1615,7 +1669,9 @@ impl Png {
         }
 
         // If gray -> RGB, do so now only if background is non-gray; else do later for performance reasons
-        if (self.transformations & PNG_GRAY_TO_RGB) != 0 && (self.mode & PNG_BACKGROUND_IS_GRAY) == 0 {
+        if (self.transformations & PNG_GRAY_TO_RGB) != 0
+            && (self.mode & PNG_BACKGROUND_IS_GRAY) == 0
+        {
             do_gray_to_rgb(row_info, &mut buf[P..]);
         }
 
@@ -1638,12 +1694,19 @@ impl Png {
 
         if (self.transformations & PNG_STRIP_ALPHA) != 0
             && (self.transformations & PNG_COMPOSE) != 0
-            && (row_info.color_type == PNG_COLOR_TYPE_RGB_ALPHA || row_info.color_type == PNG_COLOR_TYPE_GRAY_ALPHA)
+            && (row_info.color_type == PNG_COLOR_TYPE_RGB_ALPHA
+                || row_info.color_type == PNG_COLOR_TYPE_GRAY_ALPHA)
         {
-            crate::trans::do_strip_channel(row_info, &mut buf[P..], 0 /* at_start == false, because SWAP_ALPHA happens later */);
+            crate::trans::do_strip_channel(
+                row_info,
+                &mut buf[P..],
+                0, /* at_start == false, because SWAP_ALPHA happens later */
+            );
         }
 
-        if (self.transformations & PNG_ENCODE_ALPHA) != 0 && (row_info.color_type & PNG_COLOR_MASK_ALPHA) != 0 {
+        if (self.transformations & PNG_ENCODE_ALPHA) != 0
+            && (row_info.color_type & PNG_COLOR_MASK_ALPHA) != 0
+        {
             do_encode_alpha(row_info, &mut buf[P..], self);
         }
 
@@ -1658,7 +1721,12 @@ impl Png {
         }
 
         if (self.transformations & PNG_QUANTIZE) != 0 {
-            do_quantize(row_info, &mut buf[P..], &self.palette_lookup, &self.quantize_index);
+            do_quantize(
+                row_info,
+                &mut buf[P..],
+                &self.palette_lookup,
+                &self.quantize_index,
+            );
         }
 
         // Do the expansion now, after all the arithmetic has been done.
@@ -1667,7 +1735,9 @@ impl Png {
         }
 
         // NOTE: moved here in 1.5.4 (from much later in this list.)
-        if (self.transformations & PNG_GRAY_TO_RGB) != 0 && (self.mode & PNG_BACKGROUND_IS_GRAY) != 0 {
+        if (self.transformations & PNG_GRAY_TO_RGB) != 0
+            && (self.mode & PNG_BACKGROUND_IS_GRAY) != 0
+        {
             do_gray_to_rgb(row_info, &mut buf[P..]);
         }
 
@@ -1690,7 +1760,12 @@ impl Png {
         // Added at libpng-1.5.10
         if row_info.color_type == PNG_COLOR_TYPE_PALETTE && self.num_palette_max >= 0 {
             let mut max = self.num_palette_max;
-            crate::trans::check_palette_indexes(self.num_palette, &mut max, row_info, &buf[ROW_OFF..]);
+            crate::trans::check_palette_indexes(
+                self.num_palette,
+                &mut max,
+                row_info,
+                &buf[ROW_OFF..],
+            );
             self.num_palette_max = max;
         }
 
@@ -1734,7 +1809,8 @@ impl Png {
             }
             row_info.pixel_depth = row_info.bit_depth.wrapping_mul(row_info.channels);
 
-            row_info.rowbytes = png_rowbytes(row_info.pixel_depth as usize, row_info.width as usize);
+            row_info.rowbytes =
+                png_rowbytes(row_info.pixel_depth as usize, row_info.width as usize);
         }
         Ok(())
     }
@@ -1778,7 +1854,10 @@ fn g8(t: &[u8], i: usize) -> u8 {
 #[inline]
 fn t16(t: &[Vec<u16>], shift: i32, lo: u8, hi: u8) -> u16 {
     let idx = (lo as u32).checked_shr(shift as u32).unwrap_or(0) as usize;
-    t.get(idx).and_then(|r| r.get(hi as usize)).copied().unwrap_or(0)
+    t.get(idx)
+        .and_then(|r| r.get(hi as usize))
+        .copied()
+        .unwrap_or(0)
 }
 
 #[inline]
@@ -2202,7 +2281,8 @@ pub fn do_read_filler(row_info: &mut RowInfo, row: &mut [u8], filler: u32, flags
                 row_info.rowbytes = rw * 4;
             }
         }
-    } // COLOR_TYPE == GRAY
+    }
+    // COLOR_TYPE == GRAY
     else if row_info.color_type == PNG_COLOR_TYPE_RGB {
         if row_info.bit_depth == 8 {
             if (flags & PNG_FLAG_FILLER_AFTER) != 0 {
@@ -2353,7 +2433,9 @@ pub fn do_gray_to_rgb(row_info: &mut RowInfo, row: &mut [u8]) {
 pub fn do_rgb_to_gray(png: &Png, row_info: &mut RowInfo, row: &mut [u8]) -> i32 {
     let mut rgb_error = 0i32;
 
-    if (row_info.color_type & PNG_COLOR_MASK_PALETTE) == 0 && (row_info.color_type & PNG_COLOR_MASK_COLOR) != 0 {
+    if (row_info.color_type & PNG_COLOR_MASK_PALETTE) == 0
+        && (row_info.color_type & PNG_COLOR_MASK_COLOR) != 0
+    {
         let rc = png.rgb_to_gray_red_coeff as u32;
         let gc = png.rgb_to_gray_green_coeff as u32;
         let bc = 32768u32.wrapping_sub(rc).wrapping_sub(gc);
@@ -2362,7 +2444,9 @@ pub fn do_rgb_to_gray(png: &Png, row_info: &mut RowInfo, row: &mut [u8]) -> i32 
 
         if row_info.bit_depth == 8 {
             // Notice that gamma to/from 1 are not necessarily inverses (if there is an overall gamma correction).
-            if let (Some(gamma_from_1), Some(gamma_to_1)) = (png.gamma_from_1.as_deref(), png.gamma_to_1.as_deref()) {
+            if let (Some(gamma_from_1), Some(gamma_to_1)) =
+                (png.gamma_from_1.as_deref(), png.gamma_to_1.as_deref())
+            {
                 let mut sp = 0usize;
                 let mut dp = 0usize;
 
@@ -2463,21 +2547,46 @@ pub fn do_rgb_to_gray(png: &Png, row_info: &mut RowInfo, row: &mut [u8]) -> i32 
                     let w: u16;
                     if red == green && red == blue {
                         if let Some(gamma_16_table) = png.gamma_16_table.as_deref() {
-                            w = t16(gamma_16_table, gamma_shift, (red & 0xff) as u8, (red >> 8) as u8);
+                            w = t16(
+                                gamma_16_table,
+                                gamma_shift,
+                                (red & 0xff) as u8,
+                                (red >> 8) as u8,
+                            );
                         } else {
                             w = red;
                         }
                     } else {
-                        let red_1 = t16(gamma_16_to_1, gamma_shift, (red & 0xff) as u8, (red >> 8) as u8);
-                        let green_1 = t16(gamma_16_to_1, gamma_shift, (green & 0xff) as u8, (green >> 8) as u8);
-                        let blue_1 = t16(gamma_16_to_1, gamma_shift, (blue & 0xff) as u8, (blue >> 8) as u8);
+                        let red_1 = t16(
+                            gamma_16_to_1,
+                            gamma_shift,
+                            (red & 0xff) as u8,
+                            (red >> 8) as u8,
+                        );
+                        let green_1 = t16(
+                            gamma_16_to_1,
+                            gamma_shift,
+                            (green & 0xff) as u8,
+                            (green >> 8) as u8,
+                        );
+                        let blue_1 = t16(
+                            gamma_16_to_1,
+                            gamma_shift,
+                            (blue & 0xff) as u8,
+                            (blue >> 8) as u8,
+                        );
                         let gray16 = ((rc
                             .wrapping_mul(red_1 as u32)
                             .wrapping_add(gc.wrapping_mul(green_1 as u32))
                             .wrapping_add(bc.wrapping_mul(blue_1 as u32))
                             .wrapping_add(16384))
                             >> 15) as u16;
-                        w = t16(gamma_16_from_1, gamma_shift, (gray16 & 0xff) as u8, (gray16 >> 8) as u8);
+                        w = t16(
+                            gamma_16_from_1,
+                            gamma_shift,
+                            (gray16 & 0xff) as u8,
+                            (gray16 >> 8) as u8,
+                        );
                         rgb_error |= 1;
                     }
 
@@ -2601,7 +2710,10 @@ pub fn do_compose(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
                             } else {
                                 let p: u32 = ((row[sp] >> shift) & 0x03) as u32;
                                 let g: u32 =
-                                    (g8(gamma_table, (p | (p << 2) | (p << 4) | (p << 6)) as usize) as u32 >> 6) & 0x03;
+                                    (g8(gamma_table, (p | (p << 2) | (p << 4) | (p << 6)) as usize)
+                                        as u32
+                                        >> 6)
+                                        & 0x03;
                                 let mut tmp: u32 = row[sp] as u32 & (0x3f3fu32 >> (6 - shift));
                                 tmp |= g << shift;
                                 row[sp] = (tmp & 0xff) as u8;
@@ -2644,7 +2756,8 @@ pub fn do_compose(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
                                 row[sp] = (tmp & 0xff) as u8;
                             } else {
                                 let p: u32 = ((row[sp] >> shift) & 0x0f) as u32;
-                                let g: u32 = (g8(gamma_table, (p | (p << 4)) as usize) as u32 >> 4) & 0x0f;
+                                let g: u32 =
+                                    (g8(gamma_table, (p | (p << 4)) as usize) as u32 >> 4) & 0x0f;
                                 let mut tmp: u32 = row[sp] as u32 & (0x0f0fu32 >> (4 - shift));
                                 tmp |= g << shift;
                                 row[sp] = (tmp & 0xff) as u8;
@@ -2731,7 +2844,10 @@ pub fn do_compose(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
                 let mut sp = 0usize;
                 if let Some(gamma_table) = gamma_table {
                     for _ in 0..row_width {
-                        if row[sp] as u16 == tc.red && row[sp + 1] as u16 == tc.green && row[sp + 2] as u16 == tc.blue {
+                        if row[sp] as u16 == tc.red
+                            && row[sp + 1] as u16 == tc.green
+                            && row[sp + 2] as u16 == tc.blue
+                        {
                             row[sp] = bg.red as u8;
                             row[sp + 1] = bg.green as u8;
                             row[sp + 2] = bg.blue as u8;
@@ -2744,7 +2860,10 @@ pub fn do_compose(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
                     }
                 } else {
                     for _ in 0..row_width {
-                        if row[sp] as u16 == tc.red && row[sp + 1] as u16 == tc.green && row[sp + 2] as u16 == tc.blue {
+                        if row[sp] as u16 == tc.red
+                            && row[sp + 1] as u16 == tc.green
+                            && row[sp + 2] as u16 == tc.blue
+                        {
                             row[sp] = bg.red as u8;
                             row[sp + 1] = bg.green as u8;
                             row[sp + 2] = bg.blue as u8;
@@ -2798,7 +2917,9 @@ pub fn do_compose(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
         PNG_COLOR_TYPE_GRAY_ALPHA => {
             if row_info.bit_depth == 8 {
                 let mut sp = 0usize;
-                if let (Some(gamma_to_1), Some(gamma_from_1), Some(gamma_table)) = (gamma_to_1, gamma_from_1, gamma_table) {
+                if let (Some(gamma_to_1), Some(gamma_from_1), Some(gamma_table)) =
+                    (gamma_to_1, gamma_from_1, gamma_table)
+                {
                     for _ in 0..row_width {
                         let a = row[sp + 1] as u16;
 
@@ -2850,7 +2971,12 @@ pub fn do_compose(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
                             let w = if optimize {
                                 v
                             } else {
-                                t16(gamma_16_from_1, gamma_shift, (v & 0xff) as u8, (v >> 8) as u8)
+                                t16(
+                                    gamma_16_from_1,
+                                    gamma_shift,
+                                    (v & 0xff) as u8,
+                                    (v >> 8) as u8,
+                                )
                             };
                             wr16(row, sp, w);
                         }
@@ -2876,7 +3002,9 @@ pub fn do_compose(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
         PNG_COLOR_TYPE_RGB_ALPHA => {
             if row_info.bit_depth == 8 {
                 let mut sp = 0usize;
-                if let (Some(gamma_to_1), Some(gamma_from_1), Some(gamma_table)) = (gamma_to_1, gamma_from_1, gamma_table) {
+                if let (Some(gamma_to_1), Some(gamma_from_1), Some(gamma_table)) =
+                    (gamma_to_1, gamma_from_1, gamma_table)
+                {
                     for _ in 0..row_width {
                         let a = row[sp + 3];
 
@@ -2923,8 +3051,10 @@ pub fn do_compose(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
                             row[sp + 2] = bg.blue as u8;
                         } else if a < 0xff {
                             row[sp] = png_composite(row[sp] as u32, a as u32, bg.red as u32);
-                            row[sp + 1] = png_composite(row[sp + 1] as u32, a as u32, bg.green as u32);
-                            row[sp + 2] = png_composite(row[sp + 2] as u32, a as u32, bg.blue as u32);
+                            row[sp + 1] =
+                                png_composite(row[sp + 1] as u32, a as u32, bg.green as u32);
+                            row[sp + 2] =
+                                png_composite(row[sp + 2] as u32, a as u32, bg.blue as u32);
                         }
                         sp += 4;
                     }
@@ -2956,21 +3086,36 @@ pub fn do_compose(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
                             let mut v = t16(gamma_16_to_1, gamma_shift, row[sp + 1], row[sp]);
                             let mut w = png_composite_16(v as u32, a as u32, bg1.red as u32);
                             if !optimize {
-                                w = t16(gamma_16_from_1, gamma_shift, (w & 0xff) as u8, (w >> 8) as u8);
+                                w = t16(
+                                    gamma_16_from_1,
+                                    gamma_shift,
+                                    (w & 0xff) as u8,
+                                    (w >> 8) as u8,
+                                );
                             }
                             wr16(row, sp, w);
 
                             v = t16(gamma_16_to_1, gamma_shift, row[sp + 3], row[sp + 2]);
                             w = png_composite_16(v as u32, a as u32, bg1.green as u32);
                             if !optimize {
-                                w = t16(gamma_16_from_1, gamma_shift, (w & 0xff) as u8, (w >> 8) as u8);
+                                w = t16(
+                                    gamma_16_from_1,
+                                    gamma_shift,
+                                    (w & 0xff) as u8,
+                                    (w >> 8) as u8,
+                                );
                             }
                             wr16(row, sp + 2, w);
 
                             v = t16(gamma_16_to_1, gamma_shift, row[sp + 5], row[sp + 4]);
                             w = png_composite_16(v as u32, a as u32, bg1.blue as u32);
                             if !optimize {
-                                w = t16(gamma_16_from_1, gamma_shift, (w & 0xff) as u8, (w >> 8) as u8);
+                                w = t16(
+                                    gamma_16_from_1,
+                                    gamma_shift,
+                                    (w & 0xff) as u8,
+                                    (w >> 8) as u8,
+                                );
                             }
                             wr16(row, sp + 4, w);
                         }
@@ -3011,6 +3156,8 @@ pub fn do_compose(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
 /// Gamma correct the image, avoiding the alpha channel.  Make sure you do this after you deal with the transparency
 /// issue on grayscale or RGB images.
 // C: pngrtran.c:png_do_gamma
+// line-by-line port of the C row transform: sp/dp mirror the C pointer walks (dp advances conditionally).
+#[allow(clippy::explicit_counter_loop)]
 pub fn do_gamma(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
     let gamma_table = png.gamma_table.as_deref();
     let gamma_16_table = png.gamma_16_table.as_deref();
@@ -3018,7 +3165,9 @@ pub fn do_gamma(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
 
     let row_width = row_info.width;
 
-    if (row_info.bit_depth <= 8 && gamma_table.is_some()) || (row_info.bit_depth == 16 && gamma_16_table.is_some()) {
+    if (row_info.bit_depth <= 8 && gamma_table.is_some())
+        || (row_info.bit_depth == 16 && gamma_16_table.is_some())
+    {
         let gt = gamma_table.unwrap_or(&[]);
         let gt16 = gamma_16_table.unwrap_or(&[]);
         match row_info.color_type {
@@ -3111,7 +3260,8 @@ pub fn do_gamma(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
                         row[sp] = (((g8(gt, a | (a >> 2) | (a >> 4) | (a >> 6)) as i32) & 0xc0)
                             | (((g8(gt, (b << 2) | b | (b >> 2) | (b >> 4)) as i32) >> 2) & 0x30)
                             | (((g8(gt, (c << 4) | (c << 2) | c | (c >> 2)) as i32) >> 4) & 0x0c)
-                            | ((g8(gt, (d << 6) | (d << 4) | (d << 2) | d) as i32) >> 6)) as u8;
+                            | ((g8(gt, (d << 6) | (d << 4) | (d << 2) | d) as i32) >> 6))
+                            as u8;
                         sp += 1;
                         i = i.wrapping_add(4);
                     }
@@ -3124,7 +3274,8 @@ pub fn do_gamma(row_info: &mut RowInfo, row: &mut [u8], png: &Png) {
                         let msb = (row[sp] & 0xf0) as usize;
                         let lsb = (row[sp] & 0x0f) as usize;
 
-                        row[sp] = (((g8(gt, msb | (msb >> 4)) as i32) & 0xf0) | ((g8(gt, (lsb << 4) | lsb) as i32) >> 4))
+                        row[sp] = (((g8(gt, msb | (msb >> 4)) as i32) & 0xf0)
+                            | ((g8(gt, (lsb << 4) | lsb) as i32) >> 4))
                             as u8;
                         sp += 1;
                         i = i.wrapping_add(2);
@@ -3159,7 +3310,11 @@ pub fn do_encode_alpha(row_info: &mut RowInfo, row: &mut [u8], png: &mut Png) {
     if (row_info.color_type & PNG_COLOR_MASK_ALPHA) != 0 {
         if row_info.bit_depth == 8 {
             if let Some(table) = png.gamma_from_1.as_deref() {
-                let step: usize = if (row_info.color_type & PNG_COLOR_MASK_COLOR) != 0 { 4 } else { 2 };
+                let step: usize = if (row_info.color_type & PNG_COLOR_MASK_COLOR) != 0 {
+                    4
+                } else {
+                    2
+                };
 
                 // The alpha channel is the last component:
                 let mut r = step - 1;
@@ -3176,7 +3331,11 @@ pub fn do_encode_alpha(row_info: &mut RowInfo, row: &mut [u8], png: &mut Png) {
             let gamma_shift = png.gamma_shift;
 
             if let Some(table) = png.gamma_16_from_1.as_deref() {
-                let step: usize = if (row_info.color_type & PNG_COLOR_MASK_COLOR) != 0 { 8 } else { 4 };
+                let step: usize = if (row_info.color_type & PNG_COLOR_MASK_COLOR) != 0 {
+                    8
+                } else {
+                    4
+                };
 
                 // The alpha channel is the last component:
                 let mut r = step - 2;
@@ -3239,7 +3398,8 @@ pub fn do_expand_palette(
                 2 => {
                     let mut sp = (row_width.wrapping_sub(1) >> 2) as usize;
                     let mut dp = rw.wrapping_sub(1);
-                    let mut shift: i32 = ((3u32.wrapping_sub(row_width.wrapping_add(3) & 0x03)) << 1) as i32;
+                    let mut shift: i32 =
+                        ((3u32.wrapping_sub(row_width.wrapping_add(3) & 0x03)) << 1) as i32;
                     for _ in 0..row_width {
                         let value = (row[sp] >> shift) & 0x03;
                         row[dp] = value;
@@ -3365,7 +3525,8 @@ pub fn do_expand(row_info: &mut RowInfo, row: &mut [u8], trans_color: Option<&Co
                     gray = (gray & 0x03) * 0x55;
                     let mut sp = (row_width.wrapping_sub(1) >> 2) as usize;
                     let mut dp = rw.wrapping_sub(1);
-                    let mut shift: i32 = ((3u32.wrapping_sub(row_width.wrapping_add(3) & 0x03)) << 1) as i32;
+                    let mut shift: i32 =
+                        ((3u32.wrapping_sub(row_width.wrapping_add(3) & 0x03)) << 1) as i32;
                     for _ in 0..row_width {
                         let value = ((row[sp] >> shift) & 0x03) as i32;
                         row[dp] = (value | (value << 2) | (value << 4) | (value << 6)) as u8;
@@ -3383,7 +3544,8 @@ pub fn do_expand(row_info: &mut RowInfo, row: &mut [u8], trans_color: Option<&Co
                     gray = (gray & 0x0f) * 0x11;
                     let mut sp = (row_width.wrapping_sub(1) >> 1) as usize;
                     let mut dp = rw.wrapping_sub(1);
-                    let mut shift: i32 = ((1u32.wrapping_sub(row_width.wrapping_add(1) & 0x01)) << 2) as i32;
+                    let mut shift: i32 =
+                        ((1u32.wrapping_sub(row_width.wrapping_add(1) & 0x01)) << 2) as i32;
                     for _ in 0..row_width {
                         let value = ((row[sp] >> shift) & 0x0f) as i32;
                         row[dp] = (value | (value << 4)) as u8;
@@ -3427,7 +3589,9 @@ pub fn do_expand(row_info: &mut RowInfo, row: &mut [u8], trans_color: Option<&Co
                 let mut sp = row_info.rowbytes.wrapping_sub(1);
                 let mut dp = (row_info.rowbytes << 1).wrapping_sub(1);
                 for _ in 0..row_width {
-                    if (row[sp - 1] as u32 & 0xff) == gray_high && (row[sp] as u32 & 0xff) == gray_low {
+                    if (row[sp - 1] as u32 & 0xff) == gray_high
+                        && (row[sp] as u32 & 0xff) == gray_low
+                    {
                         wr!(row, dp, 0u8);
                         wr!(row, dp, 0u8);
                     } else {
@@ -3531,12 +3695,20 @@ pub fn do_expand_16(row_info: &mut RowInfo, row: &mut [u8]) {
 fn quantize_index_of(r: i32, g: i32, b: i32) -> usize {
     ((((r >> (8 - PNG_QUANTIZE_RED_BITS)) & ((1 << PNG_QUANTIZE_RED_BITS) - 1))
         << (PNG_QUANTIZE_GREEN_BITS + PNG_QUANTIZE_BLUE_BITS))
-        | (((g >> (8 - PNG_QUANTIZE_GREEN_BITS)) & ((1 << PNG_QUANTIZE_GREEN_BITS) - 1)) << PNG_QUANTIZE_BLUE_BITS)
+        | (((g >> (8 - PNG_QUANTIZE_GREEN_BITS)) & ((1 << PNG_QUANTIZE_GREEN_BITS) - 1))
+            << PNG_QUANTIZE_BLUE_BITS)
         | ((b >> (8 - PNG_QUANTIZE_BLUE_BITS)) & ((1 << PNG_QUANTIZE_BLUE_BITS) - 1))) as usize
 }
 
 // C: pngrtran.c:png_do_quantize
-pub fn do_quantize(row_info: &mut RowInfo, row: &mut [u8], palette_lookup: &[u8], quantize_lookup: &[u8]) {
+// line-by-line port of the C row transform: sp/dp mirror the C pointer walks (dp advances conditionally).
+#[allow(clippy::explicit_counter_loop)]
+pub fn do_quantize(
+    row_info: &mut RowInfo,
+    row: &mut [u8],
+    palette_lookup: &[u8],
+    quantize_lookup: &[u8],
+) {
     let row_width = row_info.width;
 
     if row_info.bit_depth == 8 {

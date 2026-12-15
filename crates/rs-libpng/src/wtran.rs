@@ -4,6 +4,8 @@ use crate::types::*;
 
 /// `png_do_pack`: pack 8-bit-per-pixel gray/palette rows into `bit_depth` bits per pixel.
 // C: pngwtran.c:png_do_pack
+// line-by-line port of png_do_pack: sp/dp mirror the C pointer walks (dp advances conditionally).
+#[allow(clippy::explicit_counter_loop)]
 pub fn do_pack(row_info: &mut RowInfo, row: &mut [u8], bit_depth: u32) {
     if row_info.bit_depth == 8 && row_info.channels == 1 {
         match bit_depth as i32 {
@@ -236,9 +238,7 @@ pub fn do_write_swap_alpha(row_info: &mut RowInfo, row: &mut [u8]) {
             // This converts from AG to GA
             let mut p = 0usize;
             for _ in 0..row_width {
-                let save = row[p];
-                row[p] = row[p + 1];
-                row[p + 1] = save;
+                row.swap(p, p + 1);
                 p += 2;
             }
         } else {
@@ -313,7 +313,11 @@ impl Png {
         r
     }
 
-    fn do_write_transformations_row(&mut self, row_info: &mut RowInfo, row: &mut [u8]) -> Result<()> {
+    fn do_write_transformations_row(
+        &mut self,
+        row_info: &mut RowInfo,
+        row: &mut [u8],
+    ) -> Result<()> {
         if (self.transformations as i32 & PNG_USER_TRANSFORM) != 0 {
             if let Some(mut f) = self.write_user_transform_fn.take() {
                 // User write transform function
@@ -326,7 +330,11 @@ impl Png {
         }
 
         if (self.transformations & PNG_FILLER) != 0 {
-            crate::trans::do_strip_channel(row_info, row, ((self.flags & PNG_FLAG_FILLER_AFTER) == 0) as i32);
+            crate::trans::do_strip_channel(
+                row_info,
+                row,
+                ((self.flags & PNG_FLAG_FILLER_AFTER) == 0) as i32,
+            );
         }
 
         if (self.transformations & PNG_PACKSWAP) != 0 {

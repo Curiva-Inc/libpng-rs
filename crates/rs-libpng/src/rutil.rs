@@ -40,7 +40,10 @@ pub enum HandleResult {
 /// `png_get_uint_32`: big-endian u32 from the first four bytes of `buf`.
 // C: pngrutil.c:png_get_uint_32
 pub fn get_uint_32(buf: &[u8]) -> u32 {
-    (u32::from(buf[0]) << 24) + (u32::from(buf[1]) << 16) + (u32::from(buf[2]) << 8) + u32::from(buf[3])
+    (u32::from(buf[0]) << 24)
+        + (u32::from(buf[1]) << 16)
+        + (u32::from(buf[2]) << 8)
+        + u32::from(buf[3])
 }
 
 /// `png_get_int_32`: big-endian two's complement; `0x80000000` maps to 0 like the C.
@@ -200,7 +203,8 @@ impl Png {
     fn crc_error(&mut self, handle_as_ancillary: bool) -> Result<bool> {
         let mut need_crc = true;
         if handle_as_ancillary || chunk_ancillary(self.chunk_name) {
-            if self.flags & PNG_FLAG_CRC_ANCILLARY_MASK == (PNG_FLAG_CRC_ANCILLARY_USE | PNG_FLAG_CRC_ANCILLARY_NOWARN)
+            if self.flags & PNG_FLAG_CRC_ANCILLARY_MASK
+                == (PNG_FLAG_CRC_ANCILLARY_USE | PNG_FLAG_CRC_ANCILLARY_NOWARN)
             {
                 need_crc = false;
             }
@@ -700,14 +704,20 @@ impl Png {
 
         // Is this a known chunk?  If not there are no checks performed here; png_handle_unknown does the correct
         // checks.  The chunks_seen fields in png_struct are still set.
-        let entry = if chunk_index == PNG_INDEX_UNKNOWN { None } else { Some(&READ_CHUNKS[chunk_index as usize]) };
+        let entry = if chunk_index == PNG_INDEX_UNKNOWN {
+            None
+        } else {
+            Some(&READ_CHUNKS[chunk_index as usize])
+        };
         match entry {
             Some(e) if e.handler.is_some() => {
                 // First check the position.  The first check is historical; the stream must start with IHDR and
                 // anything else causes libpng to give up immediately.
                 if chunk_index != PNG_INDEX_IHDR && self.mode & PNG_HAVE_IHDR == 0 {
                     return Err(self.chunk_error("missing IHDR"));
-                } else if (self.mode & e.pos_before != 0) || (self.mode & e.pos_after != e.pos_after) {
+                } else if (self.mode & e.pos_before != 0)
+                    || (self.mode & e.pos_after != e.pos_after)
+                {
                     // Before all the pos_before chunks, after all the pos_after chunks.
                     errmsg = Some("out of place");
                 } else if !e.multiple && self.file_has_chunk(chunk_index) {
@@ -797,41 +807,55 @@ struct ChunkRule {
     multiple: bool,
 }
 
-const fn rule(handler: Option<Handler>, max_length: u32, min_length: u32, before: u32, after: u32, multiple: u32) -> ChunkRule {
-    ChunkRule { handler, max_length, min_length, pos_before: before, pos_after: after, multiple: multiple != 0 }
+const fn rule(
+    handler: Option<Handler>,
+    max_length: u32,
+    min_length: u32,
+    before: u32,
+    after: u32,
+    multiple: u32,
+) -> ChunkRule {
+    ChunkRule {
+        handler,
+        max_length,
+        min_length,
+        pos_before: before,
+        pos_after: after,
+        multiple: multiple != 0,
+    }
 }
 
 /// `read_chunks[PNG_INDEX_unknown]`
 // C: pngrutil.c:read_chunks
 static READ_CHUNKS: [ChunkRule; 28] = [
-    rule(Some(Png::handle_ihdr), 13, 13, H_IHDR, 0, 0),             // IHDR
-    rule(Some(Png::handle_plte), NO_CHECK, 0, 0, H_IHDR, 1),        // PLTE
-    rule(None, NO_CHECK, 0, A_IDAT, H_IHDR, 1),                     // IDAT (handled by the reader itself)
-    rule(Some(Png::handle_iend), NO_CHECK, 0, 0, A_IDAT, 0),        // IEND
-    rule(None, 8, 8, H_IDAT, H_IHDR, 0),                            // acTL
-    rule(Some(Png::handle_bkgd), 6, 1, H_IDAT, H_IHDR, 0),          // bKGD
-    rule(Some(Png::handle_chrm), 32, 32, H_COL, H_IHDR, 0),         // cHRM
-    rule(Some(Png::handle_cicp), 4, 4, H_COL, H_IHDR, 0),           // cICP
-    rule(Some(Png::handle_clli), 8, 8, H_COL, H_IHDR, 0),           // cLLI
-    rule(Some(Png::handle_exif), LIMIT, 4, 0, H_IHDR, 0),           // eXIf
-    rule(None, 25, 26, 0, H_IHDR, 1),                               // fcTL
-    rule(None, LIMIT, 4, H_IDAT, H_IHDR, 1),                        // fdAT
-    rule(Some(Png::handle_gama), 4, 4, H_COL, H_IHDR, 0),           // gAMA
-    rule(Some(Png::handle_hist), 1024, 0, H_IDAT, H_PLTE, 0),       // hIST
+    rule(Some(Png::handle_ihdr), 13, 13, H_IHDR, 0, 0), // IHDR
+    rule(Some(Png::handle_plte), NO_CHECK, 0, 0, H_IHDR, 1), // PLTE
+    rule(None, NO_CHECK, 0, A_IDAT, H_IHDR, 1),         // IDAT (handled by the reader itself)
+    rule(Some(Png::handle_iend), NO_CHECK, 0, 0, A_IDAT, 0), // IEND
+    rule(None, 8, 8, H_IDAT, H_IHDR, 0),                // acTL
+    rule(Some(Png::handle_bkgd), 6, 1, H_IDAT, H_IHDR, 0), // bKGD
+    rule(Some(Png::handle_chrm), 32, 32, H_COL, H_IHDR, 0), // cHRM
+    rule(Some(Png::handle_cicp), 4, 4, H_COL, H_IHDR, 0), // cICP
+    rule(Some(Png::handle_clli), 8, 8, H_COL, H_IHDR, 0), // cLLI
+    rule(Some(Png::handle_exif), LIMIT, 4, 0, H_IHDR, 0), // eXIf
+    rule(None, 25, 26, 0, H_IHDR, 1),                   // fcTL
+    rule(None, LIMIT, 4, H_IDAT, H_IHDR, 1),            // fdAT
+    rule(Some(Png::handle_gama), 4, 4, H_COL, H_IHDR, 0), // gAMA
+    rule(Some(Png::handle_hist), 1024, 0, H_IDAT, H_PLTE, 0), // hIST
     rule(Some(Png::handle_iccp), NO_CHECK, LK_MIN, H_COL, H_IHDR, 0), // iCCP
-    rule(Some(Png::handle_itxt), NO_CHECK, 6, 0, H_IHDR, 1),        // iTXt
-    rule(Some(Png::handle_mdcv), 24, 24, H_COL, H_IHDR, 0),         // mDCV
-    rule(Some(Png::handle_offs), 9, 9, H_IDAT, H_IHDR, 0),          // oFFs
-    rule(Some(Png::handle_pcal), NO_CHECK, 14, H_IDAT, H_IHDR, 0),  // pCAL
-    rule(Some(Png::handle_phys), 9, 9, H_IDAT, H_IHDR, 0),          // pHYs
-    rule(Some(Png::handle_sbit), 4, 1, H_COL, H_IHDR, 0),           // sBIT
-    rule(Some(Png::handle_scal), LIMIT, 4, H_IDAT, H_IHDR, 0),      // sCAL
-    rule(Some(Png::handle_splt), NO_CHECK, 3, H_IDAT, H_IHDR, 1),   // sPLT
-    rule(Some(Png::handle_srgb), 1, 1, H_COL, H_IHDR, 0),           // sRGB
-    rule(Some(Png::handle_text), NO_CHECK, 2, 0, H_IHDR, 1),        // tEXt
-    rule(Some(Png::handle_time), 7, 7, 0, H_IHDR, 0),               // tIME
-    rule(Some(Png::handle_trns), 256, 0, H_IDAT, H_IHDR, 0),        // tRNS
-    rule(Some(Png::handle_ztxt), LIMIT, LK_MIN, 0, H_IHDR, 1),      // zTXt
+    rule(Some(Png::handle_itxt), NO_CHECK, 6, 0, H_IHDR, 1), // iTXt
+    rule(Some(Png::handle_mdcv), 24, 24, H_COL, H_IHDR, 0), // mDCV
+    rule(Some(Png::handle_offs), 9, 9, H_IDAT, H_IHDR, 0), // oFFs
+    rule(Some(Png::handle_pcal), NO_CHECK, 14, H_IDAT, H_IHDR, 0), // pCAL
+    rule(Some(Png::handle_phys), 9, 9, H_IDAT, H_IHDR, 0), // pHYs
+    rule(Some(Png::handle_sbit), 4, 1, H_COL, H_IHDR, 0), // sBIT
+    rule(Some(Png::handle_scal), LIMIT, 4, H_IDAT, H_IHDR, 0), // sCAL
+    rule(Some(Png::handle_splt), NO_CHECK, 3, H_IDAT, H_IHDR, 1), // sPLT
+    rule(Some(Png::handle_srgb), 1, 1, H_COL, H_IHDR, 0), // sRGB
+    rule(Some(Png::handle_text), NO_CHECK, 2, 0, H_IHDR, 1), // tEXt
+    rule(Some(Png::handle_time), 7, 7, 0, H_IHDR, 0),   // tIME
+    rule(Some(Png::handle_trns), 256, 0, H_IDAT, H_IHDR, 0), // tRNS
+    rule(Some(Png::handle_ztxt), LIMIT, LK_MIN, 0, H_IHDR, 1), // zTXt
 ];
 
 /// `png_chunk_index_from_name`: `PNG_INDEX_<name>` for a known chunk, `PNG_INDEX_UNKNOWN` otherwise.
@@ -869,4 +893,3 @@ fn chunk_index_from_name(chunk_name: u32) -> u32 {
         _ => PNG_INDEX_UNKNOWN,
     }
 }
-

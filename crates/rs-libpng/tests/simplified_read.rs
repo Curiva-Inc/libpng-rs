@@ -86,7 +86,7 @@ fn png_files() -> Vec<PathBuf> {
         for p in ents {
             if p.is_dir() {
                 walk(&p, v);
-            } else if p.extension().map_or(false, |e| e == "png") {
+            } else if p.extension().is_some_and(|e| e == "png") {
                 v.push(p);
             }
         }
@@ -381,10 +381,9 @@ fn edge_lines(files: &[PathBuf]) -> Vec<String> {
         green: 20,
         blue: 30,
     };
-    let fresh = |v: u32| {
-        let mut im = Image::default();
-        im.version = v;
-        im
+    let fresh = |v: u32| Image {
+        version: v,
+        ..Image::default()
     };
     let ver = PNG_IMAGE_VERSION as u32;
     for f in files {

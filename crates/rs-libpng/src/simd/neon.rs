@@ -328,10 +328,18 @@ pub fn init_filter_functions_neon(table: &mut FilterTable, bpp: u32, options: u3
     if bpp == 3 {
         set(table, PNG_FILTER_VALUE_SUB, png_read_filter_row_sub3_neon);
         set(table, PNG_FILTER_VALUE_AVG, png_read_filter_row_avg3_neon);
-        set(table, PNG_FILTER_VALUE_PAETH, png_read_filter_row_paeth3_neon);
+        set(
+            table,
+            PNG_FILTER_VALUE_PAETH,
+            png_read_filter_row_paeth3_neon,
+        );
     } else if bpp == 4 {
         set(table, PNG_FILTER_VALUE_SUB, png_read_filter_row_sub4_neon);
         set(table, PNG_FILTER_VALUE_AVG, png_read_filter_row_avg4_neon);
-        set(table, PNG_FILTER_VALUE_PAETH, png_read_filter_row_paeth4_neon);
+        set(
+            table,
+            PNG_FILTER_VALUE_PAETH,
+            png_read_filter_row_paeth4_neon,
+        );
     }
 }

@@ -29,7 +29,10 @@ fn oracle_dir() -> PathBuf {
     }
     let home = std::env::var("HOME").unwrap_or_default();
     let cand = PathBuf::from(home).join("curiva/libpng-rs/oracle");
-    assert!(cand.join("libpng").join("png.c").exists(), "oracle not found: set LIBPNG_RS_ORACLE");
+    assert!(
+        cand.join("libpng").join("png.c").exists(),
+        "oracle not found: set LIBPNG_RS_ORACLE"
+    );
     cand
 }
 
@@ -41,23 +44,32 @@ fn harness() -> &'static PathBuf {
         let exe = dir.join("write_harness");
         let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/write_c/write_harness.c");
         let stamp_ok = exe.exists()
-            && std::fs::metadata(&exe).unwrap().modified().unwrap() > std::fs::metadata(&src).unwrap().modified().unwrap();
+            && std::fs::metadata(&exe).unwrap().modified().unwrap()
+                > std::fs::metadata(&src).unwrap().modified().unwrap();
         if !stamp_ok {
             let o = oracle_dir();
-            std::fs::copy(o.join("libpng/scripts/pnglibconf.h.prebuilt"), dir.join("pnglibconf.h")).unwrap();
+            std::fs::copy(
+                o.join("libpng/scripts/pnglibconf.h.prebuilt"),
+                dir.join("pnglibconf.h"),
+            )
+            .unwrap();
             let mut cmd = Command::new("gcc");
-            cmd.arg("-O1").arg("-w").arg("-DPNG_ARM_NEON_OPT=0").arg("-DPNG_INTEL_SSE_OPT=0");
-            cmd.arg(format!("-I{}", dir.display())).arg(format!("-I{}", o.join("libpng").display()));
+            cmd.arg("-O1")
+                .arg("-w")
+                .arg("-DPNG_ARM_NEON_OPT=0")
+                .arg("-DPNG_INTEL_SSE_OPT=0");
+            cmd.arg(format!("-I{}", dir.display()))
+                .arg(format!("-I{}", o.join("libpng").display()));
             cmd.arg(format!("-I{}", o.join("zlib").display()));
             for f in [
-                "png", "pngerror", "pngget", "pngmem", "pngread", "pngrio", "pngrtran", "pngrutil", "pngset", "pngtrans",
-                "pngwio", "pngwrite", "pngwtran", "pngwutil",
+                "png", "pngerror", "pngget", "pngmem", "pngread", "pngrio", "pngrtran", "pngrutil",
+                "pngset", "pngtrans", "pngwio", "pngwrite", "pngwtran", "pngwutil",
             ] {
                 cmd.arg(o.join("libpng").join(format!("{f}.c")));
             }
             for f in [
-                "adler32", "compress", "crc32", "deflate", "infback", "inffast", "inflate", "inftrees", "trees", "uncompr",
-                "zutil",
+                "adler32", "compress", "crc32", "deflate", "infback", "inffast", "inflate",
+                "inftrees", "trees", "uncompr", "zutil",
             ] {
                 cmd.arg(o.join("zlib").join(format!("{f}.c")));
             }
@@ -83,7 +95,12 @@ fn run_c(script: &str) -> (Vec<u8>, String) {
         dir.join(format!("{base}.log")),
     );
     std::fs::write(&s, script).unwrap();
-    let st = Command::new(harness()).arg(&s).arg(&o).arg(&l).status().unwrap();
+    let st = Command::new(harness())
+        .arg(&s)
+        .arg(&o)
+        .arg(&l)
+        .status()
+        .unwrap();
     assert!(st.success(), "C harness crashed on script:\n{script}");
     let out = std::fs::read(&o).unwrap_or_default();
     let log = std::fs::read_to_string(&l).unwrap();
@@ -118,10 +135,12 @@ fn gen_rows(h: u32, w: u32, seed: u32, mode: i32, uch: u32, ud: u32, palmod: u32
     let mut rows = Vec::new();
     for y in 0..h {
         let mut r = vec![0u8; 2 * rb + 64];
-        for j in 0..r.len() {
+        for (j, slot) in r.iter_mut().enumerate() {
             let v: u32 = match mode {
                 0 => rng() >> 7,
-                1 => (y.wrapping_mul(3)).wrapping_add((j as u32).wrapping_mul(5)).wrapping_add((rng() >> 9) & 3),
+                1 => (y.wrapping_mul(3))
+                    .wrapping_add((j as u32).wrapping_mul(5))
+                    .wrapping_add((rng() >> 9) & 3),
                 2 => 0x55,
                 3 => (((j as u32 / 7) + y / 3).wrapping_mul(40)) & 255,
                 _ => (y ^ j as u32).wrapping_mul(17),
@@ -130,7 +149,7 @@ fn gen_rows(h: u32, w: u32, seed: u32, mode: i32, uch: u32, ud: u32, palmod: u32
             if palmod != 0 && ud == 8 {
                 v %= palmod;
             }
-            r[j] = v as u8;
+            *slot = v as u8;
         }
         rows.push(r);
     }
@@ -159,11 +178,13 @@ fn run_rust(script: &str) -> (Vec<u8>, String) {
         "1.6.59",
         0,
         Some(Box::new(move |_p, m| {
-            l1.borrow_mut().push_str(&format!("E:{}\n", String::from_utf8_lossy(m)));
+            l1.borrow_mut()
+                .push_str(&format!("E:{}\n", String::from_utf8_lossy(m)));
             Some(1)
         })),
         Some(Box::new(move |_p, m| {
-            l2.borrow_mut().push_str(&format!("W:{}\n", String::from_utf8_lossy(m)));
+            l2.borrow_mut()
+                .push_str(&format!("W:{}\n", String::from_utf8_lossy(m)));
             None
         })),
     )
@@ -192,12 +213,24 @@ fn run_rust(script: &str) -> (Vec<u8>, String) {
         status = 1;
     }
     let mut l = log.borrow().clone();
-    l.push_str(&format!("R:{}\nL:{}\nF:{}\nN:{}\n", status, out.borrow().len(), flushes.get(), nwrites.get()));
+    l.push_str(&format!(
+        "R:{}\nL:{}\nF:{}\nN:{}\n",
+        status,
+        out.borrow().len(),
+        flushes.get(),
+        nwrites.get()
+    ));
     let bytes = out.borrow().clone();
     (bytes, l)
 }
 
-fn interp(png: &mut Png, info: &mut Info, script: &str, log: &Rc<RefCell<String>>, out: &Rc<RefCell<Vec<u8>>>) -> Result<()> {
+fn interp(
+    png: &mut Png,
+    info: &mut Info,
+    script: &str,
+    log: &Rc<RefCell<String>>,
+    out: &Rc<RefCell<Vec<u8>>>,
+) -> Result<()> {
     let (mut w, mut h, mut _ctype, mut _depth) = (0u32, 0u32, 0i32, 8i32);
     let mut rows: Vec<Vec<u8>> = Vec::new();
     for line in script.lines() {
@@ -245,15 +278,33 @@ fn interp(png: &mut Png, info: &mut Info, script: &str, log: &Rc<RefCell<String>
                 png.set_tRNS(info, Some(&a), n, None)?;
             }
             "trns_color" => {
-                let c = Color16 { index: 0, red: u(1) as u16, green: u(2) as u16, blue: u(3) as u16, gray: u(4) as u16 };
+                let c = Color16 {
+                    index: 0,
+                    red: u(1) as u16,
+                    green: u(2) as u16,
+                    blue: u(3) as u16,
+                    gray: u(4) as u16,
+                };
                 png.set_tRNS(info, None, 0, Some(&c))?;
             }
             "bkgd" => {
-                let c = Color16 { index: u(1) as u8, red: u(2) as u16, green: u(3) as u16, blue: u(4) as u16, gray: u(5) as u16 };
+                let c = Color16 {
+                    index: u(1) as u8,
+                    red: u(2) as u16,
+                    green: u(3) as u16,
+                    blue: u(4) as u16,
+                    gray: u(5) as u16,
+                };
                 png.set_bKGD(info, &c);
             }
             "sbit" => {
-                let c = Color8 { red: u(1) as u8, green: u(2) as u8, blue: u(3) as u8, gray: u(4) as u8, alpha: u(5) as u8 };
+                let c = Color8 {
+                    red: u(1) as u8,
+                    green: u(2) as u8,
+                    blue: u(3) as u8,
+                    gray: u(4) as u8,
+                    alpha: u(5) as u8,
+                };
                 png.set_sBIT(info, &c);
             }
             "gama" => png.set_gAMA_fixed(info, i(1)),
@@ -272,27 +323,59 @@ fn interp(png: &mut Png, info: &mut Info, script: &str, log: &Rc<RefCell<String>
             }
             "cicp" => png.set_cICP(info, u(1) as u8, u(2) as u8, u(3) as u8, u(4) as u8),
             "clli" => png.set_cLLI_fixed(info, u(1), u(2))?,
-            "mdcv" => png.set_mDCV_fixed(info, i(1), i(2), i(3), i(4), i(5), i(6), i(7), i(8), u(9), u(10))?,
+            "mdcv" => png.set_mDCV_fixed(
+                info,
+                i(1),
+                i(2),
+                i(3),
+                i(4),
+                i(5),
+                i(6),
+                i(7),
+                i(8),
+                u(9),
+                u(10),
+            )?,
             "exif" => {
                 let n = u(1) as usize;
                 let e: Vec<u8> = (0..n).map(|k| ((k * 11 + 1) & 255) as u8).collect();
                 png.set_eXIf_1(info, &e);
             }
             "hist" => {
-                let hh: Vec<u16> = (0..256u32).map(|k| ((k * 257 + 3) & 0xffff) as u16).collect();
+                let hh: Vec<u16> = (0..256u32)
+                    .map(|k| ((k * 257 + 3) & 0xffff) as u16)
+                    .collect();
                 png.set_hIST(info, &hh);
             }
             "offs" => png.set_oFFs(info, i(1), i(2), i(3)),
             "pcal" => {
                 let n = i(5);
-                let params: Vec<Vec<u8>> = (0..n.min(8)).map(|k| format!("{}.5", k * 3 + 1).into_bytes()).collect();
+                let params: Vec<Vec<u8>> = (0..n.min(8))
+                    .map(|k| format!("{}.5", k * 3 + 1).into_bytes())
+                    .collect();
                 let prefs: Vec<&[u8]> = params.iter().map(|v| v.as_slice()).collect();
-                png.set_pCAL(info, tok[1].as_bytes(), i(2), i(3), i(4), n, tok[6].as_bytes(), &prefs)?;
+                png.set_pCAL(
+                    info,
+                    tok[1].as_bytes(),
+                    i(2),
+                    i(3),
+                    i(4),
+                    n,
+                    tok[6].as_bytes(),
+                    &prefs,
+                )?;
             }
             "scal" => png.set_sCAL_s(info, i(1), tok[2].as_bytes(), tok[3].as_bytes())?,
             "phys" => png.set_pHYs(info, u(1), u(2), i(3)),
             "time" => {
-                let t = Time { year: u(1) as u16, month: u(2) as u8, day: u(3) as u8, hour: u(4) as u8, minute: u(5) as u8, second: u(6) as u8 };
+                let t = Time {
+                    year: u(1) as u16,
+                    month: u(2) as u8,
+                    day: u(3) as u8,
+                    hour: u(4) as u8,
+                    minute: u(5) as u8,
+                    second: u(6) as u8,
+                };
                 png.set_tIME(info, &t);
             }
             "time_t" => {
@@ -307,9 +390,19 @@ fn interp(png: &mut Png, info: &mut Info, script: &str, log: &Rc<RefCell<String>
             "splt" => {
                 let n = i(3);
                 let entries: Vec<SPltEntry> = (0..n.min(16) as u16)
-                    .map(|k| SPltEntry { red: k * 13, green: k * 7 + 1, blue: k * 3 + 2, alpha: k * 5, frequency: k * 100 })
+                    .map(|k| SPltEntry {
+                        red: k * 13,
+                        green: k * 7 + 1,
+                        blue: k * 3 + 2,
+                        alpha: k * 5,
+                        frequency: k * 100,
+                    })
                     .collect();
-                let sp = SPlt { name: tok[1].as_bytes().to_vec(), depth: i(2) as u8, entries };
+                let sp = SPlt {
+                    name: tok[1].as_bytes().to_vec(),
+                    depth: i(2) as u8,
+                    entries,
+                };
                 png.set_sPLT(info, &[sp])?;
             }
             "text" => {
@@ -334,7 +427,11 @@ fn interp(png: &mut Png, info: &mut Info, script: &str, log: &Rc<RefCell<String>
                 let mut name = [0u8; 5];
                 name[..4].copy_from_slice(&tok[1].as_bytes()[..4]);
                 let data = hexval(if nt > 3 { tok[3] } else { "" });
-                let uc = UnknownChunk { name, data, location: i(2) as u8 };
+                let uc = UnknownChunk {
+                    name,
+                    data,
+                    location: i(2) as u8,
+                };
                 png.set_unknown_chunks(info, &[uc])?;
                 png.set_unknown_chunk_location(info, 0, i(2))?;
             }
@@ -360,7 +457,9 @@ fn interp(png: &mut Png, info: &mut Info, script: &str, log: &Rc<RefCell<String>
             "twbits" => png.set_text_compression_window_bits(i(1)),
             "tmethod" => png.set_text_compression_method(i(1)),
             "heur" => png.set_filter_heuristics(i(1), 2, &[1.0, 2.0], &[1.0, 2.0]),
-            "heur_fixed" => png.set_filter_heuristics_fixed(i(1), 2, &[100000, 200000], &[100000, 200000]),
+            "heur_fixed" => {
+                png.set_filter_heuristics_fixed(i(1), 2, &[100000, 200000], &[100000, 200000])
+            }
             "set_flush" => png.set_flush(i(1)),
             "status" => {
                 let l = log.clone();
@@ -374,10 +473,15 @@ fn interp(png: &mut Png, info: &mut Info, script: &str, log: &Rc<RefCell<String>
                 png.set_write_user_transform_fn(Some(Box::new(move |_p, ri, row| {
                     l.borrow_mut().push_str(&format!(
                         "U:{},{},{},{},{},{}\n",
-                        ri.width, ri.rowbytes, ri.color_type, ri.bit_depth, ri.channels, ri.pixel_depth
+                        ri.width,
+                        ri.rowbytes,
+                        ri.color_type,
+                        ri.bit_depth,
+                        ri.channels,
+                        ri.pixel_depth
                     ));
-                    for k in 0..(ri.rowbytes.min(3)) {
-                        row[k] ^= 0x5a;
+                    for b in row.iter_mut().take(ri.rowbytes.min(3)) {
+                        *b ^= 0x5a;
                     }
                     Ok(())
                 })));
@@ -388,7 +492,13 @@ fn interp(png: &mut Png, info: &mut Info, script: &str, log: &Rc<RefCell<String>
             }
             "invert_mono" => png.set_invert_mono(),
             "shift" => {
-                let c = Color8 { red: u(1) as u8, green: u(2) as u8, blue: u(3) as u8, gray: u(4) as u8, alpha: u(5) as u8 };
+                let c = Color8 {
+                    red: u(1) as u8,
+                    green: u(2) as u8,
+                    blue: u(3) as u8,
+                    gray: u(4) as u8,
+                    alpha: u(5) as u8,
+                };
                 png.set_shift(Some(&c))?;
             }
             "packing" => png.set_packing(),
@@ -418,6 +528,8 @@ fn interp(png: &mut Png, info: &mut Info, script: &str, log: &Rc<RefCell<String>
                 }
             }
             "write_range" => {
+                // an inverted range must stay an empty loop and an out-of-range one must panic, so keep the index loop
+                #[allow(clippy::needless_range_loop)]
                 for k in u(1) as usize..u(2) as usize {
                     png.write_row(&rows[k])?;
                 }
@@ -429,8 +541,8 @@ fn interp(png: &mut Png, info: &mut Info, script: &str, log: &Rc<RefCell<String>
             "write_passes" => {
                 let n = png.set_interlace_handling();
                 for _ in 0..n {
-                    for y in 0..rows.len() {
-                        png.write_row(&rows[y])?;
+                    for r in &rows {
+                        png.write_row(r)?;
                     }
                 }
             }
@@ -438,7 +550,9 @@ fn interp(png: &mut Png, info: &mut Info, script: &str, log: &Rc<RefCell<String>
             "write_end_null" => png.write_end(None)?,
             "write_png" => png.write_png(info, i(1))?,
             "flush" => png.write_flush()?,
-            "probe" => log.borrow_mut().push_str(&format!("O:{}\n", out.borrow().len())),
+            "probe" => log
+                .borrow_mut()
+                .push_str(&format!("O:{}\n", out.borrow().len())),
             other => log.borrow_mut().push_str(&format!("?:{}\n", other)),
         }
     }
@@ -486,25 +600,53 @@ fn channels(ctype: i32) -> u32 {
 }
 
 const COMBOS: [(i32, i32); 15] = [
-    (0, 1), (0, 2), (0, 4), (0, 8), (0, 16), (2, 8), (2, 16), (3, 1), (3, 2), (3, 4), (3, 8), (4, 8), (4, 16), (6, 8), (6, 16),
+    (0, 1),
+    (0, 2),
+    (0, 4),
+    (0, 8),
+    (0, 16),
+    (2, 8),
+    (2, 16),
+    (3, 1),
+    (3, 2),
+    (3, 4),
+    (3, 8),
+    (4, 8),
+    (4, 16),
+    (6, 8),
+    (6, 16),
 ];
 
 /// A plain image: `ihdr`, (palette), rows, write_info, write_image / write_end.
-fn basic(w: u32, h: u32, depth: i32, ctype: i32, interlace: i32, pre: &str, mode: i32, seed: u32) -> String {
+fn basic(
+    w: u32,
+    h: u32,
+    depth: i32,
+    ctype: i32,
+    interlace: i32,
+    pre: &str,
+    mode: i32,
+    seed: u32,
+) -> String {
     let ch = channels(ctype);
     let mut s = format!("ihdr {w} {h} {depth} {ctype} {interlace}\n");
     if ctype == 3 {
         s.push_str(&format!("palette {}\n", 1 << depth.min(8)));
     }
     s.push_str(pre);
-    s.push_str(&format!("rows {seed} {mode} {ch} {depth} 0\nwrite_info\nwrite_image\nwrite_end\n"));
+    s.push_str(&format!(
+        "rows {seed} {mode} {ch} {depth} 0\nwrite_info\nwrite_image\nwrite_end\n"
+    ));
     s
 }
 
 struct Lcg(u64);
 impl Lcg {
     fn next(&mut self) -> u32 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (self.0 >> 33) as u32
     }
     fn pick<T: Copy>(&mut self, v: &[T]) -> T {
@@ -522,7 +664,10 @@ fn basic_all_formats() {
         for &il in &[0, 1] {
             for &(w, h) in &[(1u32, 1u32), (1, 7), (5, 1), (8, 8), (13, 9), (33, 17)] {
                 for &mode in &[0, 1] {
-                    check(&format!("basic {ct}/{d} il{il} {w}x{h} m{mode}"), &basic(w, h, d, ct, il, "", mode, 7 + w + h));
+                    check(
+                        &format!("basic {ct}/{d} il{il} {w}x{h} m{mode}"),
+                        &basic(w, h, d, ct, il, "", mode, 7 + w + h),
+                    );
                 }
             }
         }
@@ -532,13 +677,23 @@ fn basic_all_formats() {
 #[test]
 fn filters_and_compression_matrix() {
     let mut rng = Lcg(12345);
-    let filters = [-2, 0, 8, 16, 32, 64, 128, 248, 24, 40, 80, 120, 200, 0xff, 1, 2, 3, 4, 5, 6, 7, 0x0f];
+    let filters = [
+        -2, 0, 8, 16, 32, 64, 128, 248, 24, 40, 80, 120, 200, 0xff, 1, 2, 3, 4, 5, 6, 7, 0x0f,
+    ];
     let levels = [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
     let strategies = [-99, 0, 1, 2, 3, 4];
     for n in 0..1500 {
         let (ct, d) = rng.pick(&COMBOS);
         let il = rng.pick(&[0, 1]);
-        let (w, h) = rng.pick(&[(1u32, 1u32), (2, 9), (9, 2), (16, 16), (31, 29), (64, 5), (3, 40)]);
+        let (w, h) = rng.pick(&[
+            (1u32, 1u32),
+            (2, 9),
+            (9, 2),
+            (16, 16),
+            (31, 29),
+            (64, 5),
+            (3, 40),
+        ]);
         let mut pre = String::new();
         let f = rng.pick(&filters);
         if f != -2 {
@@ -550,20 +705,29 @@ fn filters_and_compression_matrix() {
         if st != -99 {
             pre.push_str(&format!("cstrategy {st}\n"));
         }
-        if rng.next() % 4 == 0 {
-            pre.push_str(&format!("cwbits {}\n", rng.pick(&[7, 8, 9, 10, 12, 15, 16])));
+        if rng.next().is_multiple_of(4) {
+            pre.push_str(&format!(
+                "cwbits {}\n",
+                rng.pick(&[7, 8, 9, 10, 12, 15, 16])
+            ));
         }
-        if rng.next() % 4 == 0 {
+        if rng.next().is_multiple_of(4) {
             pre.push_str(&format!("cmem {}\n", rng.pick(&[1, 2, 5, 8, 9])));
         }
-        if rng.next() % 6 == 0 {
-            pre.push_str(&format!("cbuf {}\n", rng.pick(&[1, 7, 64, 500, 8192, 100000])));
+        if rng.next().is_multiple_of(6) {
+            pre.push_str(&format!(
+                "cbuf {}\n",
+                rng.pick(&[1, 7, 64, 500, 8192, 100000])
+            ));
         }
-        if rng.next() % 8 == 0 {
+        if rng.next().is_multiple_of(8) {
             pre.push_str("cmethod 9\n");
         }
         let mode = rng.pick(&[0, 1, 2, 3, 4]);
-        check(&format!("fc#{n}"), &basic(w, h, d, ct, il, &pre, mode, 100 + n));
+        check(
+            &format!("fc#{n}"),
+            &basic(w, h, d, ct, il, &pre, mode, 100 + n),
+        );
     }
 }
 
@@ -599,25 +763,58 @@ fn error_paths() {
     // unknown filter method
     check("bad-filter-method", "ihdr 4 4 8 0 0\nfilter 1 8\n");
     check("bad-filter-method2", "ihdr 4 4 8 0 0\nfilter 5 0\n");
-    check("filter-5", "ihdr 4 4 8 0 0\nfilter 0 5\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n");
-    check("filter-6", "ihdr 4 4 8 0 0\nfilter 0 6\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n");
-    check("filter-7", "ihdr 4 4 8 0 0\nfilter 0 7\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n");
+    check(
+        "filter-5",
+        "ihdr 4 4 8 0 0\nfilter 0 5\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n",
+    );
+    check(
+        "filter-6",
+        "ihdr 4 4 8 0 0\nfilter 0 6\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n",
+    );
+    check(
+        "filter-7",
+        "ihdr 4 4 8 0 0\nfilter 0 7\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n",
+    );
     // window bits / method warnings
     check("cwbits-hi", "ihdr 4 4 8 0 0\ncwbits 16\ncwbits 3\ntwbits 17\ntwbits 2\ncmethod 7\ntmethod 3\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n");
     // too many rows
-    check("too-many-rows", "ihdr 2 2 8 0 0\nrows 1 0 1 8 0\nwrite_info\nwrite_row 2\nwrite_row 1\nwrite_end\n");
+    check(
+        "too-many-rows",
+        "ihdr 2 2 8 0 0\nrows 1 0 1 8 0\nwrite_info\nwrite_row 2\nwrite_row 1\nwrite_end\n",
+    );
     // palette index out of range
-    check("bad-index", "ihdr 8 8 8 3 0\npalette 4\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n");
-    check("good-index", "ihdr 8 8 8 3 0\npalette 4\nrows 1 0 1 8 4\nwrite_info\nwrite_image\nwrite_end\n");
+    check(
+        "bad-index",
+        "ihdr 8 8 8 3 0\npalette 4\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n",
+    );
+    check(
+        "good-index",
+        "ihdr 8 8 8 3 0\npalette 4\nrows 1 0 1 8 4\nwrite_info\nwrite_image\nwrite_end\n",
+    );
     // write_png without rows
     check("png-no-rows", "ihdr 8 8 8 0 0\nwrite_png 0\n");
     // double write_info
-    check("double-info", "ihdr 3 3 8 0 0\nrows 1 0 1 8 0\nwrite_info\nwrite_info\nwrite_image\nwrite_end\n");
+    check(
+        "double-info",
+        "ihdr 3 3 8 0 0\nrows 1 0 1 8 0\nwrite_info\nwrite_info\nwrite_image\nwrite_end\n",
+    );
     // MNG
-    check("mng-warn", "ihdr 3 3 8 2 0\nmng 4\nrows 1 0 3 8 0\nwrite_info\nwrite_image\nwrite_end\n");
-    check("mng-filter64-no-permit", "ihdr 5 4 8 2 0 0 64\nrows 1 0 3 8 0\nwrite_info\nwrite_image\nwrite_end\n");
-    check("mng-filter64-signature", "mng 4\nihdr 5 4 8 2 0 0 64\nrows 1 0 3 8 0\nwrite_info\nwrite_image\nwrite_end\n");
-    check("hdr-after-end", "ihdr 3 3 8 0 0\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\nwrite_end\n");
+    check(
+        "mng-warn",
+        "ihdr 3 3 8 2 0\nmng 4\nrows 1 0 3 8 0\nwrite_info\nwrite_image\nwrite_end\n",
+    );
+    check(
+        "mng-filter64-no-permit",
+        "ihdr 5 4 8 2 0 0 64\nrows 1 0 3 8 0\nwrite_info\nwrite_image\nwrite_end\n",
+    );
+    check(
+        "mng-filter64-signature",
+        "mng 4\nihdr 5 4 8 2 0 0 64\nrows 1 0 3 8 0\nwrite_info\nwrite_image\nwrite_end\n",
+    );
+    check(
+        "hdr-after-end",
+        "ihdr 3 3 8 0 0\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\nwrite_end\n",
+    );
 }
 
 #[test]
@@ -643,7 +840,10 @@ fn ancillary_chunks_all() {
             pre.push_str("splt pal8 8 5\nsplt pal16 16 3\n");
             pre.push_str("text -1 Author Someone\ntext 0 Comment compressed_text_here\ntext 1 Intl itext en-US rotulo\ntext 2 IntlC citext\n");
             pre.push_str("unknown teSt 1 0102030405\nunknown prVt 2 aabbcc\nunknown ruNk 8 99\n");
-            check(&format!("anc {ct}/{d} il{il}"), &basic(9, 6, d, ct, il, &pre, 1, 5));
+            check(
+                &format!("anc {ct}/{d} il{il}"),
+                &basic(9, 6, d, ct, il, &pre, 1, 5),
+            );
         }
     }
 }
@@ -652,19 +852,59 @@ fn ancillary_chunks_all() {
 fn chunk_subsets() {
     // each chunk alone and in text-after-IDAT positions
     let singles = [
-        "gama 100000\n", "gama 0\n", "srgb 3\n", "srgb 9\n", "chrm 31270 32900 64000 33000 30000 60000 15000 6000\n",
-        "iccp x 132\n", "iccp bad 131\n", "cicp 9 16 0 1\n", "clli 0 0\n", "clli 10000 5000\n",
-        "mdcv 15635 16450 34000 16000 13250 34500 7500 3000 1000 1\n", "exif 4\n", "offs 0 0 0\n", "offs -1 2147483647 1\n",
-        "phys 0 0 0\n", "phys 4294967295 1 1\n", "time 1995 12 31 23 59 60\n", "time 0 0 0 0 0 0\n", "time 65535 13 32 24 60 61\n",
-        "scal 2 0.001 1e3\n", "scal 1 1 1\n", "scal 3 1 1\n", "scal 1 -1 1\n", "pcal p 0 100 0 2 u\n", "pcal p 0 100 1 3 u\n", "pcal p 0 100 2 3 u\n", "pcal p 0 100 3 4 u\n", "pcal p 0 100 4 3 u\n", "pcal p 5 5 0 2 u\n", "pcal p 1 2 3 4 u\n", "text -1 k v\n", "text 0 k vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\n",
-        "text 1 k v en k2\n", "text 2 k v en k2\n", "text -1 k\n", "unknown aBcD 1 00\n", "unknown aBcd 1\n", "unknown ABCD 1 ff\n",
-        "unknown aBcd 8 ff\n", "unknown aBcd 2 ff\n", "unknown zzzz 8 ff\nkeep zzzz 3\n", "unknown aBCd 2 ff\nkeep aBCd 1\n",
-        "keep ALL 3\nunknown aBCd 2 ff\n", "unknown aBCd 8 ff\nkeep ALL 3\n", "unknown aBCd 8 ff\nkeep ALL 1\n",
+        "gama 100000\n",
+        "gama 0\n",
+        "srgb 3\n",
+        "srgb 9\n",
+        "chrm 31270 32900 64000 33000 30000 60000 15000 6000\n",
+        "iccp x 132\n",
+        "iccp bad 131\n",
+        "cicp 9 16 0 1\n",
+        "clli 0 0\n",
+        "clli 10000 5000\n",
+        "mdcv 15635 16450 34000 16000 13250 34500 7500 3000 1000 1\n",
+        "exif 4\n",
+        "offs 0 0 0\n",
+        "offs -1 2147483647 1\n",
+        "phys 0 0 0\n",
+        "phys 4294967295 1 1\n",
+        "time 1995 12 31 23 59 60\n",
+        "time 0 0 0 0 0 0\n",
+        "time 65535 13 32 24 60 61\n",
+        "scal 2 0.001 1e3\n",
+        "scal 1 1 1\n",
+        "scal 3 1 1\n",
+        "scal 1 -1 1\n",
+        "pcal p 0 100 0 2 u\n",
+        "pcal p 0 100 1 3 u\n",
+        "pcal p 0 100 2 3 u\n",
+        "pcal p 0 100 3 4 u\n",
+        "pcal p 0 100 4 3 u\n",
+        "pcal p 5 5 0 2 u\n",
+        "pcal p 1 2 3 4 u\n",
+        "text -1 k v\n",
+        "text 0 k vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\n",
+        "text 1 k v en k2\n",
+        "text 2 k v en k2\n",
+        "text -1 k\n",
+        "unknown aBcD 1 00\n",
+        "unknown aBcd 1\n",
+        "unknown ABCD 1 ff\n",
+        "unknown aBcd 8 ff\n",
+        "unknown aBcd 2 ff\n",
+        "unknown zzzz 8 ff\nkeep zzzz 3\n",
+        "unknown aBCd 2 ff\nkeep aBCd 1\n",
+        "keep ALL 3\nunknown aBCd 2 ff\n",
+        "unknown aBCd 8 ff\nkeep ALL 3\n",
+        "unknown aBCd 8 ff\nkeep ALL 1\n",
         "unknown aBCd 8 ff\nkeep aBCd 3\nkeep ALL 1\n",
     ];
     for (n, s) in singles.iter().enumerate() {
         for &(ct, d) in &[(0, 8), (2, 8), (3, 4), (6, 16)] {
-            check(&format!("single#{n} {ct}/{d}"), &basic(4, 4, d, ct, 0, s, 0, 3));
+            check(
+                &format!("single#{n} {ct}/{d}"),
+                &basic(4, 4, d, ct, 0, s, 0, 3),
+            );
         }
     }
 }
@@ -685,7 +925,11 @@ fn write_end_variants() {
                 _ => {}
             }
             s.push_str(&format!("rows 1 0 {ch} {d} 3\nwrite_info\nwrite_image\n"));
-            s.push_str(if variant == 3 { "write_end_null\n" } else { "write_end\n" });
+            s.push_str(if variant == 3 {
+                "write_end_null\n"
+            } else {
+                "write_end\n"
+            });
             check(&format!("end#{ct}/{d}/{variant}"), &s);
         }
     }
@@ -755,10 +999,22 @@ fn mng_intrapixel() {
 fn deprecated_and_misc_setters() {
     check("heur", "ihdr 4 4 8 0 0\nheur 1\nheur_fixed 2\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n");
     // flush after everything has been written does nothing
-    check("flush-after-all", "ihdr 4 4 8 0 0\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nflush\nwrite_end\n");
-    check("flush-before-rows", "ihdr 4 4 8 0 0\nrows 1 0 1 8 0\nwrite_info\nflush\nwrite_image\nwrite_end\n");
-    check("sig-partial", "ihdr 4 4 8 0 0\nsig 3\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n");
-    check("sig-full", "ihdr 4 4 8 0 0\nsig 8\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n");
+    check(
+        "flush-after-all",
+        "ihdr 4 4 8 0 0\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nflush\nwrite_end\n",
+    );
+    check(
+        "flush-before-rows",
+        "ihdr 4 4 8 0 0\nrows 1 0 1 8 0\nwrite_info\nflush\nwrite_image\nwrite_end\n",
+    );
+    check(
+        "sig-partial",
+        "ihdr 4 4 8 0 0\nsig 3\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n",
+    );
+    check(
+        "sig-full",
+        "ihdr 4 4 8 0 0\nsig 8\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n",
+    );
 }
 
 #[test]
@@ -791,7 +1047,23 @@ fn text_compression_settings() {
 
 #[test]
 fn time_conversion() {
-    for &t in &[0i64, 1, -1, 86399, 86400, 951782400, 951868800, 1700000000, 253402300799, -62135596800, 4102444800, i64::MAX, i64::MIN, 68256000, -86400 * 365] {
+    for &t in &[
+        0i64,
+        1,
+        -1,
+        86399,
+        86400,
+        951782400,
+        951868800,
+        1700000000,
+        253402300799,
+        -62135596800,
+        4102444800,
+        i64::MAX,
+        i64::MIN,
+        68256000,
+        -86400 * 365,
+    ] {
         let script = format!("time_t {t}\n");
         check(&format!("time_t {t}"), &script);
     }
@@ -801,8 +1073,17 @@ fn time_conversion() {
 fn write_png_transforms() {
     // one transform bit at a time plus combinations, on formats where the result is well defined
     let bits: [(i32, &str); 11] = [
-        (32, "invert_mono"), (64, "shift"), (4, "packing"), (256, "swap_alpha"), (2048, "strip_filler_before"),
-        (4096, "strip_filler_after"), (128, "bgr"), (512, "swap_endian"), (8, "packswap"), (1024, "invert_alpha"), (0, "none"),
+        (32, "invert_mono"),
+        (64, "shift"),
+        (4, "packing"),
+        (256, "swap_alpha"),
+        (2048, "strip_filler_before"),
+        (4096, "strip_filler_after"),
+        (128, "bgr"),
+        (512, "swap_endian"),
+        (8, "packswap"),
+        (1024, "invert_alpha"),
+        (0, "none"),
     ];
     for &(ct, d) in COMBOS.iter() {
         for &(bit, name) in bits.iter() {
@@ -816,24 +1097,33 @@ fn write_png_transforms() {
             match bit {
                 64 => {
                     let m = (d.min(8)) as u32;
-                    pre = format!("sbit {} {} {} {} {}\n", m.max(1) - (m > 1) as u32, m.max(1) - (m > 1) as u32, m.max(1) - (m > 1) as u32, m.max(1) - (m > 1) as u32, m.max(1) - (m > 1) as u32);
+                    pre = format!(
+                        "sbit {} {} {} {} {}\n",
+                        m.max(1) - (m > 1) as u32,
+                        m.max(1) - (m > 1) as u32,
+                        m.max(1) - (m > 1) as u32,
+                        m.max(1) - (m > 1) as u32,
+                        m.max(1) - (m > 1) as u32
+                    );
                 }
                 4 => {
                     if d < 8 {
                         ud = 8;
                     }
                 }
-                2048 | 4096 => {
-                    if ct == 0 || ct == 2 {
-                        uch += 1;
-                    }
+                2048 | 4096 if (ct == 0 || ct == 2) => {
+                    uch += 1;
                 }
                 _ => {}
             }
             if bit == 64 && ct == 3 {
                 pre.push_str("trns_pal 3\n");
             }
-            let pal = if ct == 3 { format!("palette {}\n", 1 << d.min(8)) } else { String::new() };
+            let pal = if ct == 3 {
+                format!("palette {}\n", 1 << d.min(8))
+            } else {
+                String::new()
+            };
             for &il in &[0, 1] {
                 let s = format!(
                     "ihdr 7 6 {d} {ct} {il}\n{pal}{pre}rows 4 0 {uch} {ud} 0\nset_rows\nwrite_png {bit}\n"
@@ -852,7 +1142,7 @@ fn write_png_transform_combos() {
         let il = rng.pick(&[0, 1]);
         let mut bits = 0;
         for &b in &[32, 64, 4, 256, 2048, 4096, 128, 512, 8, 1024] {
-            if rng.next() % 3 == 0 {
+            if rng.next().is_multiple_of(3) {
                 bits |= b;
             }
         }
@@ -864,7 +1154,11 @@ fn write_png_transform_combos() {
         if bits & (2048 | 4096) != 0 && (ct == 0 || ct == 2) {
             uch += 1;
         }
-        let pal = if ct == 3 { format!("palette {}\ntrns_pal 2\n", 1 << d.min(8)) } else { String::new() };
+        let pal = if ct == 3 {
+            format!("palette {}\ntrns_pal 2\n", 1 << d.min(8))
+        } else {
+            String::new()
+        };
         let m = (d.min(8)) as u32;
         let sb = format!("sbit {m} {m} {m} {m} {m}\n");
         let s = format!(
@@ -884,38 +1178,42 @@ fn direct_transforms() {
         let mut pre = String::new();
         let mut uch = channels(ct);
         let mut ud = d as u32;
-        let ia = rng.next() % 3 == 0;
-        if rng.next() % 3 == 0 {
+        let ia = rng.next().is_multiple_of(3);
+        if rng.next().is_multiple_of(3) {
             pre.push_str("invert_mono\n");
         }
-        if rng.next() % 3 == 0 {
+        if rng.next().is_multiple_of(3) {
             pre.push_str("bgr\n");
         }
-        if rng.next() % 3 == 0 {
+        if rng.next().is_multiple_of(3) {
             pre.push_str("swap\n");
         }
-        if rng.next() % 3 == 0 {
+        if rng.next().is_multiple_of(3) {
             pre.push_str("packswap\n");
         }
-        if rng.next() % 3 == 0 {
+        if rng.next().is_multiple_of(3) {
             pre.push_str("swap_alpha\n");
         }
         if ia {
             pre.push_str("invert_alpha\n");
         }
-        if rng.next() % 3 == 0 && d < 8 {
+        if rng.next().is_multiple_of(3) && d < 8 {
             pre.push_str("packing\n");
             ud = 8;
         }
-        if rng.next() % 3 == 0 && (ct == 0 || ct == 2) {
+        if rng.next().is_multiple_of(3) && (ct == 0 || ct == 2) {
             let loc = rng.pick(&[0, 1]);
             pre.push_str(&format!("filler 255 {loc}\n"));
             uch += 1;
         }
-        if rng.next() % 3 == 0 {
+        if rng.next().is_multiple_of(3) {
             pre.push_str("status\n");
         }
-        let pal = if ct == 3 { format!("palette {}\ntrns_pal 5\n", 1 << d.min(8)) } else { String::new() };
+        let pal = if ct == 3 {
+            format!("palette {}\ntrns_pal 5\n", 1 << d.min(8))
+        } else {
+            String::new()
+        };
         let s = format!(
             "ihdr 10 7 {d} {ct} {il}\n{pal}{pre}rows {n} 1 {uch} {ud} 0\nwrite_info\nwrite_image\nwrite_end\n"
         );
@@ -926,14 +1224,28 @@ fn direct_transforms() {
 #[test]
 fn write_callbacks_granularity() {
     // N: number of write-callback invocations must match C (chunk writer granularity)
-    check("n-writes", &basic(40, 40, 8, 2, 1, "text -1 a b\ngama 1\ncbuf 17\n", 0, 9));
+    check(
+        "n-writes",
+        &basic(40, 40, 8, 2, 1, "text -1 a b\ngama 1\ncbuf 17\n", 0, 9),
+    );
 }
 
 #[test]
 fn large_images() {
-    for &(w, h, d, ct, il) in &[(300u32, 200u32, 8, 6, 0), (257, 129, 16, 2, 1), (1000, 3, 1, 0, 0), (3, 1000, 8, 4, 1)] {
-        check(&format!("large {w}x{h}"), &basic(w, h, d, ct, il, "clevel 9\n", 1, 5));
-        check(&format!("large-def {w}x{h}"), &basic(w, h, d, ct, il, "", 3, 5));
+    for &(w, h, d, ct, il) in &[
+        (300u32, 200u32, 8, 6, 0),
+        (257, 129, 16, 2, 1),
+        (1000, 3, 1, 0, 0),
+        (3, 1000, 8, 4, 1),
+    ] {
+        check(
+            &format!("large {w}x{h}"),
+            &basic(w, h, d, ct, il, "clevel 9\n", 1, 5),
+        );
+        check(
+            &format!("large-def {w}x{h}"),
+            &basic(w, h, d, ct, il, "", 3, 5),
+        );
     }
 }
 

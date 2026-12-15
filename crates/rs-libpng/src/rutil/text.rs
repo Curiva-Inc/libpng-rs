@@ -35,7 +35,10 @@ impl Png {
                 return Ok(HandleResult::Error);
             }
             let mut keyword_length: u32 = 0;
-            while keyword_length < 80 && keyword_length < read_length && keyword[keyword_length as usize] != 0 {
+            while keyword_length < 80
+                && keyword_length < read_length
+                && keyword[keyword_length as usize] != 0
+            {
                 keyword_length += 1;
             }
             // TODO in the C: make the keyword checking common
@@ -45,7 +48,8 @@ impl Png {
             }
             // We only understand '0' compression - deflate - so if we get a different value we can't safely decode
             // the chunk.
-            if !(keyword_length + 1 < read_length && keyword[keyword_length as usize + 1] == PNG_COMPRESSION_TYPE_BASE)
+            if !(keyword_length + 1 < read_length
+                && keyword[keyword_length as usize + 1] == PNG_COMPRESSION_TYPE_BASE)
             {
                 errmsg = Some("bad compression method".to_string()); // or missing
                 break 'body;
@@ -80,7 +84,12 @@ impl Png {
                 // The length is apparently ok if png_icc_check_length returns true (it output an error if not),
                 // then we can check the 132 byte header.
                 if self.icc_check_length(name, profile_length)?
-                    && self.icc_check_header(name, profile_length, &profile_header, i32::from(self.color_type))?
+                    && self.icc_check_header(
+                        name,
+                        profile_length,
+                        &profile_header,
+                        i32::from(self.color_type),
+                    )?
                 {
                     // Now read the tag table; a variable size buffer is needed at this point, allocate one for
                     // the whole profile. The header check has already validated that none of this stuff will
@@ -177,7 +186,9 @@ impl Png {
             local_buffer,
             PNG_INFLATE_BUF_SIZE,
             length,
-            profile.get_mut(tag_end..profile_length as usize).unwrap_or(&mut []),
+            profile
+                .get_mut(tag_end..profile_length as usize)
+                .unwrap_or(&mut []),
             &mut size,
             true, // finish
         )?;
@@ -262,7 +273,12 @@ impl Png {
         r
     }
 
-    fn handle_splt_body(&mut self, info: &mut Info, buffer: &[u8], length: u32) -> Result<HandleResult> {
+    fn handle_splt_body(
+        &mut self,
+        info: &mut Info,
+        buffer: &[u8],
+        length: u32,
+    ) -> Result<HandleResult> {
         let length = length as usize;
         let mut entry_start = 0usize;
         while buffer[entry_start] != 0 {
@@ -292,7 +308,10 @@ impl Png {
             return Ok(HandleResult::Error);
         }
         let nentries = dl;
-        if self.malloc_warn_zeroed(nentries * std::mem::size_of::<SPltEntry>()).is_none() {
+        if self
+            .malloc_warn_zeroed(nentries * std::mem::size_of::<SPltEntry>())
+            .is_none()
+        {
             self.warning("sPLT chunk requires too much memory");
             return Ok(HandleResult::Error);
         }
@@ -317,7 +336,11 @@ impl Png {
             entries.push(pp);
         }
         // Discard all chunk data except the name and stash that
-        let new_palette = SPlt { name: cstr(buffer).to_vec(), depth, entries };
+        let new_palette = SPlt {
+            name: cstr(buffer).to_vec(),
+            depth,
+            entries,
+        };
         self.set_sPLT(info, &[new_palette])?;
         Ok(HandleResult::Ok)
     }
@@ -358,7 +381,10 @@ impl Png {
         }
         let length = length as usize;
         let text_info = {
-            let buffer = self.read_buffer.as_mut().ok_or_else(|| PngError::new("internal error"))?;
+            let buffer = self
+                .read_buffer
+                .as_mut()
+                .ok_or_else(|| PngError::new("internal error"))?;
             buffer[length] = 0;
             let key = &buffer[..];
             let mut text = 0usize;
@@ -426,7 +452,9 @@ impl Png {
             let mut uncompressed_length: usize = usize::MAX;
             // TODO in the C: at present png_decompress_chunk imposes a single application level memory limit,
             // this should be split to different values for iCCP and text chunks.
-            if self.decompress_chunk(length, keyword_length + 2, &mut uncompressed_length, true)? == Z_STREAM_END {
+            if self.decompress_chunk(length, keyword_length + 2, &mut uncompressed_length, true)?
+                == Z_STREAM_END
+            {
                 match self.read_buffer.as_mut() {
                     None => errmsg = Some("Read failure in png_handle_zTXt".to_string()),
                     Some(buffer) => {
@@ -476,7 +504,13 @@ impl Png {
         if let Some(b) = self.read_buffer.as_mut() {
             b[length as usize] = 0;
         }
-        let buf_at = |png: &Png, i: u32| -> u8 { png.read_buffer.as_deref().and_then(|b| b.get(i as usize)).copied().unwrap_or(0) };
+        let buf_at = |png: &Png, i: u32| -> u8 {
+            png.read_buffer
+                .as_deref()
+                .and_then(|b| b.get(i as usize))
+                .copied()
+                .unwrap_or(0)
+        };
 
         // First the keyword.
         let mut prefix_length: u32 = 0;
@@ -491,7 +525,8 @@ impl Png {
             // but are 0 terminated) then the text, which may be empty.
             errmsg = Some("truncated".to_string());
         } else if buf_at(self, prefix_length + 1) == 0
-            || (buf_at(self, prefix_length + 1) == 1 && buf_at(self, prefix_length + 2) == PNG_COMPRESSION_TYPE_BASE)
+            || (buf_at(self, prefix_length + 1) == 1
+                && buf_at(self, prefix_length + 2) == PNG_COMPRESSION_TYPE_BASE)
         {
             let compressed = buf_at(self, prefix_length + 1) != 0;
             let mut uncompressed_length: usize = 0;
@@ -518,7 +553,9 @@ impl Png {
                 uncompressed_length = usize::MAX;
                 // TODO in the C: at present png_decompress_chunk imposes a single application level memory
                 // limit, this should be split to different values for iCCP and text chunks.
-                if self.decompress_chunk(length, prefix_length, &mut uncompressed_length, true)? != Z_STREAM_END {
+                if self.decompress_chunk(length, prefix_length, &mut uncompressed_length, true)?
+                    != Z_STREAM_END
+                {
                     errmsg = Some(zmsg(self));
                 }
             } else {
@@ -526,12 +563,23 @@ impl Png {
             }
 
             if errmsg.is_none() {
-                let buffer = self.read_buffer.as_mut().ok_or_else(|| PngError::new("internal error"))?;
+                let buffer = self
+                    .read_buffer
+                    .as_mut()
+                    .ok_or_else(|| PngError::new("internal error"))?;
                 buffer[uncompressed_length + prefix_length as usize] = 0;
-                let (lo, ko, pl) = (language_offset as usize, translated_keyword_offset as usize, prefix_length as usize);
+                let (lo, ko, pl) = (
+                    language_offset as usize,
+                    translated_keyword_offset as usize,
+                    prefix_length as usize,
+                );
                 let key_len = cstr(&buffer[..]).len();
                 let text = Text {
-                    compression: if compressed { PNG_ITXT_COMPRESSION_zTXt } else { PNG_ITXT_COMPRESSION_NONE },
+                    compression: if compressed {
+                        PNG_ITXT_COMPRESSION_zTXt
+                    } else {
+                        PNG_ITXT_COMPRESSION_NONE
+                    },
                     key: buffer[..key_len].to_vec(),
                     lang: Some(cstr(&buffer[lo..]).to_vec()),
                     lang_key: Some(cstr(&buffer[ko..]).to_vec()),
@@ -595,7 +643,12 @@ impl Png {
     /// `png_chunk_unknown_handling` value. Runs the user callback, saves into `info.unknown_chunks`, errors on
     /// unhandled critical chunks.
     // C: pngrutil.c:png_handle_unknown
-    pub fn handle_unknown(&mut self, info: &mut Info, length: u32, keep: i32) -> Result<HandleResult> {
+    pub fn handle_unknown(
+        &mut self,
+        info: &mut Info,
+        length: u32,
+        keep: i32,
+    ) -> Result<HandleResult> {
         let mut keep = keep;
         let mut handled = HandleResult::Discarded; // the default
 
@@ -667,7 +720,9 @@ impl Png {
 
         // PNG_STORE_UNKNOWN_CHUNKS_SUPPORTED: now store the chunk in the chunk list if appropriate, and if the
         // limits permit it.
-        if keep == PNG_HANDLE_CHUNK_ALWAYS || (keep == PNG_HANDLE_CHUNK_IF_SAFE && chunk_ancillary(self.chunk_name)) {
+        if keep == PNG_HANDLE_CHUNK_ALWAYS
+            || (keep == PNG_HANDLE_CHUNK_IF_SAFE && chunk_ancillary(self.chunk_name))
+        {
             let mut store = true;
             match self.user_chunk_cache_max {
                 2 => {
