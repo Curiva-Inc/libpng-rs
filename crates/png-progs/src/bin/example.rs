@@ -7,6 +7,7 @@
 //! * `example --readfile METHOD XFORMS IN OUT`: `read_png`, prototype 1 (the function opens the file).
 //! * `example --prog CHUNK XFORMS IN OUT`: the progressive reader fed CHUNK bytes at a time, result dumped to OUT.
 //! * `example --write W H COLOR DEPTH INTERLACE METHOD XFORMS OUT`: `write_png` of a test pattern.
+//!
 //! The extra commands are the driver the tests use to compare against the compilable C rendition of the template.
 // C: example.c
 
@@ -30,7 +31,14 @@ fn dump(im: &ReadImage, out: &[u8]) -> i32 {
     };
     let mut buf = format!(
         "{} {} {} {} {} {} {} valid={}\n",
-        im.width, im.height, im.bit_depth, im.color_type, im.interlace_type, im.channels, im.rowbytes, im.valid
+        im.width,
+        im.height,
+        im.bit_depth,
+        im.color_type,
+        im.interlace_type,
+        im.channels,
+        im.rowbytes,
+        im.valid
     )
     .into_bytes();
     for r in &im.rows {

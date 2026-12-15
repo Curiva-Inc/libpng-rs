@@ -72,7 +72,9 @@ fn extract_one_file(filename: &[u8], verbose: bool) -> bool {
                 match std::fs::File::create(path_of(&output)) {
                     Ok(mut of) => {
                         // fwrite(profile, proflen, 1, of) == 1 (a zero size writes nothing and returns 0)
-                        let ok = !profile.is_empty() && of.write_all(&profile).is_ok() && of.flush().is_ok();
+                        let ok = !profile.is_empty()
+                            && of.write_all(&profile).is_ok()
+                            && of.flush().is_ok();
                         drop(of);
                         if ok {
                             if verbose {

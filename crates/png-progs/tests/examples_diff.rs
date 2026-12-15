@@ -8,7 +8,11 @@ fn lp() -> std::path::PathBuf {
 }
 
 fn c_exe(name: &str) -> std::path::PathBuf {
-    build_c(name, &[lp().join("contrib/examples").join(format!("{name}.c"))], &[])
+    build_c(
+        name,
+        &[lp().join("contrib/examples").join(format!("{name}.c"))],
+        &[],
+    )
 }
 
 macro_rules! rs_exe {
@@ -18,16 +22,38 @@ macro_rules! rs_exe {
 }
 
 fn one(name: &str) -> Vec<u8> {
-    corpus().into_iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("no corpus file {name}")).1
+    corpus()
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .unwrap_or_else(|| panic!("no corpus file {name}"))
+        .1
 }
 
 /// A few files covering every colour type / depth / interlace for the heavier cross-product tests.
 fn sample() -> Vec<(String, Vec<u8>)> {
     let names = [
-        "basn0g01.png", "basn0g16.png", "basn2c08.png", "basn2c16.png", "basn3p04.png", "basn3p08.png", "basn4a08.png",
-        "basn4a16.png", "basn6a08.png", "basn6a16.png", "ibasn0g16.png", "ibasn3p08.png", "ibasn4a16.png",
-        "ibasn6a08.png", "iftp1n3p08.png", "ftbbn3p08.png", "ftbwn0g16.png", "palette-4-1.8-tRNS.png",
-        "gray-alpha-16-sRGB.png", "rgb-16-linear-tRNS.png", "ch1n3p04.png", "pngtest.png",
+        "basn0g01.png",
+        "basn0g16.png",
+        "basn2c08.png",
+        "basn2c16.png",
+        "basn3p04.png",
+        "basn3p08.png",
+        "basn4a08.png",
+        "basn4a16.png",
+        "basn6a08.png",
+        "basn6a16.png",
+        "ibasn0g16.png",
+        "ibasn3p08.png",
+        "ibasn4a16.png",
+        "ibasn6a08.png",
+        "iftp1n3p08.png",
+        "ftbbn3p08.png",
+        "ftbwn0g16.png",
+        "palette-4-1.8-tRNS.png",
+        "gray-alpha-16-sRGB.png",
+        "rgb-16-linear-tRNS.png",
+        "ch1n3p04.png",
+        "pngtest.png",
     ];
     names.iter().map(|n| (n.to_string(), one(n))).collect()
 }
@@ -54,26 +80,64 @@ fn pngtopng_damaged_and_arguments() {
     let c = c_exe("pngtopng");
     let rs = rs_exe!("pngtopng");
     let d = Diff { c: &c, rs: &rs };
-    let mut seed = 1;
-    for (name, data) in sample() {
+    for (seed, (name, data)) in (1u32..).zip(sample()) {
         for (tag, dm) in damaged(&data, seed) {
-            d.check(&format!("{name}/{tag}"), &["in.png", "out.png"], &[("in.png", &dm)], &[]);
+            d.check(
+                &format!("{name}/{tag}"),
+                &["in.png", "out.png"],
+                &[("in.png", &dm)],
+                &[],
+            );
         }
-        seed += 1;
     }
     let good = one("basn6a16.png");
     // argument forms
     d.check("no args", &[], &[], &[]);
     d.check("one arg", &["in.png"], &[("in.png", &good)], &[]);
-    d.check("three args", &["in.png", "a.png", "b.png"], &[("in.png", &good)], &[]);
+    d.check(
+        "three args",
+        &["in.png", "a.png", "b.png"],
+        &[("in.png", &good)],
+        &[],
+    );
     d.check("missing input", &["nothere.png", "out.png"], &[], &[]);
     d.check("input is a directory", &["dir", "out.png"], &[], &["dir"]);
-    d.check("empty input", &["in.png", "out.png"], &[("in.png", b"")], &[]);
-    d.check("not a png", &["in.png", "out.png"], &[("in.png", b"hello world, not a png at all")], &[]);
-    d.check("output dir missing", &["in.png", "nodir/out.png"], &[("in.png", &good)], &[]);
-    d.check("output is a directory", &["in.png", "out.png"], &[("in.png", &good)], &["out.png"]);
-    d.check("output over input", &["in.png", "in.png"], &[("in.png", &good)], &[]);
-    d.check("output exists", &["in.png", "out.png"], &[("in.png", &good), ("out.png", b"old")], &[]);
+    d.check(
+        "empty input",
+        &["in.png", "out.png"],
+        &[("in.png", b"")],
+        &[],
+    );
+    d.check(
+        "not a png",
+        &["in.png", "out.png"],
+        &[("in.png", b"hello world, not a png at all")],
+        &[],
+    );
+    d.check(
+        "output dir missing",
+        &["in.png", "nodir/out.png"],
+        &[("in.png", &good)],
+        &[],
+    );
+    d.check(
+        "output is a directory",
+        &["in.png", "out.png"],
+        &[("in.png", &good)],
+        &["out.png"],
+    );
+    d.check(
+        "output over input",
+        &["in.png", "in.png"],
+        &[("in.png", &good)],
+        &[],
+    );
+    d.check(
+        "output exists",
+        &["in.png", "out.png"],
+        &[("in.png", &good), ("out.png", b"old")],
+        &[],
+    );
     d.check("empty names", &["", ""], &[], &[]);
 }
 
@@ -107,7 +171,12 @@ fn pngpixel_corpus() {
         .map(|(x, y)| (x.to_string(), y.to_string()))
         .collect();
         for (x, y) in pts {
-            d.check(&format!("{name} {x},{y}"), &[&x, &y, "in.png"], &[("in.png", &data)], &[]);
+            d.check(
+                &format!("{name} {x},{y}"),
+                &[&x, &y, "in.png"],
+                &[("in.png", &data)],
+                &[],
+            );
             n += 1;
         }
     }
@@ -119,25 +188,38 @@ fn pngpixel_damaged_and_arguments() {
     let c = c_exe("pngpixel");
     let rs = rs_exe!("pngpixel");
     let d = Diff { c: &c, rs: &rs };
-    let mut seed = 100;
-    for (name, data) in sample() {
+    for (seed, (name, data)) in (100u32..).zip(sample()) {
         let (w, h) = dims(&data).unwrap();
         let (x, y) = ((w / 2).to_string(), (h / 2).to_string());
         for (tag, dm) in damaged(&data, seed) {
             for (px, py) in [("0", "0"), (x.as_str(), y.as_str()), ("1000000", "1000000")] {
-                d.check(&format!("{name}/{tag}"), &[px, py, "in.png"], &[("in.png", &dm)], &[]);
+                d.check(
+                    &format!("{name}/{tag}"),
+                    &[px, py, "in.png"],
+                    &[("in.png", &dm)],
+                    &[],
+                );
             }
         }
-        seed += 1;
     }
     let good = one("ibasn6a16.png");
     d.check("no args", &[], &[], &[]);
     d.check("two args", &["0", "0"], &[], &[]);
-    d.check("four args", &["0", "0", "in.png", "x"], &[("in.png", &good)], &[]);
+    d.check(
+        "four args",
+        &["0", "0", "in.png", "x"],
+        &[("in.png", &good)],
+        &[],
+    );
     d.check("missing file", &["0", "0", "nothere.png"], &[], &[]);
     d.check("directory", &["0", "0", "dir"], &[], &["dir"]);
     d.check("empty file", &["0", "0", "in.png"], &[("in.png", b"")], &[]);
-    d.check("not a png", &["0", "0", "in.png"], &[("in.png", b"definitely not a png")], &[]);
+    d.check(
+        "not a png",
+        &["0", "0", "in.png"],
+        &[("in.png", b"definitely not a png")],
+        &[],
+    );
     for (x, y) in [
         ("abc", "def"),
         ("  3", " 4"),
@@ -150,7 +232,12 @@ fn pngpixel_damaged_and_arguments() {
         ("0x10", "010"),
         ("", ""),
     ] {
-        d.check(&format!("atol {x:?} {y:?}"), &[x, y, "in.png"], &[("in.png", &good)], &[]);
+        d.check(
+            &format!("atol {x:?} {y:?}"),
+            &[x, y, "in.png"],
+            &[("in.png", &good)],
+            &[],
+        );
     }
 }
 
@@ -163,7 +250,11 @@ fn crc32(data: &[u8]) -> u32 {
     for &b in data {
         c ^= b as u32;
         for _ in 0..8 {
-            c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 != 0 {
+                0xedb8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
         }
     }
     !c
@@ -228,7 +319,11 @@ fn with_iccp(png: &[u8], name: &[u8], profile: &[u8], after_idat: bool) -> Vec<u
     body.push(0);
     body.extend_from_slice(&zlib_stored(profile));
     let ch = chunk(b"iCCP", &body);
-    let ins = if after_idat { png.len() - 12 } else { 8 + 12 + 13 };
+    let ins = if after_idat {
+        png.len() - 12
+    } else {
+        8 + 12 + 13
+    };
     let mut v = png[..ins].to_vec();
     v.extend_from_slice(&ch);
     v.extend_from_slice(&png[ins..]);
@@ -252,12 +347,31 @@ fn iccfrompng_corpus_and_profiles() {
     let inter = one("ibasn6a16.png");
     let mut extracted = 0;
     let mut cases: Vec<(String, Vec<u8>)> = Vec::new();
-    for (tag, base, space) in [("rgb", &rgb, b"RGB "), ("gray", &gray, b"GRAY"), ("pal", &pal, b"RGB "), ("inter", &inter, b"RGB ")] {
+    for (tag, base, space) in [
+        ("rgb", &rgb, b"RGB "),
+        ("gray", &gray, b"GRAY"),
+        ("pal", &pal, b"RGB "),
+        ("inter", &inter, b"RGB "),
+    ] {
         for pad in [0usize, 4, 1000, 70000] {
-            cases.push((format!("{tag}-ok-{pad}"), with_iccp(base, b"test profile", &icc_profile(space, pad), false)));
+            cases.push((
+                format!("{tag}-ok-{pad}"),
+                with_iccp(base, b"test profile", &icc_profile(space, pad), false),
+            ));
         }
-        cases.push((format!("{tag}-wrongspace"), with_iccp(base, b"x", &icc_profile(if space == b"GRAY" { b"RGB " } else { b"GRAY" }, 0), false)));
-        cases.push((format!("{tag}-after-idat"), with_iccp(base, b"late", &icc_profile(space, 0), true)));
+        cases.push((
+            format!("{tag}-wrongspace"),
+            with_iccp(
+                base,
+                b"x",
+                &icc_profile(if space == b"GRAY" { b"RGB " } else { b"GRAY" }, 0),
+                false,
+            ),
+        ));
+        cases.push((
+            format!("{tag}-after-idat"),
+            with_iccp(base, b"late", &icc_profile(space, 0), true),
+        ));
         cases.push((format!("{tag}-badlen"), {
             let mut p = icc_profile(space, 8);
             p[0..4].copy_from_slice(&200u32.to_be_bytes());
@@ -268,18 +382,37 @@ fn iccfrompng_corpus_and_profiles() {
             p[36..40].copy_from_slice(b"xxxx");
             with_iccp(base, b"noacsp", &p, false)
         }));
-        cases.push((format!("{tag}-tiny"), with_iccp(base, b"tiny", &[0, 0, 0, 2, 1, 2], false)));
-        cases.push((format!("{tag}-empty"), with_iccp(base, b"empty", &[], false)));
-        cases.push((format!("{tag}-noname"), with_iccp(base, b"", &icc_profile(space, 0), false)));
+        cases.push((
+            format!("{tag}-tiny"),
+            with_iccp(base, b"tiny", &[0, 0, 0, 2, 1, 2], false),
+        ));
+        cases.push((
+            format!("{tag}-empty"),
+            with_iccp(base, b"empty", &[], false),
+        ));
+        cases.push((
+            format!("{tag}-noname"),
+            with_iccp(base, b"", &icc_profile(space, 0), false),
+        ));
     }
     for (name, data) in &cases {
         let o = d.check(name, &["in.png"], &[("in.png", data)], &[]);
         if o.files.contains_key("in.icc") {
             extracted += 1;
         }
-        d.check(&format!("{name} -q"), &["-q", "in.png"], &[("in.png", data)], &[]);
+        d.check(
+            &format!("{name} -q"),
+            &["-q", "in.png"],
+            &[("in.png", data)],
+            &[],
+        );
         for (tag, dm) in damaged(data, name.len() as u32).into_iter().take(8) {
-            d.check(&format!("{name}/{tag}"), &["in.png"], &[("in.png", &dm)], &[]);
+            d.check(
+                &format!("{name}/{tag}"),
+                &["in.png"],
+                &[("in.png", &dm)],
+                &[],
+            );
         }
     }
     assert!(extracted >= 8, "only {extracted} profiles were extracted; the test profiles are not exercising the success path");
@@ -292,17 +425,52 @@ fn iccfrompng_corpus_and_profiles() {
     d.check("missing -q", &["-q", "nothere.png"], &[], &[]);
     d.check("directory", &["dir"], &[], &["dir"]);
     d.check("empty", &["in.png"], &[("in.png", b"")], &[]);
-    d.check("two files", &["a.png", "b.png", "none.png", "c.png"], &[("a.png", &good), ("b.png", &rgb), ("c.png", &good)], &[]);
-    d.check("-q in the middle", &["a.png", "-q", "b.png"], &[("a.png", &good), ("b.png", &good)], &[]);
+    d.check(
+        "two files",
+        &["a.png", "b.png", "none.png", "c.png"],
+        &[("a.png", &good), ("b.png", &rgb), ("c.png", &good)],
+        &[],
+    );
+    d.check(
+        "-q in the middle",
+        &["a.png", "-q", "b.png"],
+        &[("a.png", &good), ("b.png", &good)],
+        &[],
+    );
     d.check("no extension", &["noext"], &[("noext", &good)], &[]);
-    d.check("dot in directory", &["d.x/file"], &[("d.x/file", &good)], &[]);
-    d.check("dot in directory 2", &["./d/file"], &[("d/file", &good)], &[]);
+    d.check(
+        "dot in directory",
+        &["d.x/file"],
+        &[("d.x/file", &good)],
+        &[],
+    );
+    d.check(
+        "dot in directory 2",
+        &["./d/file"],
+        &[("d/file", &good)],
+        &[],
+    );
     d.check("several dots", &["a.b.c.png"], &[("a.b.c.png", &good)], &[]);
     d.check("trailing dot", &["name."], &[("name.", &good)], &[]);
     d.check("leading dot", &[".hidden"], &[(".hidden", &good)], &[]);
-    d.check("same output twice", &["x.png", "x.gif"], &[("x.png", &good), ("x.gif", &good)], &[]);
-    d.check("output is a directory", &["in.png"], &[("in.png", &good)], &["in.icc"]);
-    d.check("output exists", &["in.png"], &[("in.png", &good), ("in.icc", b"old contents")], &[]);
+    d.check(
+        "same output twice",
+        &["x.png", "x.gif"],
+        &[("x.png", &good), ("x.gif", &good)],
+        &[],
+    );
+    d.check(
+        "output is a directory",
+        &["in.png"],
+        &[("in.png", &good)],
+        &["in.icc"],
+    );
+    d.check(
+        "output exists",
+        &["in.png"],
+        &[("in.png", &good), ("in.icc", b"old contents")],
+        &[],
+    );
     d.check("output dir missing", &["nodir/in.png"], &[], &[]);
 }
 
@@ -317,8 +485,18 @@ fn simpleover_backgrounds() {
     let d = Diff { c: &c, rs: &rs };
     for (name, data) in corpus() {
         // to a file, and to stdout
-        d.check(&format!("{name} file"), &["bg.png", "out.png"], &[("bg.png", &data)], &[]);
-        d.check(&format!("{name} stdout"), &["bg.png"], &[("bg.png", &data)], &[]);
+        d.check(
+            &format!("{name} file"),
+            &["bg.png", "out.png"],
+            &[("bg.png", &data)],
+            &[],
+        );
+        d.check(
+            &format!("{name} stdout"),
+            &["bg.png"],
+            &[("bg.png", &data)],
+            &[],
+        );
     }
 }
 
@@ -328,9 +506,20 @@ fn simpleover_sprites() {
     let rs = rs_exe!("simpleover");
     let d = Diff { c: &c, rs: &rs };
     let sprites: Vec<(String, Vec<u8>)> = [
-        "basn6a08.png", "basn6a16.png", "basn4a08.png", "basn4a16.png", "ibasn6a16.png", "ibasn4a08.png",
-        "basn3p08.png", "ftbbn3p08.png", "gray-alpha-8-linear.png", "rgb-16-1.8-tRNS.png", "palette-4-1.8-tRNS.png",
-        "gray-1-tRNS.png", "ftbwn0g16.png", "basn2c08.png",
+        "basn6a08.png",
+        "basn6a16.png",
+        "basn4a08.png",
+        "basn4a16.png",
+        "ibasn6a16.png",
+        "ibasn4a08.png",
+        "basn3p08.png",
+        "ftbbn3p08.png",
+        "gray-alpha-8-linear.png",
+        "rgb-16-1.8-tRNS.png",
+        "palette-4-1.8-tRNS.png",
+        "gray-1-tRNS.png",
+        "ftbwn0g16.png",
+        "basn2c08.png",
     ]
     .iter()
     .map(|n| (n.to_string(), one(n)))
@@ -342,43 +531,74 @@ fn simpleover_sprites() {
         for (i, (_, s)) in sprites.iter().enumerate() {
             files.push((format!("s{i}.png"), s.clone()));
         }
-        let fr: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
+        let fr: Vec<(&str, &[u8])> = files
+            .iter()
+            .map(|(n, b)| (n.as_str(), b.as_slice()))
+            .collect();
 
         // one sprite from each input (sprite at least as large as the file: the C overruns its buffer otherwise),
         // added at the origin and in the middle
-        for i in 0..sprites.len() {
-            let (sw, sh) = dims(&sprites[i].1).unwrap();
+        for (i, (sname, sdata)) in sprites.iter().enumerate() {
+            let (sw, sh) = dims(sdata).unwrap();
             let (pw, ph) = (sw.max(40), sh.max(40));
             let sp = format!("--sprite={pw},{ph},sp");
             let sfile = format!("s{i}.png");
             let (mx, my) = (w.saturating_sub(pw) / 2, h.saturating_sub(ph) / 2);
             let at = format!("{mx},{my}");
             let a: Vec<&str> = vec!["bg.png", "out.png", &sp, &sfile, "--add=sp", "0,0", &at];
-            d.check(&format!("{bgname}+{} twice", sprites[i].0), &a, &fr, &[]);
+            d.check(&format!("{bgname}+{} twice", sname), &a, &fr, &[]);
             let a2: Vec<&str> = vec!["bg.png", "out.png", &sp, &sfile, "--add=sp", "0,0"];
-            d.check(&format!("{bgname}+{}", sprites[i].0), &a2, &fr, &[]);
+            d.check(&format!("{bgname}+{}", sname), &a2, &fr, &[]);
             // sprite the size of the background
             if sw <= w && sh <= h {
                 let sp2 = format!("--sprite={w},{h},big");
                 let a3: Vec<&str> = vec!["bg.png", &sp2, &sfile, "--add=big", "0,0"];
-                d.check(&format!("{bgname}+{} full (stdout)", sprites[i].0), &a3, &fr, &[]);
+                d.check(&format!("{bgname}+{} full (stdout)", sname), &a3, &fr, &[]);
             }
             cases += 3;
         }
         // layered sprite: several files over each other, several sprites, several --add
         let sp = "--sprite=64,64,layers".to_string();
         let args: Vec<&str> = vec![
-            "bg.png", "out.png", &sp, "s0.png", "s1.png", "s4.png", "s10.png", "--sprite=32,32,second", "s2.png",
-            "s11.png", "--add=second", "0,0", "--add=layers", "0,0",
+            "bg.png",
+            "out.png",
+            &sp,
+            "s0.png",
+            "s1.png",
+            "s4.png",
+            "s10.png",
+            "--sprite=32,32,second",
+            "s2.png",
+            "s11.png",
+            "--add=second",
+            "0,0",
+            "--add=layers",
+            "0,0",
         ];
         d.check(&format!("{bgname} layers"), &args, &fr, &[]);
         // sprite narrower than the image: rows wrap inside the (taller) sprite buffer exactly like the C
-        let args: Vec<&str> = vec!["bg.png", "out.png", "--sprite=16,200,narrow", "s0.png", "s3.png", "--add=narrow", "0,0"];
+        let args: Vec<&str> = vec![
+            "bg.png",
+            "out.png",
+            "--sprite=16,200,narrow",
+            "s0.png",
+            "s3.png",
+            "--add=narrow",
+            "0,0",
+        ];
         if h >= 200 {
             d.check(&format!("{bgname} narrow"), &args, &fr, &[]);
         }
         // --at is accepted (and ignored by the C)
-        let args: Vec<&str> = vec!["bg.png", "out.png", "--sprite=40,40,sp", "--at=3,4", "s0.png", "--add=sp", "0,0"];
+        let args: Vec<&str> = vec![
+            "bg.png",
+            "out.png",
+            "--sprite=40,40,sp",
+            "--at=3,4",
+            "s0.png",
+            "--add=sp",
+            "0,0",
+        ];
         d.check(&format!("{bgname} --at"), &args, &fr, &[]);
         cases += 3;
     }
@@ -393,7 +613,12 @@ fn simpleover_arguments_and_errors() {
     let bg = one("pngtest.png"); // 91x69
     let sp = one("basn6a08.png"); // 32x32
     let bad = &sp[..sp.len() - 20];
-    let f: Vec<(&str, &[u8])> = vec![("bg.png", &bg), ("sp.png", &sp), ("bad.png", bad), ("notpng.png", b"nope")];
+    let f: Vec<(&str, &[u8])> = vec![
+        ("bg.png", &bg),
+        ("sp.png", &sp),
+        ("bad.png", bad),
+        ("notpng.png", b"nope"),
+    ];
     let cases: Vec<Vec<&str>> = vec![
         vec![],
         vec!["bg.png"],
@@ -418,22 +643,59 @@ fn simpleover_arguments_and_errors() {
         vec!["bg.png", "out.png", "--sprite=0,4,a"],
         vec!["bg.png", "out.png", "--sprite=4,0,a"],
         vec!["bg.png", "out.png", "--sprite=x,y,a"],
-        vec!["bg.png", "out.png", "--sprite=4,4,toolonganame12345", "--add=toolonganame123"],
-        vec!["bg.png", "out.png", "--sprite=4,4,exactly15chars!", "--add=exactly15chars!"],
-        vec!["bg.png", "out.png", "--sprite=4,4,sixteencharsname", "--add=sixteencharsnam"],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=4,4,toolonganame12345",
+            "--add=toolonganame123",
+        ],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=4,4,exactly15chars!",
+            "--add=exactly15chars!",
+        ],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=4,4,sixteencharsname",
+            "--add=sixteencharsnam",
+        ],
         vec!["bg.png", "out.png", "--sprite=4,4,a b"],
         vec!["bg.png", "out.png", "--sprite=4,4, a"],
         vec!["bg.png", "out.png", "--sprite=4,4,a,b", "--add=a,b", "0,0"],
         vec!["bg.png", "out.png", "--sprite= 4, 4,a", "--add=a", "0,0"],
         vec!["bg.png", "out.png", "--sprite=4,4"],
         vec!["bg.png", "out.png", "--sprite=4,4", "--add=sprite-1", "1,1"],
-        vec!["bg.png", "out.png", "--sprite=4,4", "--sprite=5,5", "--add=sprite-2", "1,1", "--add=sprite-1", "2,2"],
-        vec!["bg.png", "out.png", "--sprite=4,4,a", "--sprite=5,5,a", "--add=a", "0,0"],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=4,4",
+            "--sprite=5,5",
+            "--add=sprite-2",
+            "1,1",
+            "--add=sprite-1",
+            "2,2",
+        ],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=4,4,a",
+            "--sprite=5,5,a",
+            "--add=a",
+            "0,0",
+        ],
         vec!["bg.png", "out.png", "--sprite=40,40,a", "nothere.png"],
         vec!["bg.png", "out.png", "--sprite=40,40,a", "notpng.png"],
         vec!["bg.png", "out.png", "--sprite=40,40,a", "bad.png"],
         vec!["bg.png", "out.png", "--sprite=40,40,a", "sp.png", "--bogus"],
-        vec!["bg.png", "out.png", "--sprite=40,40,a", "--at=1,2", "--at=3,4"],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=40,40,a",
+            "--at=1,2",
+            "--at=3,4",
+        ],
         vec!["bg.png", "out.png", "--sprite=40,40,a", "--at=1,2,3"],
         vec!["bg.png", "out.png", "--sprite=40,40,a", "--at=1"],
         vec!["bg.png", "out.png", "--sprite=40,40,a", "--at=x,y"],
@@ -442,7 +704,17 @@ fn simpleover_arguments_and_errors() {
         vec!["bg.png", "out.png", "--add="],
         vec!["bg.png", "out.png", "--sprite=4,4,a", "--add=a"],
         vec!["bg.png", "out.png", "--sprite=4,4,a", "--add=a", "0,0"],
-        vec!["bg.png", "out.png", "--sprite=4,4,a", "--add=a", "0,0", "10,10", "87,65", "88,65", "87,66"],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=4,4,a",
+            "--add=a",
+            "0,0",
+            "10,10",
+            "87,65",
+            "88,65",
+            "87,66",
+        ],
         vec!["bg.png", "out.png", "--sprite=4,4,a", "--add=a", "-1,0"],
         vec!["bg.png", "out.png", "--sprite=4,4,a", "--add=a", "0,-1"],
         vec!["bg.png", "out.png", "--sprite=4,4,a", "--add=a", "91,0"],
@@ -453,24 +725,126 @@ fn simpleover_arguments_and_errors() {
         vec!["bg.png", "out.png", "--sprite=4,4,a", "--add=a", "x,y"],
         vec!["bg.png", "out.png", "--sprite=4,4,a", "--add=a", " 1, 2"],
         vec!["bg.png", "out.png", "--sprite=4,4,a", "--add=a", "+1,+2"],
-        vec!["bg.png", "out.png", "--sprite=4,4,a", "--add=a", "99999999999,0"],
-        vec!["bg.png", "out.png", "--sprite=4,4,a", "--add=a", "4294967295,0"],
-        vec!["bg.png", "out.png", "--sprite=4,4,a", "--add=a", "4294967296,0"],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=4,4,a",
+            "--add=a",
+            "99999999999,0",
+        ],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=4,4,a",
+            "--add=a",
+            "4294967295,0",
+        ],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=4,4,a",
+            "--add=a",
+            "4294967296,0",
+        ],
         vec!["bg.png", "out.png", "--sprite=100,100,a", "--add=a", "0,0"],
         vec!["bg.png", "out.png", "--sprite=91,69,a", "--add=a", "0,0"],
         vec!["bg.png", "out.png", "--sprite=92,69,a", "--add=a", "0,0"],
         vec!["bg.png", "out.png", "--sprite=4294967295,4294967295,huge"],
-        vec!["bg.png", "out.png", "--sprite=-4294967295,4,neg", "--add=neg", "0,0"],
-        vec!["bg.png", "out.png", "--sprite=4294967297,4,wrap", "--add=wrap", "0,0"],
-        vec!["bg.png", "out.png", "--sprite=+3,+4,plus", "--add=plus", "0,0"],
-        vec!["bg.png", "out.png", "--sprite=1,1,a", "--sprite=1,1,b", "--sprite=1,1,c", "--sprite=1,1,d", "--sprite=1,1,e", "--sprite=1,1,f", "--sprite=1,1,g", "--sprite=1,1,h", "--sprite=1,1,i", "--sprite=1,1,j", "--sprite=1,1,k"],
-        vec!["bg.png", "out.png", "--sprite=1,1,a", "--sprite=1,1,b", "--sprite=1,1,c", "--sprite=1,1,d", "--sprite=1,1,e", "--sprite=1,1,f", "--sprite=1,1,g", "--sprite=1,1,h", "--sprite=1,1,i", "--sprite=1,1,j", "--add=j", "1,1", "--add=a", "5,5"],
-        vec!["bg.png", "out.png", "--sprite=40,40,a", "sp.png", "--sprite=40,40,b", "sp.png", "--add=b", "0,0", "--add=a", "0,0"],
-        vec!["bg.png", "out.png", "--sprite=40,40,a", "sp.png", "sp.png", "sp.png"],
-        vec!["bg.png", "out.png", "--sprite=40,40,a", "sp.png", "--add=a", "0,0", "--sprite=5,5,b", "--add=b", "3,3"],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=-4294967295,4,neg",
+            "--add=neg",
+            "0,0",
+        ],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=4294967297,4,wrap",
+            "--add=wrap",
+            "0,0",
+        ],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=+3,+4,plus",
+            "--add=plus",
+            "0,0",
+        ],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=1,1,a",
+            "--sprite=1,1,b",
+            "--sprite=1,1,c",
+            "--sprite=1,1,d",
+            "--sprite=1,1,e",
+            "--sprite=1,1,f",
+            "--sprite=1,1,g",
+            "--sprite=1,1,h",
+            "--sprite=1,1,i",
+            "--sprite=1,1,j",
+            "--sprite=1,1,k",
+        ],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=1,1,a",
+            "--sprite=1,1,b",
+            "--sprite=1,1,c",
+            "--sprite=1,1,d",
+            "--sprite=1,1,e",
+            "--sprite=1,1,f",
+            "--sprite=1,1,g",
+            "--sprite=1,1,h",
+            "--sprite=1,1,i",
+            "--sprite=1,1,j",
+            "--add=j",
+            "1,1",
+            "--add=a",
+            "5,5",
+        ],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=40,40,a",
+            "sp.png",
+            "--sprite=40,40,b",
+            "sp.png",
+            "--add=b",
+            "0,0",
+            "--add=a",
+            "0,0",
+        ],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=40,40,a",
+            "sp.png",
+            "sp.png",
+            "sp.png",
+        ],
+        vec![
+            "bg.png",
+            "out.png",
+            "--sprite=40,40,a",
+            "sp.png",
+            "--add=a",
+            "0,0",
+            "--sprite=5,5,b",
+            "--add=b",
+            "3,3",
+        ],
         vec!["bg.png", "--sprite=40,40,a", "sp.png", "--add=a", "0,0"],
         vec!["bg.png", "-x"],
-        vec!["bg.png", "--sprite=40,40,a", "sp.png", "--add=a", "0,0", "extra"],
+        vec![
+            "bg.png",
+            "--sprite=40,40,a",
+            "sp.png",
+            "--add=a",
+            "0,0",
+            "extra",
+        ],
         vec!["bg.png", "out.png", "--add=a", "0,0"],
     ];
     for a in cases {
@@ -488,13 +862,20 @@ fn simpleover_arguments_and_errors() {
 /// `#include <stddef.h>` up to the closing comment of main).
 fn example_simple_c() -> std::path::PathBuf {
     let src = std::fs::read_to_string(lp().join("example.c")).unwrap();
-    let a = src.find("#include <stddef.h>").expect("includes of example.c");
-    let b = src.find("/* That's it ;-)").expect("end of main in example.c");
+    let a = src
+        .find("#include <stddef.h>")
+        .expect("includes of example.c");
+    let b = src
+        .find("/* That's it ;-)")
+        .expect("end of main in example.c");
     let dir = root().join("target/progs-c");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("example_simple.c");
     let text = format!("{}\n", &src[a..b]);
-    if std::fs::read_to_string(&path).map(|t| t != text).unwrap_or(true) {
+    if std::fs::read_to_string(&path)
+        .map(|t| t != text)
+        .unwrap_or(true)
+    {
         std::fs::write(&path, text).unwrap();
     }
     build_c("example_simple", &[path], &[])
@@ -508,33 +889,70 @@ fn example_simple_main_corpus_and_arguments() {
     for (name, data) in corpus() {
         d.check(&name, &["in.png", "out.png"], &[("in.png", &data)], &[]);
     }
-    let mut seed = 7;
-    for (name, data) in sample() {
+    for (seed, (name, data)) in (7u32..).zip(sample()) {
         for (tag, dm) in damaged(&data, seed) {
-            d.check(&format!("{name}/{tag}"), &["in.png", "out.png"], &[("in.png", &dm)], &[]);
+            d.check(
+                &format!("{name}/{tag}"),
+                &["in.png", "out.png"],
+                &[("in.png", &dm)],
+                &[],
+            );
         }
-        seed += 1;
     }
     let good = one("basn6a16.png");
     d.check("no args", &[], &[], &[]);
     d.check("one arg", &["in.png"], &[("in.png", &good)], &[]);
-    d.check("three args", &["in.png", "a.png", "b.png"], &[("in.png", &good)], &[]);
+    d.check(
+        "three args",
+        &["in.png", "a.png", "b.png"],
+        &[("in.png", &good)],
+        &[],
+    );
     d.check("missing input", &["nothere.png", "out.png"], &[], &[]);
     d.check("directory input", &["dir", "out.png"], &[], &["dir"]);
-    d.check("empty input", &["in.png", "out.png"], &[("in.png", b"")], &[]);
-    d.check("not a png", &["in.png", "out.png"], &[("in.png", b"hello world, not a png at all")], &[]);
-    d.check("output dir missing", &["in.png", "nodir/out.png"], &[("in.png", &good)], &[]);
-    d.check("output is a directory", &["in.png", "out.png"], &[("in.png", &good)], &["out.png"]);
-    d.check("output over input", &["in.png", "in.png"], &[("in.png", &good)], &[]);
+    d.check(
+        "empty input",
+        &["in.png", "out.png"],
+        &[("in.png", b"")],
+        &[],
+    );
+    d.check(
+        "not a png",
+        &["in.png", "out.png"],
+        &[("in.png", b"hello world, not a png at all")],
+        &[],
+    );
+    d.check(
+        "output dir missing",
+        &["in.png", "nodir/out.png"],
+        &[("in.png", &good)],
+        &[],
+    );
+    d.check(
+        "output is a directory",
+        &["in.png", "out.png"],
+        &[("in.png", &good)],
+        &["out.png"],
+    );
+    d.check(
+        "output over input",
+        &["in.png", "in.png"],
+        &[("in.png", &good)],
+        &[],
+    );
 }
 
 fn template_c() -> std::path::PathBuf {
-    build_c("example_template", &[root().join("crates/png-progs/tests/c/example_template.c")], &[])
+    build_c(
+        "example_template",
+        &[root().join("crates/png-progs/tests/c/example_template.c")],
+        &[],
+    )
 }
 
 const XFORMS: &[&str] = &[
-    "", "s", "S", "a", "p", "pw", "P", "g", "t", "Pt", "b", "tb", "G", "PG", "q", "i", "gi", "h", "hp", "r", "A", "W",
-    "f", "rA", "sPgtG", "SPgtbGp", "ahW", "PrAf", "tbPG", "sq", "pi", "AWf",
+    "", "s", "S", "a", "p", "pw", "P", "g", "t", "Pt", "b", "tb", "G", "PG", "q", "i", "gi", "h",
+    "hp", "r", "A", "W", "f", "rA", "sPgtG", "SPgtbGp", "ahW", "PrAf", "tbPG", "sq", "pi", "AWf",
 ];
 
 #[test]
@@ -547,14 +965,34 @@ fn example_check_if_png() {
     }
     d.check("missing", &["--check", "nothere"], &[], &[]);
     d.check("empty", &["--check", "in.png"], &[("in.png", b"")], &[]);
-    d.check("short", &["--check", "in.png"], &[("in.png", b"\x89PN")], &[]);
-    d.check("4 ok bytes", &["--check", "in.png"], &[("in.png", b"\x89PNG")], &[]);
-    d.check("bad", &["--check", "in.png"], &[("in.png", b"\x89PNX....")], &[]);
+    d.check(
+        "short",
+        &["--check", "in.png"],
+        &[("in.png", b"\x89PN")],
+        &[],
+    );
+    d.check(
+        "4 ok bytes",
+        &["--check", "in.png"],
+        &[("in.png", b"\x89PNG")],
+        &[],
+    );
+    d.check(
+        "bad",
+        &["--check", "in.png"],
+        &[("in.png", b"\x89PNX....")],
+        &[],
+    );
     d.check("dir", &["--check", "dir"], &[], &["dir"]);
 }
 
 /// read_png over methods x transform flags.
-fn read_matrix(method: &str, sig_modes: &[&str], files: &[(String, Vec<u8>)], xforms: &[&str]) -> usize {
+fn read_matrix(
+    method: &str,
+    sig_modes: &[&str],
+    files: &[(String, Vec<u8>)],
+    xforms: &[&str],
+) -> usize {
     let c = template_c();
     let rs = rs_exe!("example");
     let d = Diff { c: &c, rs: &rs };
@@ -604,23 +1042,61 @@ fn example_read_png_corpus_and_damaged() {
     let rs = rs_exe!("example");
     let d = Diff { c: &c, rs: &rs };
     for (name, data) in corpus() {
-        for (method, xf) in [("entire", ""), ("single", "PtG"), ("hilevel", ""), ("rect", "sp")] {
-            d.check(&format!("{name} {method}"), &["--read", method, xf, "0", "in.png", "out.dump"], &[("in.png", &data)], &[]);
+        for (method, xf) in [
+            ("entire", ""),
+            ("single", "PtG"),
+            ("hilevel", ""),
+            ("rect", "sp"),
+        ] {
+            d.check(
+                &format!("{name} {method}"),
+                &["--read", method, xf, "0", "in.png", "out.dump"],
+                &[("in.png", &data)],
+                &[],
+            );
         }
-        d.check(&format!("{name} readfile"), &["--readfile", "entire", "", "in.png", "out.dump"], &[("in.png", &data)], &[]);
+        d.check(
+            &format!("{name} readfile"),
+            &["--readfile", "entire", "", "in.png", "out.dump"],
+            &[("in.png", &data)],
+            &[],
+        );
     }
-    let mut seed = 50;
-    for (name, data) in sample() {
+    for (seed, (name, data)) in (50u32..).zip(sample()) {
         for (tag, dm) in damaged(&data, seed) {
-            for (method, xf) in [("entire", "PtG"), ("single", ""), ("hilevel", "a"), ("sparkle", "S")] {
-                d.check(&format!("{name}/{tag} {method}"), &["--read", method, xf, "0", "in.png", "out.dump"], &[("in.png", &dm)], &[]);
+            for (method, xf) in [
+                ("entire", "PtG"),
+                ("single", ""),
+                ("hilevel", "a"),
+                ("sparkle", "S"),
+            ] {
+                d.check(
+                    &format!("{name}/{tag} {method}"),
+                    &["--read", method, xf, "0", "in.png", "out.dump"],
+                    &[("in.png", &dm)],
+                    &[],
+                );
             }
         }
-        seed += 1;
     }
-    d.check("readfile missing", &["--readfile", "entire", "", "nothere.png", "out.dump"], &[], &[]);
-    d.check("bad sig", &["--read", "entire", "", "4", "in.png", "out.dump"], &[("in.png", b"\x89PNG\r\n\x1a\n")], &[]);
-    d.check("sig 8", &["--read", "entire", "", "8", "in.png", "out.dump"], &[("in.png", &one("basn2c08.png"))], &[]);
+    d.check(
+        "readfile missing",
+        &["--readfile", "entire", "", "nothere.png", "out.dump"],
+        &[],
+        &[],
+    );
+    d.check(
+        "bad sig",
+        &["--read", "entire", "", "4", "in.png", "out.dump"],
+        &[("in.png", b"\x89PNG\r\n\x1a\n")],
+        &[],
+    );
+    d.check(
+        "sig 8",
+        &["--read", "entire", "", "8", "in.png", "out.dump"],
+        &[("in.png", &one("basn2c08.png"))],
+        &[],
+    );
 }
 
 #[test]
@@ -631,23 +1107,41 @@ fn example_progressive_reader() {
     for (name, data) in sample() {
         for chunk in ["1", "7", "64", "1000", "1000000"] {
             for xf in ["", "PtG", "a", "sp", "b", "Af", "q"] {
-                d.check(&format!("{name} chunk={chunk} xf={xf}"), &["--prog", chunk, xf, "in.png", "out.dump"], &[("in.png", &data)], &[]);
+                d.check(
+                    &format!("{name} chunk={chunk} xf={xf}"),
+                    &["--prog", chunk, xf, "in.png", "out.dump"],
+                    &[("in.png", &data)],
+                    &[],
+                );
             }
         }
     }
-    let mut seed = 90;
-    for (name, data) in sample() {
+    for (seed, (name, data)) in (90u32..).zip(sample()) {
         for (tag, dm) in damaged(&data, seed) {
             for chunk in ["5", "4096"] {
-                d.check(&format!("{name}/{tag} chunk={chunk}"), &["--prog", chunk, "", "in.png", "out.dump"], &[("in.png", &dm)], &[]);
+                d.check(
+                    &format!("{name}/{tag} chunk={chunk}"),
+                    &["--prog", chunk, "", "in.png", "out.dump"],
+                    &[("in.png", &dm)],
+                    &[],
+                );
             }
         }
-        seed += 1;
     }
     for (name, data) in corpus() {
-        d.check(&name, &["--prog", "300", "", "in.png", "out.dump"], &[("in.png", &data)], &[]);
+        d.check(
+            &name,
+            &["--prog", "300", "", "in.png", "out.dump"],
+            &[("in.png", &data)],
+            &[],
+        );
     }
-    d.check("empty", &["--prog", "10", "", "in.png", "out.dump"], &[("in.png", b"")], &[]);
+    d.check(
+        "empty",
+        &["--prog", "10", "", "in.png", "out.dump"],
+        &[("in.png", b"")],
+        &[],
+    );
 }
 
 fn write_matrix(method: &str) -> usize {
@@ -656,8 +1150,24 @@ fn write_matrix(method: &str) -> usize {
     let d = Diff { c: &c, rs: &rs };
     // (color type, bit depth): valid combinations plus a few invalid ones
     let combos: &[(&str, &str)] = &[
-        ("0", "1"), ("0", "2"), ("0", "4"), ("0", "8"), ("0", "16"), ("2", "8"), ("2", "16"), ("3", "1"), ("3", "2"),
-        ("3", "4"), ("3", "8"), ("4", "8"), ("4", "16"), ("6", "8"), ("6", "16"), ("3", "16"), ("2", "4"), ("0", "3"),
+        ("0", "1"),
+        ("0", "2"),
+        ("0", "4"),
+        ("0", "8"),
+        ("0", "16"),
+        ("2", "8"),
+        ("2", "16"),
+        ("3", "1"),
+        ("3", "2"),
+        ("3", "4"),
+        ("3", "8"),
+        ("4", "8"),
+        ("4", "16"),
+        ("6", "8"),
+        ("6", "16"),
+        ("3", "16"),
+        ("2", "4"),
+        ("0", "3"),
         ("5", "8"),
     ];
     let sizes: &[(&str, &str)] = &[("1", "1"), ("7", "5"), ("33", "17"), ("0", "4"), ("4", "0")];
@@ -706,9 +1216,36 @@ fn example_write_png_errors() {
     let c = template_c();
     let rs = rs_exe!("example");
     let d = Diff { c: &c, rs: &rs };
-    d.check("output dir missing", &["--write", "4", "4", "2", "8", "0", "entire", "", "nodir/out.png"], &[], &[]);
-    d.check("output is dir", &["--write", "4", "4", "2", "8", "0", "entire", "", "out.png"], &[], &["out.png"]);
-    d.check("huge-ish", &["--write", "3000", "40", "6", "16", "1", "rows3", "rW", "out.png"], &[], &[]);
+    d.check(
+        "output dir missing",
+        &[
+            "--write",
+            "4",
+            "4",
+            "2",
+            "8",
+            "0",
+            "entire",
+            "",
+            "nodir/out.png",
+        ],
+        &[],
+        &[],
+    );
+    d.check(
+        "output is dir",
+        &["--write", "4", "4", "2", "8", "0", "entire", "", "out.png"],
+        &[],
+        &["out.png"],
+    );
+    d.check(
+        "huge-ish",
+        &[
+            "--write", "3000", "40", "6", "16", "1", "rows3", "rW", "out.png",
+        ],
+        &[],
+        &[],
+    );
 }
 
 /// The written files are real PNGs: the C reader accepts what the Rust writer produced (and vice versa) - the byte
@@ -717,9 +1254,25 @@ fn example_write_png_errors() {
 fn example_write_png_round_trip() {
     let c = template_c();
     let rs = rs_exe!("example");
-    let w = run_in_scratch(&rs, &["--write", "17", "9", "6", "8", "1", "entire", "", "out.png"], &[], &[], None);
+    let w = run_in_scratch(
+        &rs,
+        &["--write", "17", "9", "6", "8", "1", "entire", "", "out.png"],
+        &[],
+        &[],
+        None,
+    );
     assert_eq!(w.status, Some(0));
-    let png = w.files.get("out.png").cloned().flatten().expect("out.png written");
+    let png = w
+        .files
+        .get("out.png")
+        .cloned()
+        .flatten()
+        .expect("out.png written");
     let d = Diff { c: &c, rs: &rs };
-    d.check("read back", &["--read", "entire", "", "0", "in.png", "out.dump"], &[("in.png", &png)], &[]);
+    d.check(
+        "read back",
+        &["--read", "entire", "", "0", "in.png", "out.dump"],
+        &[("in.png", &png)],
+        &[],
+    );
 }

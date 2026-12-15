@@ -10,7 +10,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 pub fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().and_then(Path::parent).unwrap().to_path_buf()
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .unwrap()
+        .to_path_buf()
 }
 
 fn main_checkout() -> PathBuf {
@@ -71,7 +75,10 @@ pub fn oracle_c() -> &'static OracleC {
                 .expect("run cargo xtask build-oracle-c");
             assert!(st.success(), "cargo xtask build-oracle-c default failed");
         }
-        assert!(o.libpng.is_file() && o.libz.is_file(), "oracle-c libraries missing");
+        assert!(
+            o.libpng.is_file() && o.libz.is_file(),
+            "oracle-c libraries missing"
+        );
         o
     })
 }
@@ -93,7 +100,12 @@ pub fn build_c(name: &str, sources: &[PathBuf], extra: &[&str]) -> PathBuf {
         .max();
     let have = std::fs::metadata(&exe).and_then(|m| m.modified()).ok();
     if let (Some(h), Some(n)) = (have, newest_src) {
-        if h >= n && std::fs::metadata(&o.libpng).and_then(|m| m.modified()).map(|l| h >= l).unwrap_or(false) {
+        if h >= n
+            && std::fs::metadata(&o.libpng)
+                .and_then(|m| m.modified())
+                .map(|l| h >= l)
+                .unwrap_or(false)
+        {
             return exe;
         }
     }
@@ -102,7 +114,11 @@ pub fn build_c(name: &str, sources: &[PathBuf], extra: &[&str]) -> PathBuf {
     cmd.args(["-O1", "-w", "-I"]).arg(&o.include);
     cmd.args(extra);
     cmd.args(sources);
-    cmd.arg("-o").arg(&tmp).arg(&o.libpng).arg(&o.libz).arg("-lm");
+    cmd.arg("-o")
+        .arg(&tmp)
+        .arg(&o.libpng)
+        .arg(&o.libz)
+        .arg("-lm");
     let out = cmd.output().expect("run gcc");
     assert!(
         out.status.success(),
@@ -123,7 +139,12 @@ static COUNTER: AtomicUsize = AtomicUsize::new(0);
 impl Scratch {
     pub fn new(tag: &str) -> Scratch {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = root().join("target/tmp-examples").join(format!("{}-{}-{}", std::process::id(), n, tag));
+        let dir = root().join("target/tmp-examples").join(format!(
+            "{}-{}-{}",
+            std::process::id(),
+            n,
+            tag
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         Scratch { dir }
@@ -189,7 +210,11 @@ pub fn run_in_scratch(
     for a in args {
         cmd.arg(a);
     }
-    cmd.stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() });
+    cmd.stdin(if stdin.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    });
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().expect("spawn");
     if let Some(data) = stdin {
@@ -199,7 +224,12 @@ pub fn run_in_scratch(
     let o = child.wait_with_output().unwrap();
     let mut fl = BTreeMap::new();
     snapshot(&sc.dir, Path::new(""), &mut fl);
-    Outcome { stdout: o.stdout, stderr: o.stderr, status: o.status.code(), files: fl }
+    Outcome {
+        stdout: o.stdout,
+        stderr: o.stderr,
+        status: o.status.code(),
+        files: fl,
+    }
 }
 
 pub struct Diff<'a> {
@@ -209,7 +239,13 @@ pub struct Diff<'a> {
 
 impl Diff<'_> {
     /// Run both programs identically; panic with a readable report on any difference.
-    pub fn check(&self, label: &str, args: &[&str], files: &[(&str, &[u8])], dirs: &[&str]) -> Outcome {
+    pub fn check(
+        &self,
+        label: &str,
+        args: &[&str],
+        files: &[(&str, &[u8])],
+        dirs: &[&str],
+    ) -> Outcome {
         self.check_stdin(label, args, files, dirs, None)
     }
 
@@ -234,7 +270,11 @@ impl Diff<'_> {
                     let t = String::from_utf8_lossy(&b[..b.len().min(300)]).into_owned();
                     format!("{} bytes {:?}", b.len(), t)
                 };
-                msg += &format!("  stdout: C={}\n          Rust={}\n", cut(&c.stdout), cut(&r.stdout));
+                msg += &format!(
+                    "  stdout: C={}\n          Rust={}\n",
+                    cut(&c.stdout),
+                    cut(&r.stdout)
+                );
             }
             if c.stderr != r.stderr {
                 msg += &format!(
@@ -296,7 +336,14 @@ pub fn corpus() -> Vec<(String, Vec<u8>)> {
 pub fn damaged(data: &[u8], seed: u32) -> Vec<(String, Vec<u8>)> {
     let mut v = Vec::new();
     let n = data.len();
-    for (tag, len) in [("t8", 8usize), ("t20", 20), ("t40", 40), ("thalf", n / 2), ("tm1", n.saturating_sub(1)), ("tm12", n.saturating_sub(12))] {
+    for (tag, len) in [
+        ("t8", 8usize),
+        ("t20", 20),
+        ("t40", 40),
+        ("thalf", n / 2),
+        ("tm1", n.saturating_sub(1)),
+        ("tm12", n.saturating_sub(12)),
+    ] {
         if len < n {
             v.push((tag.to_string(), data[..len].to_vec()));
         }
@@ -317,7 +364,10 @@ pub fn damaged(data: &[u8], seed: u32) -> Vec<(String, Vec<u8>)> {
 /// (width, height) from the IHDR of a PNG byte string.
 pub fn dims(data: &[u8]) -> Option<(u32, u32)> {
     if data.len() >= 24 && &data[12..16] == b"IHDR" {
-        Some((u32::from_be_bytes(data[16..20].try_into().unwrap()), u32::from_be_bytes(data[20..24].try_into().unwrap())))
+        Some((
+            u32::from_be_bytes(data[16..20].try_into().unwrap()),
+            u32::from_be_bytes(data[20..24].try_into().unwrap()),
+        ))
     } else {
         None
     }

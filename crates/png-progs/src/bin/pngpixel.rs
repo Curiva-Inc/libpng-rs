@@ -12,7 +12,8 @@ use rs_libpng::*;
 fn component(row: &[u8], x: u32, c: u32, bit_depth: u32, channels: u32) -> u32 {
     // 32-bit wrapping arithmetic exactly like the C (`png_uint_32`).
     let bit_offset_hi: u32 = bit_depth.wrapping_mul((x >> 6).wrapping_mul(channels));
-    let mut bit_offset_lo: u32 = bit_depth.wrapping_mul((x & 0x3f).wrapping_mul(channels).wrapping_add(c));
+    let mut bit_offset_lo: u32 =
+        bit_depth.wrapping_mul((x & 0x3f).wrapping_mul(channels).wrapping_add(c));
 
     // row += bit_offset_hi * 8 bytes; row += bit_offset_lo >> 3
     let off = (bit_offset_hi as usize) * 8 + (bit_offset_lo >> 3) as usize;
@@ -60,10 +61,23 @@ fn print_pixel(png: &mut Png, info: &Info, row: &[u8], x: u32) -> Result<()> {
                             } else {
                                 255
                             };
-                            out!("INDEXED {} = {} {} {} {}\n", index, col.red, col.green, col.blue, a);
+                            out!(
+                                "INDEXED {} = {} {} {} {}\n",
+                                index,
+                                col.red,
+                                col.green,
+                                col.blue,
+                                a
+                            );
                         }
                         // no transparency
-                        _ => out!("INDEXED {} = {} {} {}\n", index, col.red, col.green, col.blue),
+                        _ => out!(
+                            "INDEXED {} = {} {} {}\n",
+                            index,
+                            col.red,
+                            col.green,
+                            col.blue
+                        ),
                     }
                 }
                 _ => out!("INDEXED {} = invalid index\n", index),

@@ -153,7 +153,9 @@ fn wr16(b: &mut [u8], i: usize, v: u16) {
 /// The Porter-Duff 'Over' operator.
 // C: simpleover.c:sprite_op
 fn sprite_op(sprite: &mut Sprite, x_offset: i32, y_offset: i32, image: &Image, buffer: &[u8]) {
-    if (y_offset < 0 || (y_offset as u32) < sprite.height) && (x_offset < 0 || (x_offset as u32) < sprite.width) {
+    if (y_offset < 0 || (y_offset as u32) < sprite.height)
+        && (x_offset < 0 || (x_offset as u32) < sprite.width)
+    {
         let mut y: u32 = 0;
         if y_offset < 0 {
             y = (y_offset as u32).wrapping_neg(); // Skip to first visible row
@@ -186,17 +188,21 @@ fn sprite_op(sprite: &mut Sprite, x_offset: i32, y_offset: i32, image: &Image, b
                         // This is the weight to apply to the output:
                         in_alpha = 65535 - in_alpha;
                         if in_alpha > 0 {
-                            for c in 0..4usize {
+                            for (c, &v) in inp.iter().enumerate() {
                                 if let Some(o) = rd16(&sprite.buffer, out_idx + c) {
                                     let mut tmp = (o as u32).wrapping_mul(in_alpha);
                                     tmp = tmp.wrapping_add(tmp >> 16).wrapping_add(32769) >> 16;
-                                    wr16(&mut sprite.buffer, out_idx + c, tmp.wrapping_add(inp[c] as u32) as u16);
+                                    wr16(
+                                        &mut sprite.buffer,
+                                        out_idx + c,
+                                        tmp.wrapping_add(v as u32) as u16,
+                                    );
                                 }
                             }
                         } else {
-                            for c in 0..4usize {
+                            for (c, &v) in inp.iter().enumerate() {
                                 if rd16(&sprite.buffer, out_idx + c).is_some() {
-                                    wr16(&mut sprite.buffer, out_idx + c, inp[c]);
+                                    wr16(&mut sprite.buffer, out_idx + c, v);
                                 }
                             }
                         }
@@ -263,11 +269,20 @@ fn create_sprite(sprite: &mut Sprite, args: &mut Args) -> bool {
                             // And continue to the next argument
                             continue;
                         } else {
-                            err_parts(&[b"simpleover: read ", a, b": ", image.message_bytes(), b"\n"]);
+                            err_parts(&[
+                                b"simpleover: read ",
+                                a,
+                                b": ",
+                                image.message_bytes(),
+                                b"\n",
+                            ]);
                         }
                     }
                     None => {
-                        simpleover_err(&format!("simpleover: out of memory: {} bytes\n", image_size(&image)));
+                        simpleover_err(&format!(
+                            "simpleover: out of memory: {} bytes\n",
+                            image_size(&image)
+                        ));
                         image.free();
                     }
                 }
@@ -295,7 +310,13 @@ fn create_sprite(sprite: &mut Sprite, args: &mut Args) -> bool {
         sprite.buffer = Vec::new();
         true
     } else {
-        err_parts(&[b"simpleover: write sprite ", &sprite.name, b": ", save.message_bytes(), b"\n"]);
+        err_parts(&[
+            b"simpleover: write sprite ",
+            &sprite.name,
+            b": ",
+            save.message_bytes(),
+            b"\n",
+        ]);
         false
     }
 }
@@ -335,7 +356,8 @@ fn add_sprite(output: &Image, out_buf: &mut [u8], sprite: &Sprite, args: &mut Ar
                 let data = sprite.file.clone().unwrap_or_default();
                 if inp.begin_read_from_reader(std::io::Cursor::new(data)) {
                     inp.format = PNG_FORMAT_RGB as u32; // force compose
-                    let off = ((y as u32).wrapping_mul(output.width).wrapping_add(x as u32)).wrapping_mul(3) as usize;
+                    let off = ((y as u32).wrapping_mul(output.width).wrapping_add(x as u32))
+                        .wrapping_mul(3) as usize;
                     let stride = output.width.wrapping_mul(3) as i32;
                     let tail = out_buf.get_mut(off..).unwrap_or(&mut []);
                     if inp.finish_read(tail, stride, None) {
@@ -344,11 +366,23 @@ fn add_sprite(output: &Image, out_buf: &mut [u8], sprite: &Sprite, args: &mut Ar
                     }
                 }
                 // The read failed:
-                err_parts(&[b"simpleover: add sprite ", &sprite.name, b": ", inp.message_bytes(), b"\n"]);
+                err_parts(&[
+                    b"simpleover: add sprite ",
+                    &sprite.name,
+                    b": ",
+                    inp.message_bytes(),
+                    b"\n",
+                ]);
                 return false; // error
             }
         } else {
-            err_parts(&[b"simpleover: --add='", &sprite.name, b"': invalid position ", a, b"\n"]);
+            err_parts(&[
+                b"simpleover: --add='",
+                &sprite.name,
+                b"': invalid position ",
+                a,
+                b"\n",
+            ]);
             return false; // error
         }
     }
@@ -364,7 +398,12 @@ struct SpriteSpec {
 }
 
 fn scan_sprite(s: &[u8]) -> SpriteSpec {
-    let mut r = SpriteSpec { n: 0, width: 0, height: 0, name: Vec::new() };
+    let mut r = SpriteSpec {
+        n: 0,
+        width: 0,
+        height: 0,
+        name: Vec::new(),
+    };
     let mut sc = Scan { s, p: 0 };
     if !sc.lit(b"--sprite=") {
         return r;
@@ -458,7 +497,8 @@ fn simpleover_process(output: &Image, out_buf: &mut [u8], argv: &[Vec<u8>]) -> b
                         err_parts(&[
                             b"simpleover: ",
                             a,
-                            format!(": invalid sprite ({},{})\n", spec.width, spec.height).as_bytes(),
+                            format!(": invalid sprite ({},{})\n", spec.width, spec.height)
+                                .as_bytes(),
                         ]);
                         break;
                     }
@@ -559,14 +599,24 @@ fn run(argv: &[Vec<u8>]) -> i32 {
 
             match try_alloc(image_size(&image) as usize) {
                 Some(mut buffer) => {
-                    let background = Color { red: 0, green: 0xff, blue: 0 }; // fully saturated green
+                    let background = Color {
+                        red: 0,
+                        green: 0xff,
+                        blue: 0,
+                    }; // fully saturated green
                     if image.finish_read_with_background(Some(background), &mut buffer, 0, None) {
                         // Perform the remaining operations:
-                        let rest = if argi <= argv.len() { &argv[argi..] } else { &argv[argv.len()..] };
+                        let rest = if argi <= argv.len() {
+                            &argv[argi..]
+                        } else {
+                            &argv[argv.len()..]
+                        };
                         if simpleover_process(&image, &mut buffer, rest) {
                             // Write the output:
                             let ok = match output {
-                                Some(o) => image.write_to_file(&path_of(o), false, &buffer, 0, None),
+                                Some(o) => {
+                                    image.write_to_file(&path_of(o), false, &buffer, 0, None)
+                                }
                                 None => image.write_to_stdio(&mut CStdout, false, &buffer, 0, None),
                             };
                             if ok {
@@ -583,17 +633,32 @@ fn run(argv: &[Vec<u8>]) -> i32 {
                         }
                         // else simpleover_process writes an error message
                     } else {
-                        err_parts(&[b"simpleover: read ", &argv[1], b": ", image.message_bytes(), b"\n"]);
+                        err_parts(&[
+                            b"simpleover: read ",
+                            &argv[1],
+                            b": ",
+                            image.message_bytes(),
+                            b"\n",
+                        ]);
                     }
                 }
                 None => {
-                    simpleover_err(&format!("simpleover: out of memory: {} bytes\n", image_size(&image)));
+                    simpleover_err(&format!(
+                        "simpleover: out of memory: {} bytes\n",
+                        image_size(&image)
+                    ));
                     image.free();
                 }
             }
         } else {
             // Failed to read the first argument:
-            err_parts(&[b"simpleover: ", &argv[1], b": ", image.message_bytes(), b"\n"]);
+            err_parts(&[
+                b"simpleover: ",
+                &argv[1],
+                b": ",
+                image.message_bytes(),
+                b"\n",
+            ]);
         }
     } else {
         usage();

@@ -155,7 +155,13 @@ fn has(xf: &str, c: char) -> bool {
 /// `q` quantize the file palette to 32 colours (colour files with a PLTE) · `i` invert_mono · `h` shift (sBIT present) ·
 /// `r` bgr (colour files) · `A` swap_alpha · `W` swap · `f` filler 0xffff after.
 // C: example.c:read_png (the "hard way" section)
-pub fn apply_transforms(png: &mut Png, info: &Info, xf: &str, color_type: i32, bit_depth: i32) -> Result<()> {
+pub fn apply_transforms(
+    png: &mut Png,
+    info: &Info,
+    xf: &str,
+    color_type: i32,
+    bit_depth: i32,
+) -> Result<()> {
     // Strip 16 bits/color files down to 8 bits/color.
     if has(xf, 's') {
         png.set_scale_16()?;
@@ -207,7 +213,9 @@ pub fn apply_transforms(png: &mut Png, info: &Info, xf: &str, color_type: i32, b
             Some(image_background) => {
                 png.set_background(Some(image_background), PNG_BACKGROUND_GAMMA_FILE, 1, 1.0)?
             }
-            None => png.set_background(Some(&my_background), PNG_BACKGROUND_GAMMA_SCREEN, 0, 1.0)?,
+            None => {
+                png.set_background(Some(&my_background), PNG_BACKGROUND_GAMMA_SCREEN, 0, 1.0)?
+            }
         }
     }
 
@@ -229,7 +237,9 @@ pub fn apply_transforms(png: &mut Png, info: &Info, xf: &str, color_type: i32, b
     if has(xf, 'q') && (color_type & PNG_COLOR_MASK_COLOR as i32) != 0 {
         if let Some((palette, num_palette)) = png.get_PLTE(info) {
             let mut copy = vec![Color::default(); PNG_MAX_PALETTE_LENGTH as usize];
-            let n = (num_palette.max(0) as usize).min(palette.len()).min(copy.len());
+            let n = (num_palette.max(0) as usize)
+                .min(palette.len())
+                .min(copy.len());
             copy[..n].copy_from_slice(&palette[..n]);
             let histogram = png.get_hIST(info);
             png.set_quantize(&mut copy, num_palette, 32, histogram, 0)?;
@@ -318,7 +328,14 @@ fn capture(png: &Png, info: &Info, rows: &[Vec<u8>]) -> ReadImage {
 }
 
 // The body between `setjmp(png_jmpbuf(png_ptr)) == 0` and the error branch.
-fn read_png_body(png: &mut Png, info: &mut Info, fp: File, sig_read: i32, method: ReadMethod, xf: &str) -> Result<ReadImage> {
+fn read_png_body(
+    png: &mut Png,
+    info: &mut Info,
+    fp: File,
+    sig_read: i32,
+    method: ReadMethod,
+    xf: &str,
+) -> Result<ReadImage> {
     // Set up the input control if you are using standard C streams.
     png.init_io_read(Box::new(fp));
 
@@ -355,15 +372,16 @@ fn read_png_body(png: &mut Png, info: &mut Info, fp: File, sig_read: i32, method
     // Now it's time to read the image.
     match method {
         ReadMethod::Entire => {
-            let mut refs: Vec<&mut [u8]> = row_pointers.iter_mut().map(|r| r.as_mut_slice()).collect();
+            let mut refs: Vec<&mut [u8]> =
+                row_pointers.iter_mut().map(|r| r.as_mut_slice()).collect();
             png.read_image(&mut refs)?;
         }
         _ => {
             for _pass in 0..number_passes {
                 match method {
                     ReadMethod::Single => {
-                        for y in 0..height as usize {
-                            let mut one = [row_pointers[y].as_mut_slice()];
+                        for row in row_pointers.iter_mut() {
+                            let mut one = [row.as_mut_slice()];
                             png.read_rows(Some(&mut one), None, 1)?;
                         }
                     }
@@ -372,7 +390,8 @@ fn read_png_body(png: &mut Png, info: &mut Info, fp: File, sig_read: i32, method
                         while y < height {
                             let cnt = (height - y).min(n);
                             let slice = &mut row_pointers[y as usize..(y + cnt) as usize];
-                            let mut refs: Vec<&mut [u8]> = slice.iter_mut().map(|r| r.as_mut_slice()).collect();
+                            let mut refs: Vec<&mut [u8]> =
+                                slice.iter_mut().map(|r| r.as_mut_slice()).collect();
                             if matches!(method, ReadMethod::Sparkle(_)) {
                                 png.read_rows(Some(&mut refs), None, cnt)?;
                             } else {
@@ -395,7 +414,12 @@ fn read_png_body(png: &mut Png, info: &mut Info, fp: File, sig_read: i32, method
 
 /// `read_png`, prototype 2: the file is already open and `sig_read` signature bytes have been consumed.
 // C: example.c:read_png
-pub fn read_png(fp: File, sig_read: i32, method: ReadMethod, xf: &str) -> std::result::Result<ReadImage, ExampleError> {
+pub fn read_png(
+    fp: File,
+    sig_read: i32,
+    method: ReadMethod,
+    xf: &str,
+) -> std::result::Result<ReadImage, ExampleError> {
     // Create and initialize the png_struct with the default error handlers. REQUIRED.
     let mut png = match Png::create_read_struct(PNG_LIBPNG_VER_STRING, 0, None, None) {
         Some(p) => p,
@@ -421,7 +445,11 @@ pub fn read_png(fp: File, sig_read: i32, method: ReadMethod, xf: &str) -> std::r
 
 /// `read_png`, prototype 1: we open the file ourselves.
 // C: example.c:read_png (open_file)
-pub fn read_png_file(file_name: &[u8], method: ReadMethod, xf: &str) -> std::result::Result<ReadImage, ExampleError> {
+pub fn read_png_file(
+    file_name: &[u8],
+    method: ReadMethod,
+    xf: &str,
+) -> std::result::Result<ReadImage, ExampleError> {
     match File::open(path_of(file_name)) {
         Ok(fp) => read_png(fp, 0, method, xf),
         Err(_) => Err(ExampleError),
@@ -453,7 +481,10 @@ impl ProgressiveReader {
     /// `initialize_png_reader`; `xf` selects the transforms applied in the info callback.
     // C: example.c:initialize_png_reader
     pub fn new(xf: &str) -> std::result::Result<ProgressiveReader, ExampleError> {
-        let data = Rc::new(RefCell::new(StreamData { xf: xf.to_string(), ..Default::default() }));
+        let data = Rc::new(RefCell::new(StreamData {
+            xf: xf.to_string(),
+            ..Default::default()
+        }));
 
         let mut png = match Png::create_read_struct(PNG_LIBPNG_VER_STRING, 0, None, None) {
             Some(p) => p,
@@ -480,20 +511,28 @@ impl ProgressiveReader {
             let mut st = d1.borrow_mut();
             st.height = ihdr.height;
             st.rowbytes = png.get_rowbytes(info);
-            st.rows = (0..ihdr.height).map(|_| vec![0u8; st.rowbytes + 1]).collect();
+            st.rows = (0..ihdr.height)
+                .map(|_| vec![0u8; st.rowbytes + 1])
+                .collect();
             Ok(())
         });
 
         // row_callback
         let d2 = data.clone();
-        let row_cb: ProgRowFn = Box::new(move |png: &mut Png, new_row: Option<&mut [u8]>, row_num: u32, _pass: i32| -> Result<()> {
-            // Get pointer to corresponding row in our PNG read buffer.
-            let mut st = d2.borrow_mut();
-            if let Some(old_row) = st.rows.get_mut(row_num as usize) {
-                png.progressive_combine_row(old_row, new_row.as_deref())?;
-            }
-            Ok(())
-        });
+        let row_cb: ProgRowFn = Box::new(
+            move |png: &mut Png,
+                  new_row: Option<&mut [u8]>,
+                  row_num: u32,
+                  _pass: i32|
+                  -> Result<()> {
+                // Get pointer to corresponding row in our PNG read buffer.
+                let mut st = d2.borrow_mut();
+                if let Some(old_row) = st.rows.get_mut(row_num as usize) {
+                    png.progressive_combine_row(old_row, new_row.as_deref())?;
+                }
+                Ok(())
+            },
+        );
 
         // end_callback
         let d3 = data.clone();
@@ -504,7 +543,11 @@ impl ProgressiveReader {
 
         png.set_progressive_read_fn(0, Some(info_cb), Some(row_cb), Some(end_cb));
 
-        Ok(ProgressiveReader { png: Some(png), info: Some(info), data })
+        Ok(ProgressiveReader {
+            png: Some(png),
+            info: Some(info),
+            data,
+        })
     }
 
     /// `process_data`: give chunks of data as they arrive. On a libpng error everything is destroyed.
@@ -584,7 +627,13 @@ pub struct WriteSpec {
     pub method: WriteMethod,
 }
 
-fn write_png_body(png: &mut Png, info: &mut Info, fp: File, spec: &WriteSpec, xf: &str) -> Result<()> {
+fn write_png_body(
+    png: &mut Png,
+    info: &mut Info,
+    fp: File,
+    spec: &WriteSpec,
+    xf: &str,
+) -> Result<()> {
     let (width, height) = (spec.width, spec.height);
     let (bit_depth, color_type) = (spec.bit_depth, spec.color_type);
 
@@ -600,7 +649,11 @@ fn write_png_body(png: &mut Png, info: &mut Info, fp: File, spec: &WriteSpec, xf
     }
     let mut row_pointers: Vec<Vec<u8>> = Vec::with_capacity(height as usize);
     for k in 0..height as usize {
-        row_pointers.push((0..stride).map(|j| ((k.wrapping_mul(131) + j * 17 + 7) & 0xff) as u8).collect());
+        row_pointers.push(
+            (0..stride)
+                .map(|j| ((k.wrapping_mul(131) + j * 17 + 7) & 0xff) as u8)
+                .collect(),
+        );
     }
 
     // Set the image information here.
@@ -610,7 +663,11 @@ fn write_png_body(png: &mut Png, info: &mut Info, fp: File, spec: &WriteSpec, xf
         height,
         bit_depth,
         color_type,
-        if spec.interlacing { PNG_INTERLACE_ADAM7 } else { PNG_INTERLACE_NONE },
+        if spec.interlacing {
+            PNG_INTERLACE_ADAM7
+        } else {
+            PNG_INTERLACE_NONE
+        },
         PNG_COMPRESSION_TYPE_BASE as i32,
         PNG_FILTER_TYPE_BASE as i32,
     )?;
@@ -718,7 +775,11 @@ fn write_png_body(png: &mut Png, info: &mut Info, fp: File, spec: &WriteSpec, xf
         }
 
         // Turn on interlace handling if you are not using png_write_image().
-        let number_passes = if spec.interlacing { png.set_interlace_handling() } else { 1 };
+        let number_passes = if spec.interlacing {
+            png.set_interlace_handling()
+        } else {
+            1
+        };
 
         match spec.method {
             WriteMethod::Entire => {
@@ -730,7 +791,10 @@ fn write_png_body(png: &mut Png, info: &mut Info, fp: File, spec: &WriteSpec, xf
                     let mut y = 0usize;
                     while y < height as usize {
                         let cnt = (height as usize - y).min(n as usize);
-                        let refs: Vec<&[u8]> = row_pointers[y..y + cnt].iter().map(|r| r.as_slice()).collect();
+                        let refs: Vec<&[u8]> = row_pointers[y..y + cnt]
+                            .iter()
+                            .map(|r| r.as_slice())
+                            .collect();
                         png.write_rows(&refs)?;
                         y += n as usize;
                     }
@@ -748,7 +812,11 @@ fn write_png_body(png: &mut Png, info: &mut Info, fp: File, spec: &WriteSpec, xf
 /// `write_png(file_name, ...)`: write the test pattern described by `spec` (transform flags in `xf`: `i` invert_mono,
 /// `h` shift, `p` packing, `A` swap_alpha, `f` filler-before, `r` bgr, `W` swap, `w` packswap).
 // C: example.c:write_png
-pub fn write_png(file_name: &[u8], spec: &WriteSpec, xf: &str) -> std::result::Result<(), ExampleError> {
+pub fn write_png(
+    file_name: &[u8],
+    spec: &WriteSpec,
+    xf: &str,
+) -> std::result::Result<(), ExampleError> {
     // Open the file
     let fp = match File::create(path_of(file_name)) {
         Ok(f) => f,

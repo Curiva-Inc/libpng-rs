@@ -24,10 +24,22 @@ fn run(argv: &[Vec<u8>]) -> i32 {
                         if image.write_to_file(&path_of(&argv[2]), false, &buffer, 0, None) {
                             result = 0;
                         } else {
-                            err_parts(&[b"pngtopng: write ", &argv[2], b": ", image.message_bytes(), b"\n"]);
+                            err_parts(&[
+                                b"pngtopng: write ",
+                                &argv[2],
+                                b": ",
+                                image.message_bytes(),
+                                b"\n",
+                            ]);
                         }
                     } else {
-                        err_parts(&[b"pngtopng: read ", &argv[1], b": ", image.message_bytes(), b"\n"]);
+                        err_parts(&[
+                            b"pngtopng: read ",
+                            &argv[1],
+                            b": ",
+                            image.message_bytes(),
+                            b"\n",
+                        ]);
                     }
                 }
                 None => {
