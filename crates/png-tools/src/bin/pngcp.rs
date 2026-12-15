@@ -8,6 +8,7 @@
 // C: contrib/tools/pngcp.c
 
 use png_tools::cutil::*;
+use rs_libpng::png::PNG_LIBPNG_VER_STRING;
 use rs_libpng::*;
 use std::cell::RefCell;
 use std::fs::File;
@@ -70,7 +71,7 @@ fn result_relaxed(r: u32) -> bool {
 /// The `longjmp(dp->error_return, level)`; the level itself is in `Shared::errlevel`.
 #[derive(Debug, Clone, Copy)]
 struct Jump;
-type R<T = ()> = Result<T, Jump>;
+type R<T = ()> = std::result::Result<T, Jump>;
 
 // ------------------------------------------------------------------------------------------------------------------
 // option tables
@@ -100,13 +101,28 @@ struct Ve {
     value: i32,
 }
 const fn ve(n: &'static str, v: i32) -> Ve {
-    Ve { name: Nm::Plain(n), value: v }
+    Ve {
+        name: Nm::Plain(n),
+        value: v,
+    }
 }
 fn range(lo: i32, hi: i32) -> [Ve; 2] {
-    [Ve { name: Nm::Lo, value: lo }, Ve { name: Nm::Hi, value: hi }]
+    [
+        Ve {
+            name: Nm::Lo,
+            value: lo,
+        },
+        Ve {
+            name: Nm::Hi,
+            value: hi,
+        },
+    ]
 }
 fn all_e() -> Ve {
-    Ve { name: Nm::All, value: 0 }
+    Ve {
+        name: Nm::All,
+        value: 0,
+    }
 }
 
 fn vl_strategy() -> Vec<Ve> {
@@ -153,7 +169,10 @@ fn vl_mem_level() -> Vec<Ve> {
 }
 fn vl_filter() -> Vec<Ve> {
     vec![
-        Ve { name: Nm::All, value: PNG_ALL_FILTERS as i32 },
+        Ve {
+            name: Nm::All,
+            value: PNG_ALL_FILTERS as i32,
+        },
         ve("off", PNG_NO_FILTERS as i32),
         ve("none", PNG_FILTER_NONE as i32),
         ve("sub", PNG_FILTER_SUB as i32),
@@ -205,10 +224,20 @@ fn build_options() -> Vec<OptionDef> {
         ("ignore-palette-index", IGNORE_INDEX),
         ("fix-palette-index", FIX_INDEX),
     ] {
-        o.push(OptionDef { name: n, opt: v, search: 0, values: vl_on_off() });
+        o.push(OptionDef {
+            name: n,
+            opt: v,
+            search: 0,
+            values: vl_on_off(),
+        });
     }
     let mut vlo = |name: &'static str, values: Vec<Ve>, search: u8| {
-        o.push(OptionDef { name, opt: OPTION, search, values });
+        o.push(OptionDef {
+            name,
+            opt: OPTION,
+            search,
+            values,
+        });
     };
     // VLC(strategy): IDAT (searched), [ICC profile: absent before 1.7], zTXt
     vlo("strategy", vl_strategy(), 1);
@@ -221,12 +250,17 @@ fn build_options() -> Vec<OptionDef> {
     vlo("text-memLevel", vl_mem_level(), 0);
     vlo("IDAT-size", vl_idat_size(), 0);
     vlo("log-depth", vl_log_depth(), 0);
-    o.push(OptionDef { name: "filter", opt: LIST, search: 0, values: vl_filter() });
+    o.push(OptionDef {
+        name: "filter",
+        opt: LIST,
+        search: 0,
+        values: vl_filter(),
+    });
     o
 }
 
 fn cts(ct: u8) -> &'static str {
-    match ct as u32 {
+    match ct {
         PNG_COLOR_TYPE_PALETTE => "P",
         PNG_COLOR_TYPE_GRAY => "G",
         PNG_COLOR_TYPE_GRAY_ALPHA => "GA",
@@ -314,10 +348,6 @@ fn display_log(sh: &RefCell<Shared>, level: i32, msg: &[u8]) -> R {
     Ok(())
 }
 
-fn logf(sh: &RefCell<Shared>, level: i32, msg: String) -> R {
-    display_log(sh, level, msg.as_bytes())
-}
-
 #[derive(Clone, Copy, Default)]
 struct Stack {
     best_size: usize,
@@ -364,10 +394,7 @@ struct Display {
 }
 
 /// `OPTIND`: constant indices of options (positions in [`build_options`]).
-const IO_STRATEGY: u8 = 12;
 const IO_WINDOWBITS: u8 = 14;
-const IO_LEVEL: u8 = 16;
-const IO_MEMLEVEL: u8 = 18;
 
 // C: pngcp.c:display_init
 fn display_init() -> Display {
@@ -422,7 +449,7 @@ fn close_in(s: &mut Shared) {
     s.fp_in = None;
 }
 /// `fclose(dp->fp)` for the write side: returns true on failure.
-fn close_out(s: &mut Shared) -> Result<(), std::io::Error> {
+fn close_out(s: &mut Shared) -> std::result::Result<(), std::io::Error> {
     match s.fp_out.take() {
         Some(Output::File(mut f)) => f.flush(),
         Some(Output::Stdout) => {
@@ -436,14 +463,6 @@ fn close_out(s: &mut Shared) -> Result<(), std::io::Error> {
 impl Display {
     fn log(&self, level: i32, msg: String) -> R {
         display_log(&self.sh, level, msg.as_bytes())
-    }
-
-    /// Map a libpng error (the handler already ran `display_log`) to the jump.
-    fn lp<T>(&self, r: rs_libpng::Result<T>) -> R<T> {
-        match r {
-            Ok(v) => Ok(v),
-            Err(_) => Err(Jump),
-        }
     }
 
     fn options_flags(&self) -> u32 {
@@ -508,7 +527,9 @@ impl Display {
     // C: pngcp.c:text_restore
     fn text_restore(&mut self) -> R {
         if self.text_stashed {
-            if let (Some(t), Some(pp), Some(ip)) = (&self.text_ptr, &mut self.write_pp, &mut self.ip) {
+            if let (Some(t), Some(pp), Some(ip)) =
+                (&self.text_ptr, &mut self.write_pp, &mut self.ip)
+            {
                 let r = pp.set_text(ip, t);
                 if r.is_err() {
                     return Err(Jump);
@@ -529,7 +550,11 @@ impl Display {
         let mut m = Vec::new();
         m.extend_from_slice(opt);
         m.extend_from_slice(b": unknown option");
-        display_log(&self.sh, if errset { INTERNAL_ERROR } else { USER_ERROR }, &m)?;
+        display_log(
+            &self.sh,
+            if errset { INTERNAL_ERROR } else { USER_ERROR },
+            &m,
+        )?;
         std::process::abort()
     }
 
@@ -549,11 +574,22 @@ impl Display {
 
     // C: pngcp.c:set_opt_string_
     fn set_opt_string_(&mut self, sp: usize, opt: u8, entry_name: Nm) -> usize {
-        let offset = if sp > 0 { self.stack[sp - 1].opt_string_end } else { self.opt_string_start };
-        let add = if entry_name == Nm::Lo {
-            format!(" --{}={}", self.options_tab[opt as usize].name, self.value[opt as usize])
+        let offset = if sp > 0 {
+            self.stack[sp - 1].opt_string_end
         } else {
-            format!(" --{}={}", self.options_tab[opt as usize].name, entry_name.text())
+            self.opt_string_start
+        };
+        let add = if entry_name == Nm::Lo {
+            format!(
+                " --{}={}",
+                self.options_tab[opt as usize].name, self.value[opt as usize]
+            )
+        } else {
+            format!(
+                " --{}={}",
+                self.options_tab[opt as usize].name,
+                entry_name.text()
+            )
         };
         self.curr.truncate(offset);
         self.curr.push_str(&add);
@@ -614,7 +650,10 @@ impl Display {
         self.stack[sp].hi_size = MAX_SIZE;
         if search && entry_name == Nm::Lo {
             self.stack[sp].lo = self.options_tab[o].values[entry].value;
-            assert!(entry + 1 < self.options_tab[o].values.len() && self.options_tab[o].values[entry + 1].name == Nm::Hi);
+            assert!(
+                entry + 1 < self.options_tab[o].values.len()
+                    && self.options_tab[o].values[entry + 1].name == Nm::Hi
+            );
             self.stack[sp].hi = self.options_tab[o].values[entry + 1].value;
         } else {
             self.stack[sp].lo = i32::MAX;
@@ -629,7 +668,10 @@ impl Display {
         if self.opt_list_end(opt, entry as u8) {
             self.stack[sp].end = true;
             if opt as i32 != self.min_window_bits {
-                self.log(APP_WARNING, format!("{}: only testing one value", self.options_tab[o].name))?;
+                self.log(
+                    APP_WARNING,
+                    format!("{}: only testing one value", self.options_tab[o].name),
+                )?;
             }
         } else {
             self.stack[sp].end = false;
@@ -901,7 +943,11 @@ impl Display {
         m.extend_from_slice(b": unknown value setting '");
         m.extend_from_slice(s);
         m.extend_from_slice(b"'");
-        display_log(&self.sh, if errset { INTERNAL_ERROR } else { USER_ERROR }, &m)?;
+        display_log(
+            &self.sh,
+            if errset { INTERNAL_ERROR } else { USER_ERROR },
+            &m,
+        )?;
         std::process::abort()
     }
 
@@ -941,7 +987,11 @@ impl Display {
                 }
                 val = v;
             } else {
-                let mut v = if negate { self.options_tab[ju].values[0].value } else { 0 };
+                let mut v = if negate {
+                    self.options_tab[ju].values[0].value
+                } else {
+                    0
+                };
                 let mut list = list;
                 while !list.is_empty() {
                     let mut iv = 0;
@@ -974,7 +1024,9 @@ impl Display {
             } else {
                 let mut m = Vec::new();
                 m.extend_from_slice(&arg[..i]);
-                m.extend_from_slice(b": messages cannot be turned off individually; set a message level");
+                m.extend_from_slice(
+                    b": messages cannot be turned off individually; set a message level",
+                );
                 display_log(&self.sh, USER_ERROR, &m)?;
             }
         } else if oo < OPTION {
@@ -999,13 +1051,19 @@ impl Display {
                         return Ok(true);
                     }
                     if let Err(e) = access_w(p) {
-                        self.log(USER_ERROR, format!("{}: cannot be written ({})", p, strerror(&e)))?;
+                        self.log(
+                            USER_ERROR,
+                            format!("{}: cannot be written ({})", p, strerror(&e)),
+                        )?;
                     }
                     Ok(false)
                 }
                 Err(e) => {
                     if !is_enoent(&e) {
-                        self.log(USER_ERROR, format!("{}: invalid output name ({})", p, strerror(&e)))?;
+                        self.log(
+                            USER_ERROR,
+                            format!("{}: invalid output name ({})", p, strerror(&e)),
+                        )?;
                     }
                     Ok(false)
                 }
@@ -1046,10 +1104,16 @@ impl Display {
                     self.log(USER_ERROR, format!("{}: output file is a directory", nbc))?;
                 }
             } else {
-                self.log(USER_ERROR, format!("{}{}: output file name too long", nb, rest))?;
+                self.log(
+                    USER_ERROR,
+                    format!("{}{}: output file name too long", nb, rest),
+                )?;
             }
         } else {
-            self.log(USER_ERROR, format!("{}: output directory name too long", dir))?;
+            self.log(
+                USER_ERROR,
+                format!("{}: output directory name too long", dir),
+            )?;
         }
         Ok(())
     }
@@ -1071,7 +1135,8 @@ impl Display {
                             self.bpp = 0;
                             self.size = 0;
                             self.sh.borrow_mut().read_size = 0;
-                            return self.log(USER_ERROR, format!("file open failed ({})", strerror(&e)));
+                            return self
+                                .log(USER_ERROR, format!("file open failed ({})", strerror(&e)));
                         }
                     }
                 }
@@ -1100,10 +1165,13 @@ impl Display {
 
         let sh_e = self.sh.clone();
         let sh_w = self.sh.clone();
-        let error_fn: ErrorFn = Box::new(move |_pp, msg| match display_log(&sh_e, LIBPNG_ERROR, msg) {
-            Ok(()) => None,
-            Err(_) => Some(sh_e.borrow().errlevel),
-        });
+        let error_fn: ErrorFn =
+            Box::new(
+                move |_pp, msg| match display_log(&sh_e, LIBPNG_ERROR, msg) {
+                    Ok(()) => None,
+                    Err(_) => Some(sh_e.borrow().errlevel),
+                },
+            );
         let warn_fn: WarnFn = Box::new(move |_pp, msg| {
             let nw = sh_w.borrow().no_warnings;
             if !nw {
@@ -1111,7 +1179,8 @@ impl Display {
             }
             None
         });
-        self.read_pp = Png::create_read_struct(PNG_LIBPNG_VER_STRING, 0, Some(error_fn), Some(warn_fn));
+        self.read_pp =
+            Png::create_read_struct(PNG_LIBPNG_VER_STRING, 0, Some(error_fn), Some(warn_fn));
         if self.read_pp.is_none() {
             self.log(LIBPNG_ERROR, "failed to create read struct".into())?;
         }
@@ -1146,7 +1215,7 @@ impl Display {
         let sh_r = self.sh.clone();
         let read_fn: ReadFn = Box::new(move |_pp, data| {
             let size = data.len();
-            let res: Result<(), std::io::Error> = {
+            let res: std::result::Result<(), std::io::Error> = {
                 let mut s = sh_r.borrow_mut();
                 if size == 0 {
                     Ok(())
@@ -1173,7 +1242,10 @@ impl Display {
                         Ok(()) => Ok(()),
                         Err(_) => {
                             let v = sh_r.borrow().errlevel;
-                            Err(PngError { message: msg.into_bytes(), longjmp_val: v })
+                            Err(PngError {
+                                message: msg.into_bytes(),
+                                longjmp_val: v,
+                            })
                         }
                     }
                 }
@@ -1209,7 +1281,11 @@ impl Display {
             self.bpp = pp.get_bit_depth(ip) as i32 * pp.get_channels(ip) as i32;
         }
         {
-            let rb = self.ip.as_ref().map(|ip| self.read_pp.as_ref().unwrap().get_rowbytes(ip)).unwrap_or(0);
+            let rb = self
+                .ip
+                .as_ref()
+                .map(|ip| self.read_pp.as_ref().unwrap().get_rowbytes(ip))
+                .unwrap_or(0);
             if rb == 0 {
                 let pp = self.read_pp.as_mut().unwrap();
                 let _ = pp.error("invalid row byte count from libpng");
@@ -1223,7 +1299,7 @@ impl Display {
             self.size = rb * self.h as usize + self.h as usize;
         }
 
-        if self.ct == PNG_COLOR_TYPE_PALETTE as u8 && (self.options_flags() & FIX_INDEX) != 0 {
+        if self.ct == PNG_COLOR_TYPE_PALETTE && (self.options_flags() & FIX_INDEX) != 0 {
             let pp = self.read_pp.as_mut().unwrap();
             let ip = self.ip.as_mut().unwrap();
             let max = pp.get_palette_max(ip);
@@ -1244,7 +1320,11 @@ impl Display {
                     i += 1;
                 }
                 while (i as i32) <= max {
-                    newpal[i] = Color { red: 0xbe, green: 0xad, blue: 0xed };
+                    newpal[i] = Color {
+                        red: 0xbe,
+                        green: 0xad,
+                        blue: 0xed,
+                    };
                     i += 1;
                 }
                 let r = pp.set_PLTE(ip, &newpal[..i], i as i32);
@@ -1275,7 +1355,10 @@ impl Display {
                         Ok(fp) => s.fp_out = Some(Output::File(BufWriter::new(fp))),
                         Err(e) => {
                             drop(s);
-                            return self.log(USER_ERROR, format!("{}: file open failed ({})", f, strerror(&e)));
+                            return self.log(
+                                USER_ERROR,
+                                format!("{}: file open failed ({})", f, strerror(&e)),
+                            );
                         }
                     }
                 }
@@ -1291,7 +1374,12 @@ impl Display {
 
     fn search_compression(&mut self) -> R {
         // SET(strategy, strategy); SET(windowBits, window_bits); SET(level, level); SET(memLevel, mem_level);
-        for (name, which) in [("strategy", 0), ("windowBits", 1), ("level", 2), ("memLevel", 3)] {
+        for (name, which) in [
+            ("strategy", 0),
+            ("windowBits", 1),
+            ("level", 2),
+            ("memLevel", 3),
+        ] {
             if let Some(val) = self.getsearchopts(name)? {
                 self.apply_compression(which, val);
             }
@@ -1300,7 +1388,12 @@ impl Display {
     }
 
     fn set_compression(&mut self) -> R {
-        for (name, which) in [("strategy", 0), ("windowBits", 1), ("level", 2), ("memLevel", 3)] {
+        for (name, which) in [
+            ("strategy", 0),
+            ("windowBits", 1),
+            ("level", 2),
+            ("memLevel", 3),
+        ] {
             if let Some(val) = self.getallopts(name)? {
                 self.apply_compression(which, val);
             }
@@ -1319,9 +1412,12 @@ impl Display {
     }
 
     fn set_text_compression(&mut self) -> R {
-        for (name, which) in
-            [("text-strategy", 0), ("text-windowBits", 1), ("text-level", 2), ("text-memLevel", 3)]
-        {
+        for (name, which) in [
+            ("text-strategy", 0),
+            ("text-windowBits", 1),
+            ("text-level", 2),
+            ("text-memLevel", 3),
+        ] {
             if let Some(val) = self.getallopts(name)? {
                 let pp = self.write_pp.as_mut().unwrap();
                 match which {
@@ -1349,10 +1445,13 @@ impl Display {
 
         let sh_e = self.sh.clone();
         let sh_w = self.sh.clone();
-        let error_fn: ErrorFn = Box::new(move |_pp, msg| match display_log(&sh_e, LIBPNG_ERROR, msg) {
-            Ok(()) => None,
-            Err(_) => Some(sh_e.borrow().errlevel),
-        });
+        let error_fn: ErrorFn =
+            Box::new(
+                move |_pp, msg| match display_log(&sh_e, LIBPNG_ERROR, msg) {
+                    Ok(()) => None,
+                    Err(_) => Some(sh_e.borrow().errlevel),
+                },
+            );
         let warn_fn: WarnFn = Box::new(move |_pp, msg| {
             let nw = sh_w.borrow().no_warnings;
             if !nw {
@@ -1360,7 +1459,8 @@ impl Display {
             }
             None
         });
-        self.write_pp = Png::create_write_struct(PNG_LIBPNG_VER_STRING, 0, Some(error_fn), Some(warn_fn));
+        self.write_pp =
+            Png::create_write_struct(PNG_LIBPNG_VER_STRING, 0, Some(error_fn), Some(warn_fn));
         if self.write_pp.is_none() {
             self.log(LIBPNG_ERROR, "failed to create write png_struct".into())?;
         }
@@ -1382,7 +1482,11 @@ impl Display {
                     }
                     Some(Output::Stdout) => {
                         if size == 0 || !stdout_write(data) {
-                            Some(std::io::Error::from_raw_os_error(if size == 0 { 0 } else { 9 }))
+                            Some(std::io::Error::from_raw_os_error(if size == 0 {
+                                0
+                            } else {
+                                9
+                            }))
                         } else {
                             None
                         }
@@ -1406,23 +1510,35 @@ impl Display {
                         Ok(()) => Ok(()),
                         Err(_) => {
                             let v = sh_o.borrow().errlevel;
-                            Err(PngError { message: msg.into_bytes(), longjmp_val: v })
+                            Err(PngError {
+                                message: msg.into_bytes(),
+                                longjmp_val: v,
+                            })
                         }
                     }
                 }
             }
         });
-        self.write_pp.as_mut().unwrap().set_write_fn(0, Some(write_fn), None);
+        self.write_pp
+            .as_mut()
+            .unwrap()
+            .set_write_fn(0, Some(write_fn), None);
 
         if self.options_flags() & IGNORE_INDEX != 0 {
-            self.write_pp.as_mut().unwrap().set_check_for_invalid_index(-1);
+            self.write_pp
+                .as_mut()
+                .unwrap()
+                .set_check_for_invalid_index(-1);
         }
 
         self.text_restore()?;
 
         {
             let pp = self.write_pp.as_mut().unwrap();
-            if pp.set_keep_unknown_chunks(PNG_HANDLE_CHUNK_ALWAYS, None, 0).is_err() {
+            if pp
+                .set_keep_unknown_chunks(PNG_HANDLE_CHUNK_ALWAYS, None, 0)
+                .is_err()
+            {
                 return Err(Jump);
             }
             pp.set_user_limits(0x7fffffff, 0x7fffffff);
@@ -1472,7 +1588,11 @@ impl Display {
             if let Err(e) = r {
                 self.log(
                     APP_ERROR,
-                    format!("{}: write failed ({})", destname.unwrap_or("stdout"), strerror(&e)),
+                    format!(
+                        "{}: write failed ({})",
+                        destname.unwrap_or("stdout"),
+                        strerror(&e)
+                    ),
                 )?;
             }
         }
@@ -1555,7 +1675,10 @@ impl Display {
 
         if let Some(f) = filename {
             if let Err(e) = access_r(f) {
-                self.log(USER_ERROR, format!("{}: invalid file name ({})", f, strerror(&e)))?;
+                self.log(
+                    USER_ERROR,
+                    format!("{}: invalid file name ({})", f, strerror(&e)),
+                )?;
             }
         }
 
@@ -1576,7 +1699,10 @@ impl Display {
                 self.makename(Some(&d), filename)?;
                 destname = Some(self.namebuf.clone());
             } else if let Err(e) = access_w_exists(&d) {
-                self.log(USER_ERROR, format!("{}: invalid output name ({})", d, strerror(&e)))?;
+                self.log(
+                    USER_ERROR,
+                    format!("{}: invalid output name ({})", d, strerror(&e)),
+                )?;
             }
         }
 
@@ -1606,7 +1732,10 @@ impl Display {
                 let ws = self.sh.borrow().write_size;
                 if ws < self.best_size || (ws == self.best_size && self.better_options()) {
                     if let Some(d) = &destname {
-                        if let Err(e) = std::fs::rename(path_of(tmpname.as_ref().unwrap().as_bytes()), path_of(d.as_bytes())) {
+                        if let Err(e) = std::fs::rename(
+                            path_of(tmpname.as_ref().unwrap().as_bytes()),
+                            path_of(d.as_bytes()),
+                        ) {
                             self.log(
                                 APP_ERROR,
                                 format!(
@@ -1622,7 +1751,10 @@ impl Display {
                     self.best_size = ws;
                 } else if let Some(t) = &tmpname {
                     if let Err(e) = std::fs::remove_file(path_of(t.as_bytes())) {
-                        self.log(APP_WARNING, format!("unlink {} failed ({})", t, strerror(&e)))?;
+                        self.log(
+                            APP_WARNING,
+                            format!("unlink {} failed ({})", t, strerror(&e)),
+                        )?;
                     }
                 }
 
@@ -1659,15 +1791,18 @@ impl Display {
 }
 
 /// `access(path, R_OK)`
-fn access_r(p: &str) -> Result<(), std::io::Error> {
+fn access_r(p: &str) -> std::result::Result<(), std::io::Error> {
     File::open(path_of(p.as_bytes())).map(|_| ())
 }
 /// `access(path, W_OK)`
-fn access_w(p: &str) -> Result<(), std::io::Error> {
-    std::fs::OpenOptions::new().write(true).open(path_of(p.as_bytes())).map(|_| ())
+fn access_w(p: &str) -> std::result::Result<(), std::io::Error> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(path_of(p.as_bytes()))
+        .map(|_| ())
 }
 /// `access(destname, W_OK) != 0 && errno != ENOENT` as an `Err` carrying the failure when it is not ENOENT.
-fn access_w_exists(p: &str) -> Result<(), std::io::Error> {
+fn access_w_exists(p: &str) -> std::result::Result<(), std::io::Error> {
     match access_w(p) {
         Ok(()) => Ok(()),
         Err(e) if is_enoent(&e) => Ok(()),
@@ -1677,7 +1812,9 @@ fn access_w_exists(p: &str) -> Result<(), std::io::Error> {
 
 /// `checkdir`
 fn checkdir(pathname: &str) -> bool {
-    std::fs::metadata(path_of(pathname.as_bytes())).map(|m| m.is_dir()).unwrap_or(false)
+    std::fs::metadata(path_of(pathname.as_bytes()))
+        .map(|m| m.is_dir())
+        .unwrap_or(false)
 }
 
 fn main() {
@@ -1689,7 +1826,10 @@ fn main() {
 fn real_main() -> i32 {
     let argv: Vec<Vec<u8>> = args_bytes();
     let argc = argv.len();
-    let argl: Vec<String> = argv.iter().map(|a| String::from_utf8_lossy(a).into_owned()).collect();
+    let argl: Vec<String> = argv
+        .iter()
+        .map(|a| String::from_utf8_lossy(a).into_owned())
+        .collect();
     let mut d = display_init();
 
     d.sh.borrow_mut().operation = "options".into();
@@ -1704,7 +1844,13 @@ fn real_main() -> i32 {
 
     let flags = d.options_flags();
     if flags & NOWRITE == 0 && option_end + 2 < argc && !checkdir(&argl[argc - 1]) {
-        stderr_write(format!("pngcp: {}: directory required with more than two arguments\n", argl[argc - 1]).as_bytes());
+        stderr_write(
+            format!(
+                "pngcp: {}: directory required with more than two arguments\n",
+                argl[argc - 1]
+            )
+            .as_bytes(),
+        );
         return 99;
     }
 
@@ -1756,7 +1902,11 @@ fn real_main() -> i32 {
                 let s = d.sh.borrow();
                 (s.options, s.results)
             };
-            let pass = if opts & STRICT != 0 { result_strict(results) } else { result_relaxed(results) };
+            let pass = if opts & STRICT != 0 {
+                result_strict(results)
+            } else {
+                result_relaxed(results)
+            };
             if !pass {
                 errors += 1;
             }
