@@ -1252,12 +1252,13 @@ impl Png {
                     self.flags &= !PNG_FLAG_OPTIMIZE_ALPHA;
                 } else {
                     // color_type != PNG_COLOR_TYPE_PALETTE
-                    let mut g = PNG_FP_1; // Correction to linear
-                    let mut gs = PNG_FP_1; // Correction to screen
+                    let g: i32; // Correction to linear
+                    let gs: i32; // Correction to screen
 
                     match self.background_gamma_type as i32 {
                         PNG_BACKGROUND_GAMMA_SCREEN => {
                             g = self.screen_gamma;
+                            gs = PNG_FP_1;
                         }
                         PNG_BACKGROUND_GAMMA_FILE => {
                             g = dep::reciprocal(self.file_gamma);
