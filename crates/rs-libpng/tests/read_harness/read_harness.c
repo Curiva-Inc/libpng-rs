@@ -25,6 +25,22 @@ static void warn_fn(png_structp p, png_const_charp m)
    printf("W %s\n", m);
 }
 
+/* png_read_png() allocates its row buffers with png_malloc(), i.e. uninitialised memory, and png_combine_row()
+ * preserves the destination's pad bits beyond the image width (end_mask), so the C output of 1/2/4-bit images with
+ * a partial last byte depends on the heap history of the harness process.  Make the allocator zeroing so the oracle
+ * is deterministic; the Rust port models png_malloc'd memory as zero-filled Vec. */
+static png_voidp zmalloc_fn(png_structp p, png_alloc_size_t n)
+{
+   (void)p;
+   return calloc(1, n ? n : 1);
+}
+
+static void zfree_fn(png_structp p, png_voidp ptr)
+{
+   (void)p;
+   free(ptr);
+}
+
 typedef struct { const unsigned char *data; size_t len, pos; } membuf;
 
 static void read_fn(png_structp p, png_bytep out, size_t n)
@@ -126,7 +142,7 @@ static void run_case(const char *mode, unsigned flags, unsigned transforms, unsi
    unsigned char *volatile rowbuf = NULL, *volatile dspbuf = NULL;
 
    m.data = data; m.len = len; m.pos = 0;
-   p = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, err_fn, warn_fn);
+   p = png_create_read_struct_2(PNG_LIBPNG_VER_STRING, NULL, err_fn, warn_fn, NULL, zmalloc_fn, zfree_fn);
    info = png_create_info_struct(p);
    if (flags & 0x80) end_info = png_create_info_struct(p);
    png_set_read_fn(p, &m, read_fn);
