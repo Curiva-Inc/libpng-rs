@@ -41,8 +41,6 @@ crates/png-difftest  differential tests;  crates/png-fuzz  fixed-seed mutation f
 crates/png-tools     Rust ports of contrib/tools/*.c, contrib/pngminus, contrib/gregbook (non-X11 parts)
 crates/png-progs     Rust ports of pngtest.c, contrib/libtests/*.c, contrib/examples/*.c
 crates/xtask         all scripting, `cargo xtask <cmd>`; no shell scripts anywhere
-seed/rs-libpng       the libwebp-rs port (read path + a write subset) kept as READ-ONLY reference to crib from; NOT in
-                     the workspace; deleted at the end
 ```
 
 ## Core design (the lead fixed these; follow them)
