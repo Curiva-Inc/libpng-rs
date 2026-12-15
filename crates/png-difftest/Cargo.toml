@@ -10,3 +10,8 @@ publish = false
 rs-libpng = { path = "../rs-libpng" }
 rs-zlib = { path = "../rs-zlib" }
 png-oracle = { path = "../png-oracle" }
+
+[features]
+default = []
+# Pairs rs-libpng's full-config behaviour with the C original built from the full-feature pnglibconf.h.
+full-config = ["rs-libpng/full-config"]
