@@ -56,3 +56,46 @@ that differs.
 `oracle/libpng/contrib/conftest/*.dfa` (build-configuration files for the configure-based release validation),
 `contrib/arm-neon`, `contrib/mips-msa`, `contrib/mips-mmi`, `contrib/powerpc-vsx` (operating system specific CPU-feature
 detection shims for the C SIMD code paths; the Rust port has no SIMD variants to select) need no port.
+
+## Library port status (every C file)
+
+Legend: ported = every function of the C file is present in Rust (`// C: file:function` pointers); tested = differential
+test against the C original passes. Tests live in `crates/rs-libpng/tests`, `crates/png-difftest`, `crates/png-fuzz`,
+`crates/png-capi/tests` and the upstream suite.
+
+| C file | Rust | ported | tested by |
+|--------|------|--------|-----------|
+| png.c | `png.rs`, `png/{fp,gamma,icc,srgb}.rs` | yes | getset, rutil/read/write diffs, difftest |
+| pngerror.c | `error.rs` | yes | difftest message traces, capi errors.c |
+| pngmem.c | `mem.rs` | yes | capi mem, alloc-limit tests |
+| pngget.c | `get.rs` | yes | getset harness, pnggetset |
+| pngset.c | `set.rs` | yes | getset harness, capi set_get.c, write_chunks |
+| pngrio.c / pngwio.c | `rio.rs` / `wio.rs` | yes | read/write diffs, capi io |
+| pngread.c | `read.rs` | yes | read_diff (24k cases), difftest read, fuzz |
+| pngrutil.c | `rutil.rs` (+`rutil/`), `rrow.rs` | yes | rutil_diff, read_diff, fuzz |
+| pngrtran.c, pngtrans.c | `rtran.rs`, `trans.rs` | yes | difftest read (~90 transforms), capi transforms_rw.c |
+| pngpread.c | `pread.rs` | yes | pread_diff, difftest progressive, fuzz |
+| pngwrite.c | `write.rs` | yes | write_diff, difftest write_* (51k configs) |
+| pngwutil.c, pngwtran.c | `wutil.rs`, `wtran.rs` | yes | write_diff, difftest write_* |
+| simplified read (pngread.c) | `simplified/read.rs`, `tables.rs` | yes | simplified_read (204 files x 128 formats) |
+| simplified write (pngwrite.c) | `simplified/write.rs` | yes | simpwrite_oracle (18) |
+| arm/ (NEON filter + palette) | `simd/neon.rs`, `neon_palette.rs` | yes (intrinsics, aarch64) | simd tests, difftest scalar==SIMD, upstream |
+| intel/ (SSE2) | `simd/sse2.rs` | yes (x86_64 intrinsics, not executable on this host) | compile-only here |
+| mips/, powerpc/, loongarch/, riscv/ | `simd/{msa,mmi,vsx,lsx,rvv}.rs` | scalar lane models | simd tests vs scalar reference |
+| zlib 1.3.1 (all .c) | `rs-zlib` | yes | diff_deflate/inflate/misc vs C, zlib upstream tests |
+| C ABI | `png-capi`, `zlib-capi` | yes (256 PNG_EXPORTs, all zlib/gz entry points) | upstream-tests, zlib-upstream-tests, capi-symbols |
+
+## Programs
+
+| C program | Rust | tested |
+|-----------|------|--------|
+| pngtest, pngimage, pnggetset, pngunknown | `png-progs` bins | `*_diff` tests vs C, upstream suite |
+| pngvalid, tarith | `pngvalid`, `tarith` | `pngvalid_diff` (44), `tarith_diff` (18) |
+| pngstest, makepng, fakepng, timepng, readpng (libtests) | `png-progs` bins | `*_diff` tests |
+| contrib/examples (pngtopng, iccfrompng, pngpixel, simpleover), example.c | `png-progs` bins | `examples_diff` (22) |
+| contrib/pngminim (config only) | `pngminim_*` | `pngminim_diff` (4) |
+| contrib/tools: pngcp, cvtcolor, genpng, makesRGB, pngfix, png-fix-itxt, checksum-icc | `png-tools` bins | `*_diff` tests vs C |
+| contrib/pngminus: png2pnm, pnm2png | `png-tools` bins | `png2pnm_diff`, `pnm2png_diff` |
+| contrib/gregbook: readpng, readpng2, readppm, writepng, wpng | `png-tools` `gregbook` + `wpng` | `gregbook_diff`, `wpng_diff` |
+| gregbook rpng-x, rpng2-x, rpng-win, rpng2-win, contrib/visupng | not ported (windowing) | - |
+| contrib/oss-fuzz (4 harnesses) | `png-tools` `fuzzers.rs`, `fuzz_corpus` | `fuzz_diff` |
