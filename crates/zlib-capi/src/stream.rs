@@ -5,7 +5,8 @@
 //! slices built from the caller's `next_in/avail_in/next_out/avail_out` (valid by the zlib API contract).
 
 use crate::{
-    default_alloc, err_msg_c, gz_header, guard, intern, version_ok, z_stream,
+    default_alloc, err_msg_c, gz_header, guard, head_of, intern, version_ok, z_stream, zalloc, zfree, Head,
+    SIZEOF_DEFLATE_STATE, SIZEOF_INFLATE_STATE,
 };
 use rs_zlib::{consts::*, Deflater, GzHeader, Inflater};
 use std::os::raw::{c_char, c_int, c_long, c_uint, c_ulong, c_void};
@@ -15,20 +16,16 @@ pub(crate) const DEFLATE_MAGIC: u32 = 0x5a44_4546;
 pub(crate) const INFLATE_MAGIC: u32 = 0x5a49_4e46;
 pub(crate) const BACK_MAGIC: u32 = 0x5a42_4143;
 
-/// `strm->state` of a deflate stream. `magic` must stay the first field (read through a `*mut u32` to tell the
-/// stream kinds apart).
-#[repr(C)]
+/// The Rust side of `strm->state` of a deflate stream (the block `strm->state` points at is a `Head`).
 pub(crate) struct DState {
-    magic: u32,
-    strm: *mut z_stream,
     d: Deflater,
+    /// the zalloc'd buffers of the C `deflate_state` (window, prev, head, pending_buf), in allocation order; the
+    /// data lives in the `Deflater`, these only make the allocator see the C library's requests
+    shadow: [*mut c_void; 4],
 }
 
-/// `strm->state` of an inflate stream.
-#[repr(C)]
+/// The Rust side of `strm->state` of an inflate stream.
 pub(crate) struct IState {
-    magic: u32,
-    strm: *mut z_stream,
     i: Inflater,
     /// the caller's `gz_header` registered by `inflateGetHeader` (C: `state->head`)
     head: *mut gz_header,
@@ -38,38 +35,65 @@ pub(crate) struct IState {
     h_comment: *mut u8,
     /// header complete and copied back: stop touching the caller's struct
     head_done: bool,
+    /// the zalloc'd window of the C `inflate_state` (`1 << wbits` bytes; data lives in the `Inflater`)
+    shadow_window: *mut c_void,
+    /// the `mode` value this layer last wrote into the C-visible state block
+    last_mode: c_int,
 }
 
 // C: deflate.c:deflateStateCheck
 unsafe fn dstate<'a>(strm: *mut z_stream) -> Option<&'a mut DState> {
-    if strm.is_null() {
-        return None;
-    }
-    let s = &*strm;
-    if s.zalloc.is_none() || s.zfree.is_none() || s.state.is_null() {
-        return None;
-    }
-    let st = s.state as *mut DState;
-    if (*(st as *const u32)) != DEFLATE_MAGIC || (*st).strm != strm {
-        return None;
-    }
-    Some(&mut *st)
+    let h = head_of(strm, DEFLATE_MAGIC)?;
+    Some(&mut *((*h).rs as *mut DState))
 }
 
-// C: inflate.c:inflateStateCheck
-unsafe fn istate<'a>(strm: *mut z_stream) -> Option<&'a mut IState> {
-    if strm.is_null() {
+/// Access to the Rust state of an inflate stream. Before the call the `mode` of the C-visible block is taken
+/// over when a C program changed it; after it (on drop) the block shows the current mode again and a window
+/// the Rust state freed is freed through the caller's `zfree` too.
+pub(crate) struct IGuard<'a> {
+    st: &'a mut IState,
+    blk: *mut Head,
+}
+
+impl std::ops::Deref for IGuard<'_> {
+    type Target = IState;
+    fn deref(&self) -> &IState {
+        self.st
+    }
+}
+
+impl std::ops::DerefMut for IGuard<'_> {
+    fn deref_mut(&mut self) -> &mut IState {
+        self.st
+    }
+}
+
+impl Drop for IGuard<'_> {
+    fn drop(&mut self) {
+        // SAFETY: `head` is the live state block of the stream (checked when the guard was made).
+        unsafe {
+            if !self.st.shadow_window.is_null() && !self.st.i.window_allocated() {
+                zfree((*self.blk).strm, self.st.shadow_window);
+                self.st.shadow_window = std::ptr::null_mut();
+            }
+            (*self.blk).mode = self.st.i.mode_code();
+            self.st.last_mode = (*self.blk).mode;
+        }
+    }
+}
+
+// C: inflate.c:inflateStateCheck (mode range included)
+unsafe fn istate<'a>(strm: *mut z_stream) -> Option<IGuard<'a>> {
+    let h = head_of(strm, INFLATE_MAGIC)?;
+    if (*h).mode < 16180 || (*h).mode > 16211 {
         return None;
     }
-    let s = &*strm;
-    if s.zalloc.is_none() || s.zfree.is_none() || s.state.is_null() {
-        return None;
+    let st = &mut *((*h).rs as *mut IState);
+    if (*h).mode != st.last_mode {
+        // a C program wrote `state->mode`
+        st.i.set_mode_code((*h).mode);
     }
-    let st = s.state as *mut IState;
-    if (*(st as *const u32)) != INFLATE_MAGIC || (*st).strm != strm {
-        return None;
-    }
-    Some(&mut *st)
+    Some(IGuard { st, blk: h })
 }
 
 unsafe fn in_slice<'a>(p: *const u8, n: c_uint) -> &'a [u8] {
@@ -152,10 +176,28 @@ pub unsafe extern "C" fn deflateInit2_(
             Ok(d) => d,
             Err(e) => return e,
         };
-        let st = Box::new(DState { magic: DEFLATE_MAGIC, strm, d });
+        // the allocations of deflateInit2_: the state, then window, prev, head, pending_buf
+        let block = zalloc(strm, 1, SIZEOF_DEFLATE_STATE) as *mut Head;
+        if block.is_null() {
+            return Z_MEM_ERROR;
+        }
+        let (w, h, l) = d.alloc_dims();
+        let shadow = [zalloc(strm, w, 2), zalloc(strm, w, 2), zalloc(strm, h, 2), zalloc(strm, l, 4)];
+        if shadow.iter().any(|p| p.is_null()) {
+            // C: status = FINISH_STATE, msg = ERR_MSG(Z_MEM_ERROR), deflateEnd()
+            for p in shadow.iter().rev() {
+                zfree(strm, *p);
+            }
+            zfree(strm, block as *mut c_void);
+            (*strm).state = std::ptr::null_mut();
+            (*strm).msg = err_msg_c(Z_MEM_ERROR);
+            return Z_MEM_ERROR;
+        }
+        let st = Box::new(DState { d, shadow });
         // deflateReset() of the C init: counters, adler and data_type start from the fresh Rust state
         sync_d(strm, &st.d, &None);
-        (*strm).state = Box::into_raw(st) as *mut c_void;
+        block.write(Head { strm, mode: 42, magic: DEFLATE_MAGIC, rs: Box::into_raw(st) as *mut c_void });
+        (*strm).state = block as *mut c_void;
         Z_OK
     })
 }
@@ -170,13 +212,17 @@ pub unsafe extern "C" fn deflateInit_(strm: *mut z_stream, level: c_int, version
 #[no_mangle]
 pub unsafe extern "C" fn deflateEnd(strm: *mut z_stream) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        let Some(st) = dstate(strm) else {
+        let Some(h) = head_of(strm, DEFLATE_MAGIC) else {
             return Z_STREAM_ERROR;
         };
-        let st: *mut DState = st;
         (*strm).state = std::ptr::null_mut();
-        let b = Box::from_raw(st);
-        b.d.end()
+        let st = Box::from_raw((*h).rs as *mut DState);
+        // C: TRY_FREE(pending_buf, head, prev, window), ZFREE(state)
+        for p in st.shadow.iter().rev() {
+            zfree(strm, *p);
+        }
+        zfree(strm, h as *mut c_void);
+        st.d.end()
     })
 }
 
@@ -257,8 +303,23 @@ pub unsafe extern "C" fn deflateCopy(dest: *mut z_stream, source: *mut z_stream)
         };
         // zmemcpy(dest, source, sizeof(z_stream)) then the new state
         std::ptr::copy_nonoverlapping(source as *const z_stream, dest, 1);
-        let st = Box::new(DState { magic: DEFLATE_MAGIC, strm: dest, d: copy });
-        (*dest).state = Box::into_raw(st) as *mut c_void;
+        let block = zalloc(dest, 1, SIZEOF_DEFLATE_STATE) as *mut Head;
+        if block.is_null() {
+            return Z_MEM_ERROR;
+        }
+        let (w, h, l) = copy.alloc_dims();
+        let shadow = [zalloc(dest, w, 2), zalloc(dest, w, 2), zalloc(dest, h, 2), zalloc(dest, l, 4)];
+        if shadow.iter().any(|p| p.is_null()) {
+            for p in shadow.iter().rev() {
+                zfree(dest, *p);
+            }
+            zfree(dest, block as *mut c_void);
+            (*dest).state = std::ptr::null_mut();
+            return Z_MEM_ERROR;
+        }
+        let st = Box::new(DState { d: copy, shadow });
+        block.write(Head { strm: dest, mode: 42, magic: DEFLATE_MAGIC, rs: Box::into_raw(st) as *mut c_void });
+        (*dest).state = block as *mut c_void;
         Z_OK
     })
 }
@@ -419,22 +480,32 @@ pub unsafe extern "C" fn inflateInit2_(strm: *mut z_stream, window_bits: c_int, 
         }
         (*strm).msg = null();
         default_alloc(strm);
+        let block = zalloc(strm, 1, SIZEOF_INFLATE_STATE) as *mut Head;
+        if block.is_null() {
+            return Z_MEM_ERROR;
+        }
         let i = match Inflater::new(window_bits) {
             Ok(i) => i,
-            Err(e) => return e,
+            Err(e) => {
+                zfree(strm, block as *mut c_void);
+                (*strm).state = std::ptr::null_mut();
+                return e;
+            }
         };
+        let mode = i.mode_code();
+        sync_i(strm, &i, &None);
         let st = Box::new(IState {
-            magic: INFLATE_MAGIC,
-            strm,
             i,
             head: std::ptr::null_mut(),
             h_extra: std::ptr::null_mut(),
             h_name: std::ptr::null_mut(),
             h_comment: std::ptr::null_mut(),
             head_done: false,
+            shadow_window: std::ptr::null_mut(),
+            last_mode: mode,
         });
-        sync_i(strm, &st.i, &None);
-        (*strm).state = Box::into_raw(st) as *mut c_void;
+        block.write(Head { strm, mode, magic: INFLATE_MAGIC, rs: Box::into_raw(st) as *mut c_void });
+        (*strm).state = block as *mut c_void;
         Z_OK
     })
 }
@@ -449,12 +520,16 @@ pub unsafe extern "C" fn inflateInit_(strm: *mut z_stream, version: *const c_cha
 #[no_mangle]
 pub unsafe extern "C" fn inflateEnd(strm: *mut z_stream) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        let Some(st) = istate(strm) else {
+        let Some(g) = istate(strm) else {
             return Z_STREAM_ERROR;
         };
-        let st: *mut IState = st;
+        let h = g.blk;
+        std::mem::forget(g);
+        let st = Box::from_raw((*h).rs as *mut IState);
+        // C: if (state->window) ZFREE(window); ZFREE(state)
+        zfree(strm, st.shadow_window);
+        zfree(strm, h as *mut c_void);
         (*strm).state = std::ptr::null_mut();
-        drop(Box::from_raw(st));
         Z_OK
     })
 }
@@ -497,19 +572,32 @@ unsafe fn sync_head(st: &mut IState) {
 #[no_mangle]
 pub unsafe extern "C" fn inflate(strm: *mut z_stream, flush: c_int) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        let Some(st) = istate(strm) else {
+        let Some(mut st) = istate(strm) else {
             return Z_STREAM_ERROR;
         };
         if (*strm).next_out.is_null() || ((*strm).next_in.is_null() && (*strm).avail_in != 0) {
             return Z_STREAM_ERROR;
         }
         let before = st.i.msg();
+        let saved = ((*strm).total_in as u64, (*strm).total_out as u64, (*strm).adler as u64, (*strm).data_type);
+        let win_before = st.i.window_allocated();
         let input = in_slice((*strm).next_in, (*strm).avail_in);
         let output = out_slice((*strm).next_out, (*strm).avail_out);
         let (ret, ci, co) = st.i.inflate(input, output, flush);
         advance(strm, ci, co);
+        if !win_before && st.i.window_allocated() {
+            // C: updatewindow() allocates the window at inf_leave; when that fails inflate() returns Z_MEM_ERROR
+            // before it updates the stream counters
+            let p = zalloc(strm, 1u32 << st.i.window_bits(), 1);
+            if p.is_null() {
+                let hd = st.i.havedict();
+                st.i.fail_window_alloc(saved, hd);
+                return Z_MEM_ERROR;
+            }
+            st.shadow_window = p;
+        }
         sync_i(strm, &st.i, &before);
-        sync_head(st);
+        sync_head(&mut st);
         ret
     })
 }
@@ -518,11 +606,23 @@ pub unsafe extern "C" fn inflate(strm: *mut z_stream, flush: c_int) -> c_int {
 #[no_mangle]
 pub unsafe extern "C" fn inflateSetDictionary(strm: *mut z_stream, dictionary: *const u8, dict_length: c_uint) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        let Some(st) = istate(strm) else {
+        let Some(mut st) = istate(strm) else {
             return Z_STREAM_ERROR;
         };
         let before = st.i.msg();
+        let win_before = st.i.window_allocated();
+        let hd = st.i.havedict();
+        let saved = (st.i.total_in(), st.i.total_out(), st.i.adler(), st.i.data_type());
         let r = st.i.set_dictionary(in_slice(dictionary, dict_length));
+        if r == Z_OK && !win_before && st.i.window_allocated() {
+            // C: updatewindow() allocation failure: mode = MEM, Z_MEM_ERROR
+            let p = zalloc(strm, 1u32 << st.i.window_bits(), 1);
+            if p.is_null() {
+                st.i.fail_window_alloc(saved, hd);
+                return Z_MEM_ERROR;
+            }
+            st.shadow_window = p;
+        }
         sync_i(strm, &st.i, &before);
         r
     })
@@ -532,7 +632,7 @@ pub unsafe extern "C" fn inflateSetDictionary(strm: *mut z_stream, dictionary: *
 #[no_mangle]
 pub unsafe extern "C" fn inflateGetDictionary(strm: *mut z_stream, dictionary: *mut u8, dict_length: *mut c_uint) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        let Some(st) = istate(strm) else {
+        let Some(mut st) = istate(strm) else {
             return Z_STREAM_ERROR;
         };
         let (r, v) = st.i.get_dictionary(usize::MAX);
@@ -553,7 +653,7 @@ pub unsafe extern "C" fn inflateGetDictionary(strm: *mut z_stream, dictionary: *
 #[no_mangle]
 pub unsafe extern "C" fn inflateSync(strm: *mut z_stream) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        let Some(st) = istate(strm) else {
+        let Some(mut st) = istate(strm) else {
             return Z_STREAM_ERROR;
         };
         let before = st.i.msg();
@@ -575,7 +675,7 @@ pub unsafe extern "C" fn inflateSync(strm: *mut z_stream) -> c_int {
 #[no_mangle]
 pub unsafe extern "C" fn inflateSyncPoint(strm: *mut z_stream) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        let Some(st) = istate(strm) else {
+        let Some(mut st) = istate(strm) else {
             return Z_STREAM_ERROR;
         };
         st.i.sync_point()
@@ -586,28 +686,47 @@ pub unsafe extern "C" fn inflateSyncPoint(strm: *mut z_stream) -> c_int {
 #[no_mangle]
 pub unsafe extern "C" fn inflateCopy(dest: *mut z_stream, source: *mut z_stream) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        let Some(ss) = istate(source) else {
+        let Some(mut ss) = istate(source) else {
             return Z_STREAM_ERROR;
         };
         if dest.is_null() {
             return Z_STREAM_ERROR;
         }
+        // C: allocate the new state, then (when the source has a window) a window of the same size
+        let block = zalloc(source, 1, SIZEOF_INFLATE_STATE) as *mut Head;
+        if block.is_null() {
+            return Z_MEM_ERROR;
+        }
+        let mut shadow_window = std::ptr::null_mut();
+        if !ss.shadow_window.is_null() {
+            shadow_window = zalloc(source, 1u32 << ss.i.window_bits(), 1);
+            if shadow_window.is_null() {
+                zfree(source, block as *mut c_void);
+                return Z_MEM_ERROR;
+            }
+        }
         let copy = match ss.i.copy() {
             Ok(c) => c,
-            Err(e) => return e,
+            Err(e) => {
+                zfree(source, shadow_window);
+                zfree(source, block as *mut c_void);
+                return e;
+            }
         };
         std::ptr::copy_nonoverlapping(source as *const z_stream, dest, 1);
+        let mode = copy.mode_code();
         let st = Box::new(IState {
-            magic: INFLATE_MAGIC,
-            strm: dest,
             i: copy,
             head: ss.head,
             h_extra: ss.h_extra,
             h_name: ss.h_name,
             h_comment: ss.h_comment,
             head_done: ss.head_done,
+            shadow_window,
+            last_mode: mode,
         });
-        (*dest).state = Box::into_raw(st) as *mut c_void;
+        block.write(Head { strm: dest, mode, magic: INFLATE_MAGIC, rs: Box::into_raw(st) as *mut c_void });
+        (*dest).state = block as *mut c_void;
         Z_OK
     })
 }
@@ -616,7 +735,7 @@ pub unsafe extern "C" fn inflateCopy(dest: *mut z_stream, source: *mut z_stream)
 #[no_mangle]
 pub unsafe extern "C" fn inflateResetKeep(strm: *mut z_stream) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        let Some(st) = istate(strm) else {
+        let Some(mut st) = istate(strm) else {
             return Z_STREAM_ERROR;
         };
         let r = st.i.reset_keep();
@@ -631,7 +750,7 @@ pub unsafe extern "C" fn inflateResetKeep(strm: *mut z_stream) -> c_int {
 #[no_mangle]
 pub unsafe extern "C" fn inflateReset(strm: *mut z_stream) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        let Some(st) = istate(strm) else {
+        let Some(mut st) = istate(strm) else {
             return Z_STREAM_ERROR;
         };
         let r = st.i.reset();
@@ -646,7 +765,7 @@ pub unsafe extern "C" fn inflateReset(strm: *mut z_stream) -> c_int {
 #[no_mangle]
 pub unsafe extern "C" fn inflateReset2(strm: *mut z_stream, window_bits: c_int) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        let Some(st) = istate(strm) else {
+        let Some(mut st) = istate(strm) else {
             return Z_STREAM_ERROR;
         };
         let r = st.i.reset2(window_bits);
@@ -663,7 +782,7 @@ pub unsafe extern "C" fn inflateReset2(strm: *mut z_stream, window_bits: c_int) 
 #[no_mangle]
 pub unsafe extern "C" fn inflatePrime(strm: *mut z_stream, bits: c_int, value: c_int) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        let Some(st) = istate(strm) else {
+        let Some(mut st) = istate(strm) else {
             return Z_STREAM_ERROR;
         };
         st.i.prime(bits, value)
@@ -674,7 +793,7 @@ pub unsafe extern "C" fn inflatePrime(strm: *mut z_stream, bits: c_int, value: c
 #[no_mangle]
 pub unsafe extern "C" fn inflateMark(strm: *mut z_stream) -> c_long {
     guard(-(1 << 16), || {
-        let Some(st) = istate(strm) else {
+        let Some(mut st) = istate(strm) else {
             return -(1 << 16);
         };
         st.i.mark() as c_long
@@ -685,7 +804,7 @@ pub unsafe extern "C" fn inflateMark(strm: *mut z_stream) -> c_long {
 #[no_mangle]
 pub unsafe extern "C" fn inflateGetHeader(strm: *mut z_stream, head: *mut gz_header) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        let Some(st) = istate(strm) else {
+        let Some(mut st) = istate(strm) else {
             return Z_STREAM_ERROR;
         };
         if head.is_null() {
@@ -719,7 +838,7 @@ pub unsafe extern "C" fn inflateGetHeader(strm: *mut z_stream, head: *mut gz_hea
 #[no_mangle]
 pub unsafe extern "C" fn inflateUndermine(strm: *mut z_stream, subvert: c_int) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        let Some(st) = istate(strm) else {
+        let Some(mut st) = istate(strm) else {
             return Z_STREAM_ERROR;
         };
         st.i.undermine(subvert)
@@ -730,7 +849,7 @@ pub unsafe extern "C" fn inflateUndermine(strm: *mut z_stream, subvert: c_int) -
 #[no_mangle]
 pub unsafe extern "C" fn inflateValidate(strm: *mut z_stream, check: c_int) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        let Some(st) = istate(strm) else {
+        let Some(mut st) = istate(strm) else {
             return Z_STREAM_ERROR;
         };
         st.i.validate(check)
@@ -741,7 +860,7 @@ pub unsafe extern "C" fn inflateValidate(strm: *mut z_stream, check: c_int) -> c
 #[no_mangle]
 pub unsafe extern "C" fn inflateCodesUsed(strm: *mut z_stream) -> c_ulong {
     guard(c_ulong::MAX, || {
-        let Some(st) = istate(strm) else {
+        let Some(mut st) = istate(strm) else {
             return c_ulong::MAX;
         };
         st.i.codes_used() as c_ulong
