@@ -88,7 +88,29 @@ typedef struct S {
    unsigned long nrows;
    int prog_rows_null;
    int info_cb_seen;
+   /* buffers allocated by the driver for libpng (row buffers); freed in finish_trace even when an error longjmp'ed
+    * out of the code that allocated them (they used to leak, tens of MB per session for large mutated IHDRs) */
+   void **trk; size_t ntrk, ctrk;
 } S;
+
+static void *trk_add(S *s, void *p)
+{
+   if (s->ntrk == s->ctrk) {
+      s->ctrk = s->ctrk ? s->ctrk * 2 : 64;
+      s->trk = (void **)realloc(s->trk, s->ctrk * sizeof *s->trk);
+   }
+   s->trk[s->ntrk++] = p;
+   return p;
+}
+static void *tmalloc(S *s, size_t n) { return trk_add(s, malloc(n ? n : 1)); }
+static void *tcalloc(S *s, size_t n) { return trk_add(s, calloc(1, n ? n : 1)); }
+static void trk_free(S *s)
+{
+   size_t i;
+   for (i = 0; i < s->ntrk; ++i) free(s->trk[i]);
+   free(s->trk);
+   s->trk = NULL; s->ntrk = s->ctrk = 0;
+}
 
 #define TP(...) bprintf(&s->t, __VA_ARGS__)
 
@@ -148,6 +170,7 @@ static void drv_zfree(png_structp png, png_voidp p)
 static uint8_t *finish_trace(S *s, size_t *outlen)
 {
    *outlen = s->t.len;
+   trk_free(s);
    if (!s->t.p) { s->t.p = (char *)malloc(1); s->t.p[0] = 0; }
    return (uint8_t *)s->t.p;
 }

@@ -1301,7 +1301,10 @@ fn read_body(
                 u32::from_be_bytes([c.data[o], c.data[o + 1], c.data[o + 2], c.data[o + 3]])
             };
             let (w, h) = (be(16), be(20));
-            if (1..=65536).contains(&w) && (1..=65536).contains(&h) {
+            if (1..=65536).contains(&w)
+                && (1..=65536).contains(&h)
+                && u64::from(h) * row_bufsize(0, w) as u64 <= (64 << 20)
+            {
                 let bs = row_bufsize(0, w);
                 png.set_rows(info, Some((0..h).map(|_| vec![0xaa; bs]).collect()));
             }

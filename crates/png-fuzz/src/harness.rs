@@ -50,6 +50,14 @@ pub struct Config {
     /// process state (uninitialised memory), counted in `c_irreproducible` and saved as `irreproducible-*` but not failed.
     pub reexec_check: bool,
     pub progress: bool,
+    /// Address-space limit (MiB) applied to every process the harness starts (the fuzz child and the replay children),
+    /// through `prlimit` or `ulimit -v`; 0 = none.
+    pub mem_cap_mib: u64,
+    /// The fuzz child saves its progress and exits for a restart (exit code 75) once its RSS exceeds this (MiB) after
+    /// a batch; 0 = never.
+    pub recycle_mib: u64,
+    /// Mutants per batch.
+    pub batch: usize,
     /// Internal: this process is the run itself (not the crash supervisor).
     pub child: bool,
     /// Internal (supervisor restart): continue from `progress.txt` in the crash directory.
@@ -80,6 +88,9 @@ impl Config {
             case_span: 1,
             reexec_check: true,
             progress: false,
+            mem_cap_mib: 2048,
+            recycle_mib: 1024,
+            batch: 1000,
             child: false,
             resume: false,
             skip: HashSet::new(),
@@ -185,7 +196,7 @@ impl Report {
              C transcripts: {} DONE, {} ABORT (error longjmp), {} warning lines\n  \
              Mismatches excused as C-original uninitialised reads (ignored tRNS alpha bytes of gray/RGB images, or the C original disagrees with itself or crashes when the session is repeated under scrambled heaps): {} sessions\n  \
              Mismatches not reproducible when replayed alone in a fresh process: {}\n  \
-             Cases skipped because they segfault inside the C original itself: {}\n  \
+             Cases skipped by the supervisor after they killed the run process (see the supervisor line): {}\n  \
              FAILURES: {} ({} panics, {} timeouts)",
             self.seed,
             self.mutants,
@@ -347,18 +358,26 @@ fn ihdr_dims(b: &[u8]) -> Option<(u32, u32)> {
 /// png_struct options set before `png_read_info`: the memory/size limits (always) and random option settings.
 fn pre_ops(rng: &mut Rng, dims: Option<(u32, u32)>) -> Vec<Op> {
     let mut v = Vec::new();
-    // Memory limit: libpng's own user limits. Images of up to PIXEL_CAP pixels are allowed (any aspect ratio), bigger
-    // ones trip the width/height limit in IHDR (which is itself a code path to compare).
+    // Memory limit: libpng's own user limits. Images of up to PIXEL_CAP pixels are allowed (any aspect ratio, height up to 65536 rows so
+    // the per-row buffers of the sessions stay small), bigger ones trip the width/height limit in IHDR (which is itself a code path to compare).
     let (wl, hl) = match dims {
-        Some((w, h)) if u64::from(w) * u64::from(h) <= PIXEL_CAP => (1i64 << 24, 1i64 << 24),
+        Some((w, h)) if u64::from(w) * u64::from(h) <= PIXEL_CAP => (1i64 << 24, 1i64 << 16),
         _ => (2048, 2048),
     };
     v.push(op(OP_USER_LIMITS).ints(&[wl, hl]));
     if rng.chance(1, 5) {
         v.push(op(OP_CHUNK_CACHE_MAX).ints(&[*rng.pick(&[0, 1, 2, 5, 100])]));
     }
+    // (never 0 = unlimited: a mutated 2 GB chunk length would make both implementations allocate and fill 2 GB)
     if rng.chance(1, 5) {
-        v.push(op(OP_CHUNK_MALLOC_MAX).ints(&[*rng.pick(&[0, 20, 100, 1000, 1 << 16, 1 << 20])]));
+        v.push(op(OP_CHUNK_MALLOC_MAX).ints(&[*rng.pick(&[
+            20,
+            100,
+            1000,
+            1 << 16,
+            1 << 20,
+            1 << 24,
+        ])]));
     } else {
         v.push(op(OP_CHUNK_MALLOC_MAX).ints(&[1 << 20]));
     }
@@ -1000,17 +1019,26 @@ fn simple_roundtrip_case(rng: &mut Rng, t: &str) -> Option<SimpleWriteCase> {
 // the run
 // ---------------------------------------------------------------------------------------------------------------
 
-/// Runs `case` (one session of it) alone in a fresh process (this executable, `--case N --no-reexec`), optionally with
-/// `--c-reruns`. Returns the exit code (`None`: killed by a signal, could not run, or timed out).
-fn replay_child(cfg: &Config, case: u64, session: &str, c_reruns: Option<usize>) -> Option<i32> {
-    let exe = std::env::current_exe().ok()?;
-    let mut cmd = std::process::Command::new(exe);
+/// Runs `case` (one session of it) alone in a fresh process (this executable, `--case N --no-reexec`) under the
+/// address-space cap, optionally with `--c-reruns`. Returns the exit code (`None`: killed by a signal, could not run,
+/// or timed out) and whether the child reported an allocation failure.
+fn replay_child(
+    cfg: &Config,
+    case: u64,
+    session: &str,
+    c_reruns: Option<usize>,
+) -> (Option<i32>, bool) {
+    let Some(exe) = std::env::current_exe().ok() else {
+        return (None, false);
+    };
+    let mut cmd = capped_command(&exe, cfg.mem_cap_mib);
     cmd.args([
         "--seed",
         &cfg.seed.to_string(),
         "--case",
         &case.to_string(),
         "--no-reexec",
+        "--child",
         "--threads",
         "1",
         "--session",
@@ -1020,28 +1048,19 @@ fn replay_child(cfg: &Config, case: u64, session: &str, c_reruns: Option<usize>)
     .arg(cfg.crash_dir.join("replay"))
     .stdin(std::process::Stdio::null())
     .stdout(std::process::Stdio::null())
-    .stderr(std::process::Stdio::null());
+    .stderr(std::process::Stdio::piped());
     if let Some(c) = &cfg.corpus {
         cmd.arg("--corpus").arg(c);
     }
     if let Some(n) = c_reruns {
         cmd.args(["--c-reruns", &n.to_string()]);
     }
-    let mut child = cmd.spawn().ok()?;
-    let t0 = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(st)) => return st.code(),
-            Ok(None) if t0.elapsed() < Duration::from_secs(120) => {
-                std::thread::sleep(Duration::from_millis(10))
-            }
-            _ => {
-                let _ = child.kill(); // our own child
-                let _ = child.wait();
-                return None;
-            }
-        }
-    }
+    let Ok(mut child) = cmd.spawn() else {
+        return (None, false);
+    };
+    let watcher = watch_oom(child.stderr.take().unwrap(), false);
+    let code = wait_limited(&mut child, Duration::from_secs(120));
+    (code, watcher.join().unwrap_or(false))
 }
 
 /// Classification of a failing mutant by replaying it in fresh processes: `Real` when it fails identically every
@@ -1055,14 +1074,19 @@ enum Verdict {
 }
 
 fn classify(cfg: &Config, case: u64, session: &str) -> Verdict {
-    if replay_child(cfg, case, session, None) == Some(0) {
+    let (code, oom) = replay_child(cfg, case, session, None);
+    if code == Some(0) {
         return Verdict::Irreproducible;
+    }
+    if oom {
+        return Verdict::Real; // never excuse a memory blow-up
     }
     // Still failing alone: a divergence of the port, unless the original is not even self-consistent (exit code 2) or
     // crashes (no exit code) when its session is repeated under scrambled heaps.
     match replay_child(cfg, case, session, Some(6)) {
-        Some(1) => Verdict::Real,
-        Some(0) => Verdict::Irreproducible,
+        (Some(1), _) => Verdict::Real,
+        (Some(0), _) => Verdict::Irreproducible,
+        (_, true) => Verdict::Real,
         _ => Verdict::Unstable,
     }
 }
@@ -1109,6 +1133,9 @@ pub fn cli(default_seed: u64, default_count: u64, env_overrides: bool) -> i32 {
             "--time-limit" => cfg.time_limit = Duration::from_secs(num(&val("--time-limit"))),
             "--no-reexec" => cfg.reexec_check = false,
             "--child" => cfg.child = true,
+            "--mem-cap-mib" => cfg.mem_cap_mib = num(&val("--mem-cap-mib")),
+            "--recycle-mib" => cfg.recycle_mib = num(&val("--recycle-mib")),
+            "--batch" => cfg.batch = num(&val("--batch")) as usize,
             "--resume" => cfg.resume = true,
             "--skip" => {
                 cfg.skip = val("--skip")
@@ -1121,6 +1148,8 @@ pub fn cli(default_seed: u64, default_count: u64, env_overrides: bool) -> i32 {
                 println!(
                     "usage: png-fuzz [--seed N] [--count N] [--corpus DIR] [--case N] [--threads N] [--crash-dir DIR]\n\
                      \x20               [--time-limit SECS] [--no-reexec] [--span K (with --case: K consecutive cases)]\n\
+                     \x20               [--mem-cap-mib N (address-space cap of every process started, default 2048, 0 = none)]\n\
+                     \x20               [--recycle-mib N (restart the run process above this RSS, default 1024)] [--batch N]\n\
                      failing mutants are saved to target/fuzz-crashes/"
                 );
                 return 0;
@@ -1160,18 +1189,117 @@ pub fn cli(default_seed: u64, default_count: u64, env_overrides: bool) -> i32 {
     0
 }
 
-/// Runs the fuzz run in a child process and survives crashes of the C original.
+/// Exit code of a fuzz child that stopped on purpose to be restarted from `progress.txt`.
+const RECYCLE_EXIT: i32 = 75;
+
+/// Resident set size of this process in MiB (0 when /proc is unavailable).
+fn rss_mib() -> u64 {
+    std::fs::read_to_string("/proc/self/statm")
+        .ok()
+        .and_then(|t| {
+            t.split_whitespace()
+                .nth(1)
+                .and_then(|w| w.parse::<u64>().ok())
+        })
+        .map_or(0, |pages| pages * 4096 / (1 << 20))
+}
+
+fn prlimit_available() -> bool {
+    static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OK.get_or_init(|| {
+        std::process::Command::new("prlimit")
+            .arg("--version")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    })
+}
+
+/// A command that runs `exe` under an address-space limit of `cap_mib` MiB (std-only: through `prlimit` when
+/// present, else `sh -c 'ulimit -v ...; exec ...'`).
+fn capped_command(exe: &Path, cap_mib: u64) -> std::process::Command {
+    if cap_mib == 0 {
+        return std::process::Command::new(exe);
+    }
+    if prlimit_available() {
+        let mut c = std::process::Command::new("prlimit");
+        c.arg(format!("--as={}", cap_mib << 20))
+            .arg("--core=0")
+            .arg(exe);
+        c
+    } else {
+        let mut c = std::process::Command::new("sh");
+        c.arg("-c")
+            .arg(format!(
+                "ulimit -c 0; ulimit -v {}; exec \"$0\" \"$@\"",
+                cap_mib * 1024
+            ))
+            .arg(exe);
+        c
+    }
+}
+
+/// Waits for `child` (at most `limit`); `None` when it had to be killed or died from a signal.
+fn wait_limited(child: &mut std::process::Child, limit: Duration) -> Option<i32> {
+    let t0 = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) => return st.code(),
+            Ok(None) if t0.elapsed() < limit => std::thread::sleep(Duration::from_millis(10)),
+            _ => {
+                let _ = child.kill(); // our own child
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+}
+
+/// Reads at most 64 KiB of `r` on a helper thread, remembering whether an allocation failure was reported.
+fn watch_oom<R: std::io::Read + Send + 'static>(
+    r: R,
+    forward: bool,
+) -> std::thread::JoinHandle<bool> {
+    std::thread::spawn(move || {
+        use std::io::{BufRead, BufReader};
+        let mut oom = false;
+        for line in BufReader::new(r)
+            .split(b'\n')
+            .map_while(core::result::Result::ok)
+        {
+            let line = String::from_utf8_lossy(&line);
+            if line.contains("memory allocation of") && line.contains("failed") {
+                oom = true;
+            }
+            if forward {
+                eprintln!("{line}");
+            }
+        }
+        oom
+    })
+}
+
+/// Runs the fuzz run in a child process under an address-space cap and survives what kills it.
 ///
-/// The original reads uninitialised memory on a few paths (see the module notes); for some palette + background +
-/// tRNS mutants that is a segfault whose occurrence depends on what the process did before (about one in 10^5
-/// mutants, never reproducible alone), and no in-process handler is possible in safe Rust. So the real run is a
-/// child; when it dies from a signal the supervisor restarts it from the last completed batch (`progress.txt`). If
-/// the same batch kills it again, the batch's cases are replayed in small groups in further children (bisecting down
-/// to single cases) to find the crashing case(s), which are then skipped and counted as `c_crashed`. A crash of the
-/// *port* is not hidden by this: the port runs after the C session of the same case in the same child, a panic is
-/// caught in-process and reported, and a segfault of the port (impossible in safe Rust short of a stack overflow) would
-/// reproduce in the replays and show up as a skipped case that the summary counts and prints.
+/// * Exit code 75: the child stopped on purpose because its RSS passed `recycle_mib` (progress saved): restart with
+///   `--resume`; counters carry over and no case is skipped or counted twice.
+/// * A signal (the C original reads uninitialised memory on a few paths; for some palette + background + tRNS
+///   mutants that is a segfault depending on what the process did before, about one in 10^5 mutants, never
+///   reproducible alone, and no in-process handler is possible in safe Rust): restart from the last completed batch
+///   (`progress.txt`). If the same batch kills it again, its cases are replayed in small groups (bisecting down to
+///   single cases) to find the crasher(s). A crasher is skipped; replayed alone with a far larger cap, it either still
+///   dies (a genuine crash of the C original, counted `c_crashed`) or passes (it was a memory blow-up of ours under
+///   the cap: an OOM, reported separately and a FAILURE).
+/// * An out-of-memory death (Rust "memory allocation of N bytes failed", or SIGKILL) is never reported as a crash of
+///   the C original: it is listed as OOM and makes the run fail.
+///
+/// A crash of the *port* is not hidden: the port runs after the C session of the same case in the same child; a panic
+/// is caught in-process and reported, and anything else would reproduce in the replays and show up as a skipped case
+/// that the output lists.
 fn supervise(cfg: &Config, fwd: Vec<String>) -> i32 {
+    use std::os::unix::process::ExitStatusExt;
     let Ok(exe) = std::env::current_exe() else {
         eprintln!("cannot find the png-fuzz executable");
         return 2;
@@ -1182,9 +1310,19 @@ fn supervise(cfg: &Config, fwd: Vec<String>) -> i32 {
     let mut skip: Vec<u64> = Vec::new();
     let mut resume = false;
     let mut tries: std::collections::HashMap<u64, u32> = std::collections::HashMap::new();
-    let mut crash_log: Vec<String> = Vec::new();
-    for _restart in 0..60 {
-        let mut cmd = std::process::Command::new(&exe);
+    let (mut crashes, mut recycles) = (0u32, 0u32);
+    let mut c_crash_cases: Vec<u64> = Vec::new();
+    let mut oom_events: Vec<String> = Vec::new();
+    let mut oom_cases: Vec<u64> = Vec::new();
+    let report = |recycles: u32, crashes: u32, c: &[u64], oom: &[String], oc: &[u64]| {
+        println!(
+            "supervisor: {recycles} recycle restart(s), {crashes} crash restart(s); genuine C-original crashes skipped: {c:?}; OOM events: {}{}",
+            oom.len(),
+            if oom.is_empty() { String::new() } else { format!(" ({}), OOM cases skipped: {oc:?}", oom.join("; ")) }
+        );
+    };
+    while crashes <= 60 {
+        let mut cmd = capped_command(&exe, cfg.mem_cap_mib);
         cmd.args(&fwd).arg("--child");
         if resume {
             cmd.arg("--resume");
@@ -1193,20 +1331,35 @@ fn supervise(cfg: &Config, fwd: Vec<String>) -> i32 {
             let l: Vec<String> = skip.iter().map(u64::to_string).collect();
             cmd.args(["--skip", &l.join(",")]);
         }
+        cmd.stderr(std::process::Stdio::piped());
         let Ok(mut child) = cmd.spawn() else {
             eprintln!("cannot start the fuzz child");
             return 2;
         };
+        let watcher = watch_oom(child.stderr.take().unwrap(), true);
         let Ok(status) = child.wait() else {
             return 2;
         };
-        if let Some(code) = status.code() {
-            for l in &crash_log {
-                println!("{l}");
+        let oom_msg = watcher.join().unwrap_or(false);
+        match status.code() {
+            Some(RECYCLE_EXIT) => {
+                recycles += 1;
+                resume = true;
+                continue;
             }
-            return code;
+            Some(code) => {
+                report(recycles, crashes, &c_crash_cases, &oom_events, &oom_cases);
+                if !oom_events.is_empty() {
+                    println!("FAILED: the run hit out-of-memory conditions (see above)");
+                    return 1;
+                }
+                return code;
+            }
+            None => {}
         }
         // killed by a signal: find the batch that was in flight
+        crashes += 1;
+        let oom = oom_msg || status.signal() == Some(9);
         let line = std::fs::read_to_string(cfg.crash_dir.join("in-flight.txt")).unwrap_or_default();
         let range: Vec<u64> = line
             .split("cases ")
@@ -1221,38 +1374,59 @@ fn supervise(cfg: &Config, fwd: Vec<String>) -> i32 {
         resume = std::fs::metadata(cfg.crash_dir.join("progress.txt")).is_ok();
         let n = tries.entry(lo).or_insert(0);
         *n += 1;
-        eprintln!(
-            "fuzz child died ({status}) in the batch of cases {lo}..{hi} (attempt {n}); restarting"
-        );
+        let kind = if oom { "ran out of memory" } else { "died" };
+        eprintln!("fuzz child {kind} ({status}) in the batch of cases {lo}..{hi} (attempt {n}); restarting");
+        if oom {
+            oom_events.push(format!("cases {lo}..{hi}: {status}"));
+        }
         if *n >= 2 {
             let mut crashers = Vec::new();
-            cover(cfg, &exe, lo, hi, &mut crashers);
+            cover(cfg, &exe, lo, hi, cfg.mem_cap_mib, &mut crashers);
             if crashers.is_empty() && *n >= 4 {
                 // never reproduces in smaller pieces: give the whole batch up, loudly
                 crashers = (lo..hi).collect();
             }
-            if !crashers.is_empty() {
-                let msg = format!(
-                    "C original crashed on case(s) {crashers:?} (seed {:#x}); skipped",
-                    cfg.seed
+            for case in crashers {
+                // alone with a much larger cap: a genuine crash of the C original still dies, an OOM of ours does not
+                let mut probe = Vec::new();
+                cover(cfg, &exe, case, case + 1, 16384, &mut probe);
+                if probe.is_empty() {
+                    oom_cases.push(case);
+                    if oom_events.is_empty() {
+                        oom_events.push(format!(
+                            "case {case} needs more than {} MiB",
+                            cfg.mem_cap_mib
+                        ));
+                    }
+                } else {
+                    c_crash_cases.push(case);
+                }
+                eprintln!(
+                    "case {case} (seed {:#x}) skipped: {}",
+                    cfg.seed,
+                    if probe.is_empty() {
+                        "OOM under the cap"
+                    } else {
+                        "crashes the C original"
+                    }
                 );
-                eprintln!("{msg}");
-                crash_log.push(msg);
-                skip.extend(crashers);
+                skip.push(case);
             }
         }
     }
-    eprintln!("fuzz child kept dying: giving up after 60 restarts");
+    report(recycles, crashes, &c_crash_cases, &oom_events, &oom_cases);
+    eprintln!("fuzz child kept dying: giving up after 60 crash restarts");
     2
 }
 
-/// Replays the cases `lo..hi` in child processes (only to locate crashers; the main run re-tests the batch itself,
-/// so a mismatch reported by a replay is ignored here), bisecting any group that dies from a signal down to single cases.
-fn cover(cfg: &Config, exe: &Path, lo: u64, hi: u64, crashers: &mut Vec<u64>) {
+/// Replays the cases `lo..hi` in child processes under a `cap_mib` address-space cap (only to locate crashers; the
+/// main run re-tests the batch itself, so a mismatch reported by a replay is ignored here), bisecting any group that
+/// dies from a signal down to single cases.
+fn cover(cfg: &Config, exe: &Path, lo: u64, hi: u64, cap_mib: u64, crashers: &mut Vec<u64>) {
     if hi <= lo {
         return;
     }
-    let mut cmd = std::process::Command::new(exe);
+    let mut cmd = capped_command(exe, cap_mib);
     cmd.args([
         "--seed",
         &cfg.seed.to_string(),
@@ -1276,27 +1450,13 @@ fn cover(cfg: &Config, exe: &Path, lo: u64, hi: u64, crashers: &mut Vec<u64>) {
     let Ok(mut child) = cmd.spawn() else {
         return;
     };
-    let t0 = Instant::now();
-    let code = loop {
-        match child.try_wait() {
-            Ok(Some(st)) => break st.code(),
-            Ok(None) if t0.elapsed() < Duration::from_secs(600) => {
-                std::thread::sleep(Duration::from_millis(20))
-            }
-            _ => {
-                let _ = child.kill(); // our own child
-                let _ = child.wait();
-                break None;
-            }
-        }
-    };
-    if code.is_none() {
+    if wait_limited(&mut child, Duration::from_secs(600)).is_none() {
         if hi - lo == 1 {
             crashers.push(lo);
         } else {
             let mid = lo + (hi - lo) / 2;
-            cover(cfg, exe, lo, mid, crashers);
-            cover(cfg, exe, mid, hi, crashers);
+            cover(cfg, exe, lo, mid, cap_mib, crashers);
+            cover(cfg, exe, mid, hi, cap_mib, crashers);
         }
     }
 }
@@ -1379,12 +1539,12 @@ pub fn run(cfg: &Config) -> Report {
     } else {
         cfg.count
     };
-    const BATCH: usize = 1000;
+    let batch_size = cfg.batch.max(1);
 
     while tested < want {
         // Generate the next batch sequentially (so duplicate elimination is deterministic).
         let mut batch: Vec<(u64, Vec<u8>, String, Vec<&'static str>)> = Vec::new();
-        while batch.len() < BATCH && tested + (batch.len() as u64) < want {
+        while batch.len() < batch_size && tested + (batch.len() as u64) < want {
             let case = next_case;
             next_case += 1;
             if cfg.skip.contains(&case) {
@@ -1426,6 +1586,13 @@ pub fn run(cfg: &Config) -> Report {
                         {
                             // self-test hook for the crash supervisor: behave like a segfault in the C original
                             std::process::abort();
+                        }
+                        if std::env::var("PNGFUZZ_TEST_OOM_CASE")
+                            .is_ok_and(|v| v == case.to_string())
+                        {
+                            // self-test hook for the OOM reporting: a 3 GiB (untouched) allocation, fails under the address-space cap
+                            let big = vec![0u8; 3 << 30];
+                            std::hint::black_box(&big);
                         }
                         let fails =
                             check_mutant(v, cfg.seed, *case, bytes, &counters, cfg.time_limit);
@@ -1493,12 +1660,27 @@ pub fn run(cfg: &Config) -> Report {
                 st.push_str(&format!(" {}", a.load(Ordering::Relaxed)));
             }
             let _ = std::fs::write(cfg.crash_dir.join("progress.txt"), st);
+            if cfg.child
+                && cfg.recycle_mib > 0
+                && tested < want
+                && rss_mib() > cfg.recycle_mib
+                && !batch.is_empty()
+            {
+                // the supervisor restarts us from progress.txt (stats carried, nothing re-run or skipped)
+                let _ = std::fs::remove_file(cfg.crash_dir.join("in-flight.txt"));
+                eprintln!(
+                    "  ... recycling the fuzz process at {tested}/{want} mutants (rss {} MiB)",
+                    rss_mib()
+                );
+                std::process::exit(RECYCLE_EXIT);
+            }
         }
         if cfg.progress {
             eprintln!(
-                "  ... {tested}/{want} mutants, {} failures, {:.0}s",
+                "  ... {tested}/{want} mutants, {} failures, {:.0}s, rss {} MiB",
                 failures.lock().unwrap().len(),
-                start.elapsed().as_secs_f64()
+                start.elapsed().as_secs_f64(),
+                rss_mib()
             );
         }
         if batch.is_empty() {
