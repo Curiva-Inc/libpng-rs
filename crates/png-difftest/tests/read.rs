@@ -20,6 +20,11 @@ fn base(data: &[u8], mode: i32, arg: i64) -> ReadCase {
         data: data.to_vec(),
         mode,
         arg,
+        flags: if std::env::var_os("DIFFTEST_VERBOSE").is_some() {
+            RF_VERBOSE
+        } else {
+            0
+        },
         ..Default::default()
     }
 }

@@ -312,8 +312,8 @@ fn main() {
             .include(&lp)
             .include(&zl)
             .include(&csrc)
-            .flag(&format!("-include{}", zhdr.display()))
-            .flag(&format!("-include{}", phdr.display()))
+            .flag(format!("-include{}", zhdr.display()))
+            .flag(format!("-include{}", phdr.display()))
             .define("DRV_V", Some(*tag))
             .define("DRV_FULL", Some(if *full { "1" } else { "0" }));
         for s in PNG_SOURCES.iter().chain(extra_src.iter()) {
@@ -344,7 +344,7 @@ fn main() {
 
     // ---- zlib (single copy, symbols `oz_*`) + the flat shim of src/zlib.rs; LAST so it resolves the libpng refs
     let mut z = base_build(&zdefs);
-    z.include(&zl).flag(&format!("-include{}", zhdr.display()));
+    z.include(&zl).flag(format!("-include{}", zhdr.display()));
     for s in ZLIB_SOURCES {
         z.file(zl.join(s));
     }

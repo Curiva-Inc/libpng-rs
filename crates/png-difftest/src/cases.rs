@@ -46,12 +46,24 @@ pub fn first_diff(c: &str, r: &str) -> String {
     "identical".to_string()
 }
 
+/// With `DIFFTEST_DUMP=<dir>`, writes both transcripts of a mismatching case there (`N.c.txt`, `N.rust.txt`).
+fn dump_pair(c: &str, r: &str) {
+    if let Ok(d) = std::env::var("DIFFTEST_DUMP") {
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let n = N.fetch_add(1, Ordering::SeqCst);
+        let _ = std::fs::create_dir_all(&d);
+        let _ = std::fs::write(format!("{d}/{n}.c.txt"), c);
+        let _ = std::fs::write(format!("{d}/{n}.rust.txt"), r);
+    }
+}
+
 pub fn compare_read(v: Variant, c: &ReadCase) -> Result<(), String> {
     let cs = read_session(v, c);
     let rs = exec::read_session(c);
     if cs == rs {
         Ok(())
     } else {
+        dump_pair(&cs, &rs);
         Err(first_diff(&cs, &rs))
     }
 }
@@ -121,7 +133,16 @@ pub fn run_parallel<T: Sync>(
 
 pub fn report(what: &str, total: usize, fails: &[(String, String)]) {
     eprintln!("{what}: {total} cases, {} mismatches", fails.len());
-    for (n, m) in fails.iter().take(25) {
+    let mut groups: std::collections::BTreeMap<String, usize> = Default::default();
+    for (n, _) in fails {
+        let mut w = n.split(' ');
+        let key = format!("{} {}", w.next().unwrap_or(""), w.next().unwrap_or(""));
+        *groups.entry(key).or_default() += 1;
+    }
+    for (k, c) in &groups {
+        eprintln!("  group {k}: {c}");
+    }
+    for (n, m) in fails.iter().take(12) {
         eprintln!("MISMATCH {n}\n{m}\n");
     }
     assert!(
@@ -241,7 +262,9 @@ pub fn single_transforms() -> Vec<(String, Vec<Op>)> {
     );
     add(
         "bg-file",
-        vec![bg(GAMMA_FILE, 0, 0.0, false, color16(0x4040))],
+        // libpng indexes its 256-entry gamma tables with the raw background value when the background gamma is
+        // "file" on a palette image (an out-of-bounds read for values above 255): keep it in range.
+        vec![bg(GAMMA_FILE, 0, 0.0, false, color16(0x00a0))],
     );
     add(
         "bg-unique",
@@ -289,7 +312,7 @@ pub fn single_transforms() -> Vec<(String, Vec<Op>)> {
     );
     let mut pal = Vec::new();
     for k in 0..40u8 {
-        pal.extend_from_slice(&[k * 6, 255 - k * 5, (k * 37) & 255]);
+        pal.extend_from_slice(&[k * 6, 255 - k * 5, k.wrapping_mul(37)]);
     }
     add(
         "quantize-given-full",
@@ -309,9 +332,11 @@ pub fn single_transforms() -> Vec<(String, Vec<Op>)> {
         "user-xor",
         vec![op(OP_USER_TRANSFORM).ints(&[1, 0x5a, 0, 0])],
     );
+    // No case that declares, via a user transform, more depth/channels than the data has: libpng then hands out
+    // rows whose tail is uninitialised heap memory (png_ptr->row_buf is not zeroed), which cannot be compared.
     add(
-        "user-info",
-        vec![op(OP_USER_TRANSFORM).ints(&[1, 0xff, 16, 4])],
+        "user-info-same",
+        vec![op(OP_USER_TRANSFORM).ints(&[1, 0xff, 0, 0])],
     );
     add("status", vec![op(OP_STATUS_FN)]);
     add(

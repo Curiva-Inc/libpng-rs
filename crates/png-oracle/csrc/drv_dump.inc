@@ -14,11 +14,15 @@ static void dump_info(S *s, png_infop info, const char *tag)
    png_structp png = s->png;
    png_uint_32 w = 0, h = 0, r;
    int bd = 0, ct = 0, il = 0, cm = 0, ft = 0;
-   r = png_get_IHDR(png, info, &w, &h, &bd, &ct, &il, &cm, &ft);
-   TP("I %s IHDR ret=%u %u %u bd=%d ct=%d il=%d cm=%d ft=%d\n", tag, (unsigned)r, (unsigned)w, (unsigned)h, bd, ct, il,
-      cm, ft);
-   TP("I %s chan=%d rowbytes=%zu valid=%x\n", tag, (int)png_get_channels(png, info), png_get_rowbytes(png, info),
-      (unsigned)png_get_valid(png, info, 0xffffffffU));
+   if (strcmp(tag, "endinfo") != 0) {   /* end_info never gets an IHDR: png_get_IHDR would only complain */
+      r = png_get_IHDR(png, info, &w, &h, &bd, &ct, &il, &cm, &ft);
+      TP("I %s IHDR ret=%u %u %u bd=%d ct=%d il=%d cm=%d ft=%d\n", tag, (unsigned)r, (unsigned)w, (unsigned)h, bd, ct, il,
+         cm, ft);
+      TP("I %s chan=%d rowbytes=%zu valid=%x\n", tag, (int)png_get_channels(png, info), png_get_rowbytes(png, info),
+         (unsigned)png_get_valid(png, info, 0xffffffffU));
+   } else {
+      TP("I %s valid=%x\n", tag, (unsigned)png_get_valid(png, info, 0xffffffffU));
+   }
    {
       png_fixed_point g = 0, a[9];
       double d = 0, da[9];
@@ -109,6 +113,7 @@ static void dump_info(S *s, png_infop info, const char *tag)
          uint8_t *flat = (uint8_t *)malloc((size_t)(np > 0 ? np : 1) * 3);
          for (k = 0; k < np; ++k) { flat[3 * k] = pal[k].red; flat[3 * k + 1] = pal[k].green; flat[3 * k + 2] = pal[k].blue; }
          TP(" ent=%016llx", (unsigned long long)fnv(flat, (size_t)np * 3));
+         if (getenv("DIFFTEST_PAL")) { TP(" "); bhex(&s->t, flat, (size_t)np * 3); }   /* debugging aid */
          free(flat);
       }
       TP("\n");
