@@ -12,6 +12,7 @@
 //! is being filled. A Rust callback cannot borrow that `Info` while `read_info` holds it, so it asks the equivalent
 //! `png_ptr->mode & PNG_HAVE_PLTE`, which `png_handle_PLTE` sets in the same step as `png_set_PLTE` (valid PLTE only).
 // C: pngtest.c
+#![allow(non_upper_case_globals)] // the png.h constant names (`PNG_TEXT_COMPRESSION_zTXt`) are patterns below
 
 use png_progs::common::{self, cstr_lossy, out_bytes};
 use png_progs::out;
@@ -64,7 +65,7 @@ fn read_row_callback(png: &mut Png, row_number: u32, pass: i32) -> Result<()> {
     if row_number > PNG_UINT_31_MAX {
         return Err(png.error("read_row_callback: bad row number"));
     }
-    if pass < 0 || pass > 7 {
+    if !(0..=7).contains(&pass) {
         return Err(png.error("read_row_callback: bad pass"));
     }
     if STATUS_PASS.load(Relaxed) != pass {
@@ -87,7 +88,7 @@ fn write_row_callback(png: &mut Png, row_number: u32, pass: i32) -> Result<()> {
     if row_number > PNG_UINT_31_MAX {
         return Err(png.error("write_row_callback: bad row number"));
     }
-    if pass < 0 || pass > 7 {
+    if !(0..=7).contains(&pass) {
         return Err(png.error("write_row_callback: bad pass"));
     }
     serr!("w");
@@ -314,7 +315,12 @@ fn write_ster_chunk(write_ptr: &mut Png, data: &UserChunkInfo) -> Result<()> {
 // C: pngtest.c:write_vpAg_chunk
 fn write_vpag_chunk(write_ptr: &mut Png, data: &UserChunkInfo) -> Result<()> {
     if verbose() != 0 {
-        serr!(" vpAg = {} x {}, units = {}\n", data.vpag_width, data.vpag_height, data.vpag_units as i32);
+        serr!(
+            " vpAg = {} x {}, units = {}\n",
+            data.vpag_width,
+            data.vpag_height,
+            data.vpag_units as i32
+        );
     }
     let mut d = [0u8; 9];
     png::save_uint_32(&mut d[0..4], data.vpag_width);
@@ -396,7 +402,11 @@ fn name_of(n: Option<&str>) -> String {
 }
 
 // C: pngtest.c:test_one_file (everything between the two setjmp() calls and the destroy calls)
-fn transfer(c: &mut Ctx, uc: &UserChunkShared, info_present: &Rc<Cell<bool>>) -> std::result::Result<(), Side> {
+fn transfer(
+    c: &mut Ctx,
+    uc: &UserChunkShared,
+    info_present: &Rc<Cell<bool>>,
+) -> std::result::Result<(), Side> {
     let read_ptr: &mut Png = c.read_ptr.as_mut().expect("read struct");
     let write_ptr: &mut Png = c.write_ptr.as_mut().expect("write struct");
     let read_info = &mut c.read_info;
@@ -454,7 +464,9 @@ fn transfer(c: &mut Ctx, uc: &UserChunkShared, info_present: &Rc<Cell<bool>>) ->
 
     // PNG_FIXED_POINT_SUPPORTED
     if let Some(x) = read_ptr.get_cHRM_fixed(read_info) {
-        write_ptr.set_cHRM_fixed(write_info, x.whitex, x.whitey, x.redx, x.redy, x.greenx, x.greeny, x.bluex, x.bluey);
+        write_ptr.set_cHRM_fixed(
+            write_info, x.whitex, x.whitey, x.redx, x.redy, x.greenx, x.greeny, x.bluex, x.bluey,
+        );
     }
     if let Some(gamma) = read_ptr.get_gAMA_fixed(read_info) {
         write_ptr.set_gAMA_fixed(write_info, gamma);
@@ -511,7 +523,16 @@ fn transfer(c: &mut Ctx, uc: &UserChunkShared, info_present: &Rc<Cell<bool>>) ->
     }
     if let Some(p) = read_ptr.get_pCAL(read_info) {
         let params: Vec<&[u8]> = p.params.iter().map(|v| v.as_slice()).collect();
-        w!(write_ptr.set_pCAL(write_info, p.purpose, p.x0, p.x1, p.pcal_type, p.nparams, p.units, &params));
+        w!(write_ptr.set_pCAL(
+            write_info,
+            p.purpose,
+            p.x0,
+            p.x1,
+            p.pcal_type,
+            p.nparams,
+            p.units,
+            &params
+        ));
     }
     if let Some((rx, ry, unit_type)) = read_ptr.get_pHYs(read_info) {
         write_ptr.set_pHYs(write_info, rx, ry, unit_type);
@@ -560,7 +581,9 @@ fn transfer(c: &mut Ctx, uc: &UserChunkShared, info_present: &Rc<Cell<bool>>) ->
         let tc = t.trans_color;
         let bad = (color_type == PNG_COLOR_TYPE_GRAY as i32 && (tc.gray as i32) > sample_max)
             || (color_type == PNG_COLOR_TYPE_RGB as i32
-                && ((tc.red as i32) > sample_max || (tc.green as i32) > sample_max || (tc.blue as i32) > sample_max));
+                && ((tc.red as i32) > sample_max
+                    || (tc.green as i32) > sample_max
+                    || (tc.blue as i32) > sample_max));
         if !bad {
             w!(write_ptr.set_tRNS(write_info, t.trans_alpha, t.num_trans, Some(tc)));
         }
@@ -582,10 +605,14 @@ fn transfer(c: &mut Ctx, uc: &UserChunkShared, info_present: &Rc<Cell<bool>>) ->
 
     // Both must be defined for libpng to be able to handle the interlace.
     if read_ptr.set_interlace_handling() != num_passes {
-        return Err(w_err(write_ptr.error("png_set_interlace_handling(read): wrong pass count ")));
+        return Err(w_err(
+            write_ptr.error("png_set_interlace_handling(read): wrong pass count "),
+        ));
     }
     if write_ptr.set_interlace_handling() != num_passes {
-        return Err(w_err(write_ptr.error("png_set_interlace_handling(write): wrong pass count ")));
+        return Err(w_err(
+            write_ptr.error("png_set_interlace_handling(write): wrong pass count "),
+        ));
     }
 
     for _pass in 0..num_passes {
@@ -858,7 +885,12 @@ fn test_one_file(inname: Option<&str>, outname: &str) -> i32 {
     let unsupported = UNSUPPORTED_CHUNKS.load(Relaxed);
     if error_count > 0 {
         // We don't really expect to get here because of the setjmp handling above, but this is safe.
-        serr!("\n  {}: {} libpng errors found ({} warnings)", iname, error_count, warning_count);
+        serr!(
+            "\n  {}: {} libpng errors found ({} warnings)",
+            iname,
+            error_count,
+            warning_count
+        );
         if strict() != 0 {
             return 1;
         }
@@ -867,7 +899,11 @@ fn test_one_file(inname: Option<&str>, outname: &str) -> i32 {
             "\n  {}: unsupported chunks ({}){}",
             iname,
             unsupported,
-            if strict() != 0 { ": IGNORED --strict!" } else { "" }
+            if strict() != 0 {
+                ": IGNORED --strict!"
+            } else {
+                ""
+            }
         );
     } else if warning_count > 0 {
         serr!("\n  {}: {} libpng warnings found", iname, warning_count);
@@ -899,11 +935,19 @@ fn test_one_file(inname: Option<&str>, outname: &str) -> i32 {
         let num_out = fread(&mut fpout, &mut outbuf);
 
         if num_in != num_out {
-            serr!("\nFiles {} and {} are of a different size\n", iname, outname);
+            serr!(
+                "\nFiles {} and {} are of a different size\n",
+                iname,
+                outname
+            );
             if UNSUPPORTED_CHUNKS.load(Relaxed) == 0 {
                 question(&iname);
             }
-            return if strict() != 0 && UNSUPPORTED_CHUNKS.load(Relaxed) == 0 { 1 } else { 0 };
+            return if strict() != 0 && UNSUPPORTED_CHUNKS.load(Relaxed) == 0 {
+                1
+            } else {
+                0
+            };
         }
         if num_in == 0 {
             break;
@@ -916,7 +960,11 @@ fn test_one_file(inname: Option<&str>, outname: &str) -> i32 {
             // NOTE: the unsupported_chunks escape is permitted here because unsupported text chunk compression will
             // result in the compression mode being changed (to NONE) yet, in the test case, the result can be
             // exactly the same size!
-            return if strict() != 0 && UNSUPPORTED_CHUNKS.load(Relaxed) == 0 { 1 } else { 0 };
+            return if strict() != 0 && UNSUPPORTED_CHUNKS.load(Relaxed) == 0 {
+                1
+            } else {
+                0
+            };
         }
     }
     0
@@ -935,7 +983,10 @@ fn question(iname: &str) {
         PNG_ZBUF_SIZE
     );
     serr!("\n   filtering heuristic (libpng default), compression");
-    serr!(" level (zlib default),\n   and zlib version ({})?\n\n", rs_zlib::zutil::ZLIB_VERSION);
+    serr!(
+        " level (zlib default),\n   and zlib version ({})?\n\n",
+        rs_zlib::zutil::ZLIB_VERSION
+    );
 }
 
 /// `static int wrote_question` of the compare loop (function-scope static: shared by all files of a `-m` run).
@@ -945,7 +996,9 @@ static WROTE_QUESTION: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 
 // C: pngtest.c:main
 fn main() {
-    let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
+    let args: Vec<String> = std::env::args_os()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
     let argc = args.len();
     let argv0 = args.first().cloned().unwrap_or_default();
     let argv = |i: usize| -> Option<&str> { args.get(i).map(|s| s.as_str()) };
@@ -959,9 +1012,17 @@ fn main() {
     serr!("   with zlib   version {}\n", rs_zlib::zutil::ZLIB_VERSION);
     serr!("{}", png::get_copyright());
     // Show the version of libpng used in building the library
-    serr!(" library ({}):{}", png::access_version_number(), png::get_header_version());
+    serr!(
+        " library ({}):{}",
+        png::access_version_number(),
+        png::get_header_version()
+    );
     // Show the version of libpng used in building the application
-    serr!(" pngtest ({}):{}", PNG_LIBPNG_VER, PNG_HEADER_VERSION_STRING);
+    serr!(
+        " pngtest ({}):{}",
+        PNG_LIBPNG_VER,
+        PNG_HEADER_VERSION_STRING
+    );
 
     if png::get_libpng_ver() != PNG_LIBPNG_VER_STRING {
         serr!("Warning: mismatching versions of png.h and png.c\n");
@@ -1017,7 +1078,11 @@ fn main() {
     }
 
     if (multiple == 0 && argc > 3 + verb) || (multiple != 0 && argc < 2) {
-        serr!("usage: {} [infile.png] [outfile.png]\n\t{} -m {{infile.png}}\n", argv0, argv0);
+        serr!(
+            "usage: {} [infile.png] [outfile.png]\n\t{} -m {{infile.png}}\n",
+            argv0,
+            argv0
+        );
         serr!("  reads/writes one PNG file (without -m) or multiple files (-m)\n");
         serr!("  with -m {} is used as a temporary file\n", outname);
         common::exit(1);

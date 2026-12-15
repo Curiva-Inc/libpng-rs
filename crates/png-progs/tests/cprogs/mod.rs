@@ -13,7 +13,10 @@ use std::sync::Mutex;
 
 /// The workspace root (`crates/png-progs/../..`).
 pub fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().expect("workspace root")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("workspace root")
 }
 
 /// `<oracle>/libpng`: `$LIBPNG_RS_ORACLE`, this checkout's `oracle/`, or the main checkout's (worktrees share it).
@@ -31,8 +34,14 @@ pub fn oracle_libpng() -> PathBuf {
         .output()
         .expect("git rev-parse");
     let common = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
-    let main = common.parent().expect("main checkout").join("oracle/libpng");
-    assert!(main.join("png.h").is_file(), "oracle not found: run `cargo xtask fetch-oracle`");
+    let main = common
+        .parent()
+        .expect("main checkout")
+        .join("oracle/libpng");
+    assert!(
+        main.join("png.h").is_file(),
+        "oracle not found: run `cargo xtask fetch-oracle`"
+    );
     main
 }
 
@@ -48,7 +57,11 @@ static BUILD_LOCK: Mutex<()> = Mutex::new(());
 /// Build (once) and return the C oracle libraries of `flavour` (`default`, `full`, `default-simd`, `full-simd`).
 pub fn oracle_c(flavour: &str) -> OracleC {
     let dir = root().join("target/oracle-c").join(flavour);
-    let o = OracleC { include: dir.join("include"), libpng: dir.join("lib/libpng.a"), libz: dir.join("lib/libz.a") };
+    let o = OracleC {
+        include: dir.join("include"),
+        libpng: dir.join("lib/libpng.a"),
+        libz: dir.join("lib/libz.a"),
+    };
     let _g = BUILD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if !(o.libpng.is_file() && o.libz.is_file() && o.include.join("png.h").is_file()) {
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
@@ -75,7 +88,10 @@ pub fn c_prog_with(name: &str, src_rel: &str, flavour: &str, extra: &[&str], tag
     std::fs::create_dir_all(&outdir).expect("mkdir progs-c");
     let out = outdir.join(format!("{name}{tag}"));
     let _g = BUILD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let newest_input = [mtime(&src), mtime(&o.libpng), mtime(&o.libz)].into_iter().flatten().max();
+    let newest_input = [mtime(&src), mtime(&o.libpng), mtime(&o.libz)]
+        .into_iter()
+        .flatten()
+        .max();
     if let (Some(m), Some(n)) = (mtime(&out), newest_input) {
         if m >= n {
             return out;
@@ -136,7 +152,10 @@ pub fn run(exe: &Path, argv0: &str, args: &[String], cwd: &Path, outputs: &[&str
         // The C programs malloc row buffers without initialising them (bits past the image width in the last byte of a
         // row of a 1/2/4-bit image come from the heap). glibc's tcache + perturb tunables make malloc return zeroed
         // memory deterministically, which is what the Rust (Vec) implementation holds, so the written files compare.
-        .env("GLIBC_TUNABLES", "glibc.malloc.tcache_count=0:glibc.malloc.perturb=255")
+        .env(
+            "GLIBC_TUNABLES",
+            "glibc.malloc.tcache_count=0:glibc.malloc.perturb=255",
+        )
         .stdin(Stdio::null())
         .output()
         .unwrap_or_else(|e| panic!("cannot run {}: {e}", exe.display()));
@@ -150,16 +169,26 @@ pub fn run(exe: &Path, argv0: &str, args: &[String], cwd: &Path, outputs: &[&str
         files.insert(f.to_string(), std::fs::read(&p).ok());
         let _ = std::fs::remove_file(&p);
     }
-    Run { stdout: out.stdout, stderr: out.stderr, code, files }
+    Run {
+        stdout: out.stdout,
+        stderr: out.stderr,
+        code,
+        files,
+    }
 }
 
 /// Build the args as `Vec<String>`.
 pub fn args<S: AsRef<OsStr>>(a: &[S]) -> Vec<String> {
-    a.iter().map(|s| s.as_ref().to_string_lossy().into_owned()).collect()
+    a.iter()
+        .map(|s| s.as_ref().to_string_lossy().into_owned())
+        .collect()
 }
 
 fn first_diff(a: &[u8], b: &[u8]) -> usize {
-    a.iter().zip(b.iter()).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()))
+    a.iter()
+        .zip(b.iter())
+        .position(|(x, y)| x != y)
+        .unwrap_or(a.len().min(b.len()))
 }
 
 fn excerpt(b: &[u8], at: usize) -> String {
@@ -196,9 +225,18 @@ pub fn diff(c: &Run, r: &Run) -> Option<String> {
         if cf != rf {
             return Some(match (cf, rf) {
                 (Some(a), Some(b)) => {
-                    format!("file {name} differs at byte {} (C {} bytes, Rust {} bytes)", first_diff(a, b), a.len(), b.len())
+                    format!(
+                        "file {name} differs at byte {} (C {} bytes, Rust {} bytes)",
+                        first_diff(a, b),
+                        a.len(),
+                        b.len()
+                    )
                 }
-                _ => format!("file {name}: C present={} Rust present={}", cf.is_some(), rf.is_some()),
+                _ => format!(
+                    "file {name}: C present={} Rust present={}",
+                    cf.is_some(),
+                    rf.is_some()
+                ),
             });
         }
     }
@@ -229,7 +267,11 @@ pub fn pngs_under(dir: &Path) -> Vec<PathBuf> {
 /// `contrib/pngsuite/**`, `contrib/testpngs/**` (including the `crashers` and `badpal` directories).
 pub fn corpus() -> Vec<PathBuf> {
     let lp = oracle_libpng();
-    let mut v = vec![lp.join("pngtest.png"), lp.join("pngbar.png"), lp.join("pngnow.png")];
+    let mut v = vec![
+        lp.join("pngtest.png"),
+        lp.join("pngbar.png"),
+        lp.join("pngnow.png"),
+    ];
     v.extend(pngs_under(&lp.join("contrib/pngsuite")));
     v.extend(pngs_under(&lp.join("contrib/testpngs")));
     v.retain(|p| p.is_file());

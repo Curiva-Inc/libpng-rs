@@ -15,6 +15,11 @@
 //! * `sig_bits[8]` in the SHIFT check is indexed up to 9 for 16-bit RGBA and read uninitialised for the other 16-bit
 //!   types: it is a zero-initialised 16-byte array here.
 // C: contrib/libtests/pngimage.c
+#![allow(
+    clippy::too_many_arguments,
+    clippy::needless_late_init,
+    clippy::needless_range_loop
+)] // mirrors the C
 
 use png_progs::common::{self, err_bytes};
 use png_progs::out;
@@ -53,32 +58,208 @@ struct TransformInfo {
     when: u8,
 }
 
-const fn t(name: &'static str, transform: i32, chunk: u32, req: u8, absent: u8, bd: u8, when: u8) -> TransformInfo {
-    TransformInfo { name, transform, valid_chunks: chunk, color_mask_required: req, color_mask_absent: absent, bit_depths: bd, when }
+const fn t(
+    name: &'static str,
+    transform: i32,
+    chunk: u32,
+    req: u8,
+    absent: u8,
+    bd: u8,
+    when: u8,
+) -> TransformInfo {
+    TransformInfo {
+        name,
+        transform,
+        valid_chunks: chunk,
+        color_mask_required: req,
+        color_mask_absent: absent,
+        bit_depths: bd,
+        when,
+    }
 }
 
 /// Every `PNG_READ_*` / `PNG_WRITE_*` transform option is supported in both configurations.
 static TRANSFORM_INFO: [TransformInfo; 20] = [
-    t("STRIP_16", PNG_TRANSFORM_STRIP_16, CHUNK_NONE, COLOR_MASK_X, COLOR_MASK_X, BD_16, TRANSFORM_R),
-    t("STRIP_ALPHA", PNG_TRANSFORM_STRIP_ALPHA, CHUNK_NONE, COLOR_MASK_A, COLOR_MASK_X, BD_ALL, TRANSFORM_R),
-    t("PACKING", PNG_TRANSFORM_PACKING, CHUNK_NONE, COLOR_MASK_X, COLOR_MASK_X, BD_LOW, TRANSFORM_RW),
-    t("PACKSWAP", PNG_TRANSFORM_PACKSWAP, CHUNK_NONE, COLOR_MASK_X, COLOR_MASK_X, BD_LOW, TRANSFORM_RW),
-    t("EXPAND", PNG_TRANSFORM_EXPAND, CHUNK_NONE, COLOR_MASK_P, COLOR_MASK_X, BD_ALL, TRANSFORM_R),
-    t("EXPAND", PNG_TRANSFORM_EXPAND, CHUNK_NONE, COLOR_MASK_X, COLOR_MASK_C, BD_ALL, TRANSFORM_R),
-    t("EXPAND", PNG_TRANSFORM_EXPAND, CHUNK_TRNS, COLOR_MASK_X, COLOR_MASK_A, BD_ALL, TRANSFORM_R),
-    t("INVERT_MONO", PNG_TRANSFORM_INVERT_MONO, CHUNK_NONE, COLOR_MASK_X, COLOR_MASK_C, BD_ALL, TRANSFORM_RW),
-    t("SHIFT", PNG_TRANSFORM_SHIFT, CHUNK_SBIT, COLOR_MASK_X, COLOR_MASK_X, BD_ALL, TRANSFORM_RW),
-    t("BGR", PNG_TRANSFORM_BGR, CHUNK_NONE, COLOR_MASK_C, COLOR_MASK_P, BD_TRUE, TRANSFORM_RW),
-    t("SWAP_ALPHA", PNG_TRANSFORM_SWAP_ALPHA, CHUNK_NONE, COLOR_MASK_A, COLOR_MASK_X, BD_TRUE, TRANSFORM_RW),
-    t("SWAP_ENDIAN", PNG_TRANSFORM_SWAP_ENDIAN, CHUNK_NONE, COLOR_MASK_X, COLOR_MASK_P, BD_16, TRANSFORM_RW),
-    t("INVERT_ALPHA", PNG_TRANSFORM_INVERT_ALPHA, CHUNK_NONE, COLOR_MASK_A, COLOR_MASK_X, BD_TRUE, TRANSFORM_RW),
-    t("STRIP_FILLER_BEFORE", PNG_TRANSFORM_STRIP_FILLER_BEFORE, CHUNK_NONE, COLOR_MASK_A, COLOR_MASK_P, BD_TRUE, TRANSFORM_W),
-    t("STRIP_FILLER_AFTER", PNG_TRANSFORM_STRIP_FILLER_AFTER, CHUNK_NONE, COLOR_MASK_A, COLOR_MASK_P, BD_TRUE, TRANSFORM_W),
-    t("GRAY_TO_RGB", PNG_TRANSFORM_GRAY_TO_RGB, CHUNK_NONE, COLOR_MASK_X, COLOR_MASK_C, BD_ALL, TRANSFORM_R),
-    t("GRAY_TO_RGB", PNG_TRANSFORM_GRAY_TO_RGB, CHUNK_NONE, COLOR_MASK_P, COLOR_MASK_X, BD_ALL, TRANSFORM_R),
-    t("EXPAND_16", PNG_TRANSFORM_EXPAND_16, CHUNK_NONE, COLOR_MASK_X, COLOR_MASK_X, BD_PAL, TRANSFORM_R),
-    t("EXPAND_16", PNG_TRANSFORM_EXPAND_16, CHUNK_TRNS, COLOR_MASK_X, COLOR_MASK_A, BD_16, TRANSFORM_R),
-    t("SCALE_16", PNG_TRANSFORM_SCALE_16, CHUNK_NONE, COLOR_MASK_X, COLOR_MASK_X, BD_16, TRANSFORM_R),
+    t(
+        "STRIP_16",
+        PNG_TRANSFORM_STRIP_16,
+        CHUNK_NONE,
+        COLOR_MASK_X,
+        COLOR_MASK_X,
+        BD_16,
+        TRANSFORM_R,
+    ),
+    t(
+        "STRIP_ALPHA",
+        PNG_TRANSFORM_STRIP_ALPHA,
+        CHUNK_NONE,
+        COLOR_MASK_A,
+        COLOR_MASK_X,
+        BD_ALL,
+        TRANSFORM_R,
+    ),
+    t(
+        "PACKING",
+        PNG_TRANSFORM_PACKING,
+        CHUNK_NONE,
+        COLOR_MASK_X,
+        COLOR_MASK_X,
+        BD_LOW,
+        TRANSFORM_RW,
+    ),
+    t(
+        "PACKSWAP",
+        PNG_TRANSFORM_PACKSWAP,
+        CHUNK_NONE,
+        COLOR_MASK_X,
+        COLOR_MASK_X,
+        BD_LOW,
+        TRANSFORM_RW,
+    ),
+    t(
+        "EXPAND",
+        PNG_TRANSFORM_EXPAND,
+        CHUNK_NONE,
+        COLOR_MASK_P,
+        COLOR_MASK_X,
+        BD_ALL,
+        TRANSFORM_R,
+    ),
+    t(
+        "EXPAND",
+        PNG_TRANSFORM_EXPAND,
+        CHUNK_NONE,
+        COLOR_MASK_X,
+        COLOR_MASK_C,
+        BD_ALL,
+        TRANSFORM_R,
+    ),
+    t(
+        "EXPAND",
+        PNG_TRANSFORM_EXPAND,
+        CHUNK_TRNS,
+        COLOR_MASK_X,
+        COLOR_MASK_A,
+        BD_ALL,
+        TRANSFORM_R,
+    ),
+    t(
+        "INVERT_MONO",
+        PNG_TRANSFORM_INVERT_MONO,
+        CHUNK_NONE,
+        COLOR_MASK_X,
+        COLOR_MASK_C,
+        BD_ALL,
+        TRANSFORM_RW,
+    ),
+    t(
+        "SHIFT",
+        PNG_TRANSFORM_SHIFT,
+        CHUNK_SBIT,
+        COLOR_MASK_X,
+        COLOR_MASK_X,
+        BD_ALL,
+        TRANSFORM_RW,
+    ),
+    t(
+        "BGR",
+        PNG_TRANSFORM_BGR,
+        CHUNK_NONE,
+        COLOR_MASK_C,
+        COLOR_MASK_P,
+        BD_TRUE,
+        TRANSFORM_RW,
+    ),
+    t(
+        "SWAP_ALPHA",
+        PNG_TRANSFORM_SWAP_ALPHA,
+        CHUNK_NONE,
+        COLOR_MASK_A,
+        COLOR_MASK_X,
+        BD_TRUE,
+        TRANSFORM_RW,
+    ),
+    t(
+        "SWAP_ENDIAN",
+        PNG_TRANSFORM_SWAP_ENDIAN,
+        CHUNK_NONE,
+        COLOR_MASK_X,
+        COLOR_MASK_P,
+        BD_16,
+        TRANSFORM_RW,
+    ),
+    t(
+        "INVERT_ALPHA",
+        PNG_TRANSFORM_INVERT_ALPHA,
+        CHUNK_NONE,
+        COLOR_MASK_A,
+        COLOR_MASK_X,
+        BD_TRUE,
+        TRANSFORM_RW,
+    ),
+    t(
+        "STRIP_FILLER_BEFORE",
+        PNG_TRANSFORM_STRIP_FILLER_BEFORE,
+        CHUNK_NONE,
+        COLOR_MASK_A,
+        COLOR_MASK_P,
+        BD_TRUE,
+        TRANSFORM_W,
+    ),
+    t(
+        "STRIP_FILLER_AFTER",
+        PNG_TRANSFORM_STRIP_FILLER_AFTER,
+        CHUNK_NONE,
+        COLOR_MASK_A,
+        COLOR_MASK_P,
+        BD_TRUE,
+        TRANSFORM_W,
+    ),
+    t(
+        "GRAY_TO_RGB",
+        PNG_TRANSFORM_GRAY_TO_RGB,
+        CHUNK_NONE,
+        COLOR_MASK_X,
+        COLOR_MASK_C,
+        BD_ALL,
+        TRANSFORM_R,
+    ),
+    t(
+        "GRAY_TO_RGB",
+        PNG_TRANSFORM_GRAY_TO_RGB,
+        CHUNK_NONE,
+        COLOR_MASK_P,
+        COLOR_MASK_X,
+        BD_ALL,
+        TRANSFORM_R,
+    ),
+    t(
+        "EXPAND_16",
+        PNG_TRANSFORM_EXPAND_16,
+        CHUNK_NONE,
+        COLOR_MASK_X,
+        COLOR_MASK_X,
+        BD_PAL,
+        TRANSFORM_R,
+    ),
+    t(
+        "EXPAND_16",
+        PNG_TRANSFORM_EXPAND_16,
+        CHUNK_TRNS,
+        COLOR_MASK_X,
+        COLOR_MASK_A,
+        BD_16,
+        TRANSFORM_R,
+    ),
+    t(
+        "SCALE_16",
+        PNG_TRANSFORM_SCALE_16,
+        CHUNK_NONE,
+        COLOR_MASK_X,
+        COLOR_MASK_X,
+        BD_16,
+        TRANSFORM_R,
+    ),
 ];
 
 fn tinfo() -> &'static [TransformInfo] {
@@ -93,7 +274,7 @@ fn is_combo(transforms: i32) -> bool {
 }
 
 fn first_transform(transforms: i32) -> i32 {
-    transforms & transforms.wrapping_neg()
+    transforms.isolate_lowest_one()
 }
 
 // C: pngimage.c:is_bad_combo
@@ -109,7 +290,7 @@ fn is_bad_combo(transforms: i32) -> bool {
 
 // C: pngimage.c:transform_name
 fn transform_name(t: i32) -> &'static str {
-    let t = t & t.wrapping_neg();
+    let t = t.isolate_lowest_one();
     for ti in tinfo() {
         if (ti.transform & t) != 0 {
             return ti.name;
@@ -283,7 +464,7 @@ fn display_log(dp: &Shared, level: i32, msg: impl AsRef<[u8]>) -> R<()> {
                     o.extend_from_slice(b"(");
                     let mut start = false;
                     while trx != 0 {
-                        let trz = trx & trx.wrapping_neg();
+                        let trz = trx.isolate_lowest_one();
                         if start {
                             o.extend_from_slice(b"+");
                         }
@@ -319,20 +500,27 @@ fn callbacks(dp: &Shared) -> (ErrorFn, WarnFn) {
     let e = dp.clone();
     let w = dp.clone();
     (
-        Box::new(move |_p: &mut Png, m: &[u8]| match display_log(&e, LIBPNG_ERROR, m) {
-            Err(Jump(l)) => Some(l),
-            Ok(()) => None,
-        }),
-        Box::new(move |_p: &mut Png, m: &[u8]| match display_log(&w, LIBPNG_WARNING, m) {
-            Err(Jump(l)) => Some(l),
-            Ok(()) => None,
-        }),
+        Box::new(
+            move |_p: &mut Png, m: &[u8]| match display_log(&e, LIBPNG_ERROR, m) {
+                Err(Jump(l)) => Some(l),
+                Ok(()) => None,
+            },
+        ),
+        Box::new(
+            move |_p: &mut Png, m: &[u8]| match display_log(&w, LIBPNG_WARNING, m) {
+                Err(Jump(l)) => Some(l),
+                Ok(()) => None,
+            },
+        ),
     )
 }
 
 /// A callback failure carrying the jump level through libpng.
 fn jump_err(j: Jump) -> PngError {
-    PngError { message: Vec::new(), longjmp_val: j.0 }
+    PngError {
+        message: Vec::new(),
+        longjmp_val: j.0,
+    }
 }
 
 // ---- struct display -----------------------------------------------------------------------------------------------
@@ -452,10 +640,7 @@ fn display_cache_file(dp: &mut Display, filename: &str) -> R<()> {
     };
 
     let mut data = Vec::new();
-    let ret = match fp.read_to_end(&mut data) {
-        Ok(_) => None,
-        Err(e) => Some(e),
-    };
+    let ret = fp.read_to_end(&mut data).err();
     drop(fp);
     match ret {
         None => {
@@ -471,7 +656,12 @@ fn display_cache_file(dp: &mut Display, filename: &str) -> R<()> {
 }
 
 // C: pngimage.c:read_png
-fn read_png(dp: &mut Display, from_written: bool, operation: Option<&str>, transforms: i32) -> R<()> {
+fn read_png(
+    dp: &mut Display,
+    from_written: bool,
+    operation: Option<&str>,
+    transforms: i32,
+) -> R<()> {
     // This cleans out any previous read and sets operation and transforms to empty.
     dp.clean_read();
 
@@ -505,22 +695,32 @@ fn read_png(dp: &mut Display, from_written: bool, operation: Option<&str>, trans
     pp.set_user_limits(0x7fffffff, 0x7fffffff);
 
     // Set the IO handling
-    let buf = if from_written { dp.written_file.clone() } else { dp.original_file.clone() };
+    let buf = if from_written {
+        dp.written_file.clone()
+    } else {
+        dp.original_file.clone()
+    };
     buf.borrow_mut().start_read();
     let log = dp.log.clone();
     pp.set_read_fn(
         1,
-        Some(Box::new(move |_p: &mut Png, data: &mut [u8]| -> Result<()> {
-            // read_function -> buffer_read
-            let r = buf.borrow_mut().read(data);
-            match r {
-                Ok(()) => Ok(()),
-                Err(size) => match display_log(&log, USER_ERROR, format!("file truncated ({} bytes)", size)) {
-                    Err(j) => Err(jump_err(j)),
+        Some(Box::new(
+            move |_p: &mut Png, data: &mut [u8]| -> Result<()> {
+                // read_function -> buffer_read
+                let r = buf.borrow_mut().read(data);
+                match r {
                     Ok(()) => Ok(()),
-                },
-            }
-        })),
+                    Err(size) => match display_log(
+                        &log,
+                        USER_ERROR,
+                        format!("file truncated ({} bytes)", size),
+                    ) {
+                        Err(j) => Err(jump_err(j)),
+                        Ok(()) => Ok(()),
+                    },
+                }
+            },
+        )),
     );
 
     dp.read = Some((pp, ip));
@@ -661,7 +861,10 @@ fn compare_shift(
             if sb == 0 || sb as i32 > bit_depth {
                 dp.log(
                     LIBPNG_BUG,
-                    format!("invalid sBIT[{}]  value {} returned for PNG bit depth {}", b, sb, bit_depth),
+                    format!(
+                        "invalid sBIT[{}]  value {} returned for PNG bit depth {}",
+                        b, sb, bit_depth
+                    ),
                 )?;
             }
             b += 1;
@@ -670,7 +873,13 @@ fn compare_shift(
 
     if bpp < 8 && bpp != bit_depth {
         // sanity check; this is a grayscale PNG; something is wrong in the code above.
-        dp.log(INTERNAL_ERROR, format!("invalid bpp {} for bit_depth {}", bpp as u32, bit_depth as u32))?;
+        dp.log(
+            INTERNAL_ERROR,
+            format!(
+                "invalid bpp {} for bit_depth {}",
+                bpp as u32, bit_depth as u32
+            ),
+        )?;
     }
 
     match bit_depth {
@@ -721,7 +930,10 @@ fn compare_shift(
     if mask != 0 {
         mask &= sig_bits[0] as u32;
         if bpp != 1 || mask == 0 {
-            dp.log(INTERNAL_ERROR, format!("mask calculation error {}, {}", bpp as u32, mask))?;
+            dp.log(
+                INTERNAL_ERROR,
+                format!("mask calculation error {}, {}", bpp as u32, mask),
+            )?;
         }
     }
 
@@ -741,7 +953,10 @@ fn compare_shift(
                 if (rb & sig_bits[b]) != (ob & sig_bits[b]) {
                     dp.log(
                         APP_FAIL,
-                        format!("significant bits at ({}[{}],{}) changed {:02x}->{:02x}", x, b, y, ob, rb),
+                        format!(
+                            "significant bits at ({}[{}],{}) changed {:02x}->{:02x}",
+                            x, b, y, ob, rb
+                        ),
                     )?;
                     return Ok(false);
                 }
@@ -749,7 +964,10 @@ fn compare_shift(
             x += 1;
         }
         if mask != 0 && (at(row, ri) as u32 & mask) != (at(orig, oi) as u32 & mask) {
-            dp.log(APP_FAIL, format!("significant bits at ({}[end],{}) changed", x, y))?;
+            dp.log(
+                APP_FAIL,
+                format!("significant bits at ({}[end],{}) changed", x, y),
+            )?;
             return Ok(false);
         }
     }
@@ -774,13 +992,20 @@ fn compare_read(dp: &mut Display, applied_transforms: i32) -> R<bool> {
         let oip: &Info = oip;
 
         let ihdr = rpp.get_IHDR(rip)?;
-        let (width, height, bit_depth, color_type) = (ihdr.width, ihdr.height, ihdr.bit_depth, ihdr.color_type);
+        let (width, height, bit_depth, color_type) =
+            (ihdr.width, ihdr.height, ihdr.bit_depth, ihdr.color_type);
         let mut e: Option<&str> = None;
 
         macro_rules! c_item {
             ($name:literal, $item:expr, $orig:expr) => {
                 if $item as i64 != $orig as i64 {
-                    lg(APP_WARNING, format!("IHDR {}({}) changed to {}", $name, $orig as u64, $item as u64))?;
+                    lg(
+                        APP_WARNING,
+                        format!(
+                            "IHDR {}({}) changed to {}",
+                            $name, $orig as u64, $item as u64
+                        ),
+                    )?;
                     e = Some($name);
                 }
             };
@@ -792,7 +1017,11 @@ fn compare_read(dp: &mut Display, applied_transforms: i32) -> R<bool> {
         c_item!("color_type", color_type, dp.color_type);
         // PNG_WRITE_INTERLACING_SUPPORTED
         c_item!("interlace_method", ihdr.interlace_type, dp.interlace_method);
-        c_item!("compression_method", ihdr.compression_type, dp.compression_method);
+        c_item!(
+            "compression_method",
+            ihdr.compression_type,
+            dp.compression_method
+        );
         c_item!("filter_method", ihdr.filter_type, dp.filter_method);
 
         // 'e' remains set to the name of the last thing changed:
@@ -805,14 +1034,26 @@ fn compare_read(dp: &mut Display, applied_transforms: i32) -> R<bool> {
         {
             let chunks = rpp.get_valid(rip, 0xffffffff);
             if chunks != dp.chunks {
-                lg(APP_FAIL, format!("PNG chunks changed from 0x{:x} to 0x{:x}", dp.chunks, chunks))?;
+                lg(
+                    APP_FAIL,
+                    format!(
+                        "PNG chunks changed from 0x{:x} to 0x{:x}",
+                        dp.chunks, chunks
+                    ),
+                )?;
             }
         }
 
         // rowbytes should be the same
         let rowbytes = rpp.get_rowbytes(rip);
         if rowbytes != dp.original_rowbytes {
-            lg(APP_ERROR, format!("PNG rowbytes changed from {} to {}", dp.original_rowbytes, rowbytes))?;
+            lg(
+                APP_ERROR,
+                format!(
+                    "PNG rowbytes changed from {} to {}",
+                    dp.original_rowbytes, rowbytes
+                ),
+            )?;
         }
 
         // The rows should be the same too, unless the applied transforms includes the shift transform, in which case
@@ -844,7 +1085,9 @@ fn compare_read(dp: &mut Display, applied_transforms: i32) -> R<bool> {
                 let orig = orows.get(y).map(|v| v.as_slice()).unwrap_or(&[]);
                 let n = rowbytes - (mask != 0) as usize;
                 let differs = (0..n).any(|i| at(row, i) != at(orig, i))
-                    || (mask != 0 && ((at(row, rowbytes - 1) as u32 & mask) != (at(orig, rowbytes - 1) as u32 & mask)));
+                    || (mask != 0
+                        && ((at(row, rowbytes - 1) as u32 & mask)
+                            != (at(orig, rowbytes - 1) as u32 & mask)));
                 if differs {
                     // Find the first error
                     let mut x = 0usize;
@@ -856,13 +1099,21 @@ fn compare_read(dp: &mut Display, applied_transforms: i32) -> R<bool> {
                     }
                     lg(
                         APP_FAIL,
-                        format!("byte({},{}) changed 0x{:02x} -> 0x{:02x}", x, y, at(orig, x), at(row, x)),
+                        format!(
+                            "byte({},{}) changed 0x{:02x} -> 0x{:02x}",
+                            x,
+                            y,
+                            at(orig, x),
+                            at(row, x)
+                        ),
                     )?;
                     return Ok(false); // don't keep reporting failed rows on 'continue'
                 }
             }
         } else {
-            return compare_shift(dp, rpp, rip, oip, rows, mask, bit_depth, color_type, width, height);
+            return compare_shift(
+                dp, rpp, rip, oip, rows, mask, bit_depth, color_type, width, height,
+            );
         }
         Ok(true) // compare succeeded
     })();
@@ -921,12 +1172,24 @@ fn write_png(dp: &mut Display, use_original_info: bool, transforms: i32) -> R<()
     };
 
     // Certain transforms require the png_info to be zapped to allow the transform to work correctly.
-    if transforms & (PNG_TRANSFORM_PACKING | PNG_TRANSFORM_STRIP_FILLER | PNG_TRANSFORM_STRIP_FILLER_BEFORE) != 0 {
+    if transforms
+        & (PNG_TRANSFORM_PACKING | PNG_TRANSFORM_STRIP_FILLER | PNG_TRANSFORM_STRIP_FILLER_BEFORE)
+        != 0
+    {
         let mut ct = color_type;
         if transforms & (PNG_TRANSFORM_STRIP_FILLER | PNG_TRANSFORM_STRIP_FILLER_BEFORE) != 0 {
             ct &= !(PNG_COLOR_MASK_ALPHA as i32);
         }
-        wp.set_IHDR(ip, width, height, bit_depth, ct, interlace, compression, filter)?;
+        wp.set_IHDR(
+            ip,
+            width,
+            height,
+            bit_depth,
+            ct,
+            interlace,
+            compression,
+            filter,
+        )?;
     }
 
     wp.write_png(ip, transforms)?;
@@ -956,7 +1219,10 @@ fn skip_transform(dp: &Display, tr: i32) -> R<bool> {
             out!("\n");
         } else {
             let fname = dp.log.borrow().filename.clone();
-            dp.log(INFORMATION, format!("{}: skipped known bad combo 0x{:x}", fname, tr as u32))?;
+            dp.log(
+                INFORMATION,
+                format!("{}: skipped known bad combo 0x{:x}", fname, tr as u32),
+            )?;
         }
         return Ok(true); // skip
     }
@@ -1082,7 +1348,15 @@ fn test_one_file(dp: &mut Display, filename: &str) -> R<()> {
                     rw_transforms & !bad_combo_list
                 );
             } else {
-                out!("{}: no {}bad combos found\n", fname, if opts & SKIP_BUGS != 0 { "additional " } else { "" });
+                out!(
+                    "{}: no {}bad combos found\n",
+                    fname,
+                    if opts & SKIP_BUGS != 0 {
+                        "additional "
+                    } else {
+                        ""
+                    }
+                );
             }
         }
     }
@@ -1108,7 +1382,9 @@ fn do_test(dp: &mut Display, file: &str) -> i32 {
 
 // C: pngimage.c:main
 fn main() {
-    let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
+    let args: Vec<String> = std::env::args_os()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
     let argc = args.len();
     let mut d = Display::new();
     let mut ilog = 0usize;
@@ -1168,7 +1444,11 @@ fn main() {
         // Here on any return, including failures, except user/internal issues
         let (pass, log_on) = {
             let l = d.log.borrow();
-            let pass = if l.options & STRICT != 0 { result_strict(l.results) } else { result_relaxed(l.results) };
+            let pass = if l.options & STRICT != 0 {
+                result_strict(l.results)
+            } else {
+                result_relaxed(l.results)
+            };
             (pass, l.options & LOG != 0)
         };
         if !pass {

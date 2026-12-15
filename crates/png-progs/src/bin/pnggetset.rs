@@ -6,6 +6,12 @@
 //! cannot hold a borrow of `Info` while mutating it, so the values returned by the getters are cloned first; the
 //! getter -> setter -> getter sequence, the counts and the content checks are otherwise identical.
 // C: contrib/libtests/pnggetset.c
+#![allow(
+    clippy::unnecessary_cast,
+    clippy::needless_range_loop,
+    clippy::field_reassign_with_default,
+    clippy::needless_late_init
+)] // mirrors the C
 
 use png_progs::{common, err, out};
 use rs_libpng::png::PNG_LIBPNG_VER_STRING;
@@ -52,7 +58,16 @@ fn test_plte_roundtrip() -> i32 {
         let mut palette = [Color::default(); 4];
 
         // Set up a palette-color image header.
-        png.set_IHDR(info, 1, 1, 8, PNG_COLOR_TYPE_PALETTE as i32, PNG_INTERLACE_NONE as i32, PNG_COMPRESSION_TYPE_BASE as i32, PNG_FILTER_TYPE_BASE as i32)?;
+        png.set_IHDR(
+            info,
+            1,
+            1,
+            8,
+            PNG_COLOR_TYPE_PALETTE as i32,
+            PNG_INTERLACE_NONE as i32,
+            PNG_COMPRESSION_TYPE_BASE as i32,
+            PNG_FILTER_TYPE_BASE as i32,
+        )?;
 
         // Populate with recognizable values.
         for i in 0..4usize {
@@ -85,7 +100,10 @@ fn test_plte_roundtrip() -> i32 {
             return Ok(1);
         }
         for i in 0..4usize {
-            if got_palette[i].red != (i * 10) as u8 || got_palette[i].green != (i * 20) as u8 || got_palette[i].blue != (i * 30) as u8 {
+            if got_palette[i].red != (i * 10) as u8
+                || got_palette[i].green != (i * 20) as u8
+                || got_palette[i].blue != (i * 30) as u8
+            {
                 err!("pnggetset: PLTE entry {} corrupted after roundtrip\n", i);
                 return Ok(1);
             }
@@ -102,7 +120,16 @@ fn test_hist_roundtrip() -> i32 {
         let mut hist = [0u16; 4];
 
         // Set up a palette-color image header.
-        png.set_IHDR(info, 1, 1, 8, PNG_COLOR_TYPE_PALETTE as i32, PNG_INTERLACE_NONE as i32, PNG_COMPRESSION_TYPE_BASE as i32, PNG_FILTER_TYPE_BASE as i32)?;
+        png.set_IHDR(
+            info,
+            1,
+            1,
+            8,
+            PNG_COLOR_TYPE_PALETTE as i32,
+            PNG_INTERLACE_NONE as i32,
+            PNG_COMPRESSION_TYPE_BASE as i32,
+            PNG_FILTER_TYPE_BASE as i32,
+        )?;
         png.set_PLTE(info, &palette, 4)?;
 
         // Populate with recognizable values.
@@ -151,7 +178,16 @@ fn test_trns_roundtrip() -> i32 {
         let trans_color = Color16::default();
 
         // Set up a palette-color image.
-        png.set_IHDR(info, 1, 1, 8, PNG_COLOR_TYPE_PALETTE as i32, PNG_INTERLACE_NONE as i32, PNG_COMPRESSION_TYPE_BASE as i32, PNG_FILTER_TYPE_BASE as i32)?;
+        png.set_IHDR(
+            info,
+            1,
+            1,
+            8,
+            PNG_COLOR_TYPE_PALETTE as i32,
+            PNG_INTERLACE_NONE as i32,
+            PNG_COMPRESSION_TYPE_BASE as i32,
+            PNG_FILTER_TYPE_BASE as i32,
+        )?;
         png.set_PLTE(info, &palette, 4)?;
 
         // Populate tRNS with recognizable values.
@@ -163,7 +199,11 @@ fn test_trns_roundtrip() -> i32 {
 
         // Get the internal pointer and feed it straight back.
         let (got_alpha, num_trans, got_color) = match png.get_tRNS(info) {
-            Some(t) => (t.trans_alpha.map(|a| a.to_vec()), t.num_trans, *t.trans_color),
+            Some(t) => (
+                t.trans_alpha.map(|a| a.to_vec()),
+                t.num_trans,
+                *t.trans_color,
+            ),
             None => (None, 0, Color16::default()),
         };
         if got_alpha.is_none() || num_trans != 4 {
@@ -198,7 +238,7 @@ fn test_trns_roundtrip() -> i32 {
 // C: pnggetset.c:test_text_roundtrip
 fn test_text_roundtrip() -> i32 {
     const TEXT_COUNT: usize = 6; // enough to trigger reallocation on the second set
-    // Recognizable keys and values.
+                                 // Recognizable keys and values.
     const KEYS: [&str; TEXT_COUNT] = ["Title", "Author", "Desc", "Copyright", "Source", "Comment"];
     const VALS: [&str; TEXT_COUNT] = ["t0", "t1", "t2", "t3", "t4", "t5"];
 
@@ -225,7 +265,11 @@ fn test_text_roundtrip() -> i32 {
         // Verify the original entries survived.
         let got_text = png.get_text(info);
         if got_text.is_empty() || got_text.len() != TEXT_COUNT * 2 {
-            err!("pnggetset: text count {}, expected {} after roundtrip\n", got_text.len(), TEXT_COUNT * 2);
+            err!(
+                "pnggetset: text count {}, expected {} after roundtrip\n",
+                got_text.len(),
+                TEXT_COUNT * 2
+            );
             return Ok(1);
         }
         for i in 0..TEXT_COUNT {
@@ -258,7 +302,11 @@ fn test_splt_roundtrip() -> i32 {
             splt_entries[i].alpha = 0xffff;
             splt_entries[i].frequency = (i + 1) as u16;
         }
-        let splt = SPlt { name: b"test_sPLT".to_vec(), depth: 16, entries: splt_entries.to_vec() };
+        let splt = SPlt {
+            name: b"test_sPLT".to_vec(),
+            depth: 16,
+            entries: splt_entries.to_vec(),
+        };
 
         png.set_sPLT(info, std::slice::from_ref(&splt))?;
 
@@ -275,16 +323,25 @@ fn test_splt_roundtrip() -> i32 {
         // Verify the original entry survived.
         let got_spalettes = png.get_sPLT(info);
         if got_spalettes.is_empty() || got_spalettes.len() != 2 {
-            err!("pnggetset: sPLT count {}, expected 2 after roundtrip\n", got_spalettes.len());
+            err!(
+                "pnggetset: sPLT count {}, expected 2 after roundtrip\n",
+                got_spalettes.len()
+            );
             return Ok(1);
         }
-        if common::cstr_lossy(&got_spalettes[0].name) != "test_sPLT" || got_spalettes[0].entries.len() != 4 || got_spalettes[0].depth != 16 {
+        if common::cstr_lossy(&got_spalettes[0].name) != "test_sPLT"
+            || got_spalettes[0].entries.len() != 4
+            || got_spalettes[0].depth != 16
+        {
             err!("pnggetset: sPLT entry 0 corrupted after roundtrip\n");
             return Ok(1);
         }
         for i in 0..4usize {
             let e = &got_spalettes[0].entries[i];
-            if e.red != (i * 1000) as u16 || e.green != (i * 2000) as u16 || e.blue != (i * 3000) as u16 {
+            if e.red != (i * 1000) as u16
+                || e.green != (i * 2000) as u16
+                || e.blue != (i * 3000) as u16
+            {
                 err!("pnggetset: sPLT[0] entry {} corrupted after roundtrip\n", i);
                 return Ok(1);
             }
@@ -321,10 +378,16 @@ fn test_unknown_roundtrip() -> i32 {
         // Verify the original entry survived.
         let got_unknowns = png.get_unknown_chunks(info);
         if got_unknowns.is_empty() || got_unknowns.len() != 2 {
-            err!("pnggetset: unknown_chunks count {}, expected 2 after roundtrip\n", got_unknowns.len());
+            err!(
+                "pnggetset: unknown_chunks count {}, expected 2 after roundtrip\n",
+                got_unknowns.len()
+            );
             return Ok(1);
         }
-        if got_unknowns[0].name[..4] != *b"teSt" || got_unknowns[0].data.len() != TEST_DATA.len() || got_unknowns[0].data[..] != TEST_DATA[..] {
+        if got_unknowns[0].name[..4] != *b"teSt"
+            || got_unknowns[0].data.len() != TEST_DATA.len()
+            || got_unknowns[0].data[..] != TEST_DATA[..]
+        {
             err!("pnggetset: unknown chunk 0 corrupted after roundtrip\n");
             return Ok(1);
         }
@@ -349,10 +412,26 @@ struct MemBuf {
 const PLTE_SYNC_NPALETTE: usize = 4;
 
 const PLTE_SYNC_ORIGINAL: [Color; PLTE_SYNC_NPALETTE] = [
-    Color { red: 64, green: 96, blue: 128 },
-    Color { red: 128, green: 160, blue: 192 },
-    Color { red: 192, green: 224, blue: 240 },
-    Color { red: 32, green: 48, blue: 64 },
+    Color {
+        red: 64,
+        green: 96,
+        blue: 128,
+    },
+    Color {
+        red: 128,
+        green: 160,
+        blue: 192,
+    },
+    Color {
+        red: 192,
+        green: 224,
+        blue: 240,
+    },
+    Color {
+        red: 32,
+        green: 48,
+        blue: 64,
+    },
 ];
 
 /// The write half of `test_plte_palette_sync`.
@@ -372,7 +451,16 @@ fn plte_sync_write(png: &mut Png, info: &mut Info, buf: &Rc<RefCell<MemBuf>>) ->
     // C: pnggetset.c:mem_flush
     let mem_flush: FlushFn = Box::new(|_png: &mut Png| Ok(()));
     png.set_write_fn(0, Some(mem_write), Some(mem_flush));
-    png.set_IHDR(info, 1, 1, 8, PNG_COLOR_TYPE_PALETTE as i32, PNG_INTERLACE_NONE as i32, PNG_COMPRESSION_TYPE_BASE as i32, PNG_FILTER_TYPE_BASE as i32)?;
+    png.set_IHDR(
+        info,
+        1,
+        1,
+        8,
+        PNG_COLOR_TYPE_PALETTE as i32,
+        PNG_INTERLACE_NONE as i32,
+        PNG_COMPRESSION_TYPE_BASE as i32,
+        PNG_FILTER_TYPE_BASE as i32,
+    )?;
     png.set_PLTE(info, &PLTE_SYNC_ORIGINAL, PLTE_SYNC_NPALETTE as i32)?;
     png.set_gAMA(info, 1.0)?;
     png.write_info(info)?;
@@ -384,7 +472,12 @@ fn plte_sync_write(png: &mut Png, info: &mut Info, buf: &Rc<RefCell<MemBuf>>) ->
 }
 
 /// The read half of `test_plte_palette_sync`; returns the C `changed` count or an early-failure marker.
-fn plte_sync_read(png: &mut Png, info: &mut Info, buf: &Rc<RefCell<MemBuf>>, changed: &mut usize) -> Result<Option<i32>> {
+fn plte_sync_read(
+    png: &mut Png,
+    info: &mut Info,
+    buf: &Rc<RefCell<MemBuf>>,
+    changed: &mut usize,
+) -> Result<Option<i32>> {
     let rb = Rc::clone(buf);
     // C: pnggetset.c:mem_read
     let mem_read: ReadFn = Box::new(move |png: &mut Png, out: &mut [u8]| {
@@ -420,7 +513,11 @@ fn plte_sync_read(png: &mut Png, info: &mut Info, buf: &Rc<RefCell<MemBuf>>, cha
     };
 
     if num_palette != PLTE_SYNC_NPALETTE as i32 {
-        err!("pnggetset: palette size {}, expected {}\n", num_palette, PLTE_SYNC_NPALETTE);
+        err!(
+            "pnggetset: palette size {}, expected {}\n",
+            num_palette,
+            PLTE_SYNC_NPALETTE
+        );
         return Ok(Some(1));
     }
 
@@ -447,7 +544,11 @@ fn plte_sync_read(png: &mut Png, info: &mut Info, buf: &Rc<RefCell<MemBuf>>, cha
 // C: pnggetset.c:test_plte_palette_sync
 fn test_plte_palette_sync() -> i32 {
     // Write a 1x1 palette PNG with gAMA = 1.0 (linear).
-    let buf = Rc::new(RefCell::new(MemBuf { data: vec![0u8; MEM_BUF_SIZE], len: 0, pos: 0 }));
+    let buf = Rc::new(RefCell::new(MemBuf {
+        data: vec![0u8; MEM_BUF_SIZE],
+        len: 0,
+        pos: 0,
+    }));
 
     let mut png = match Png::create_write_struct(PNG_LIBPNG_VER_STRING, 0, None, None) {
         Some(p) => p,
@@ -507,7 +608,11 @@ fn test_plte_palette_sync() -> i32 {
     Png::destroy_read_struct(png, Some(info), None);
 
     if changed != PLTE_SYNC_NPALETTE {
-        err!("pnggetset: only {} of {} palette entries were gamma-corrected (palette sync failed)\n", changed, PLTE_SYNC_NPALETTE);
+        err!(
+            "pnggetset: only {} of {} palette entries were gamma-corrected (palette sync failed)\n",
+            changed,
+            PLTE_SYNC_NPALETTE
+        );
         return 1;
     }
 
@@ -529,13 +634,41 @@ fn run_test(title: &str, f: fn() -> i32, result: &mut i32) {
 fn main() {
     let mut result = 0;
 
-    run_test("Testing PLTE get-then-set roundtrip... ", test_plte_roundtrip, &mut result);
-    run_test("Testing hIST get-then-set roundtrip... ", test_hist_roundtrip, &mut result);
-    run_test("Testing tRNS get-then-set roundtrip... ", test_trns_roundtrip, &mut result);
-    run_test("Testing tEXt get-then-set roundtrip... ", test_text_roundtrip, &mut result);
-    run_test("Testing sPLT get-then-set roundtrip... ", test_splt_roundtrip, &mut result);
-    run_test("Testing unknown chunks get-then-set roundtrip... ", test_unknown_roundtrip, &mut result);
-    run_test("Testing PLTE sync after gamma correction... ", test_plte_palette_sync, &mut result);
+    run_test(
+        "Testing PLTE get-then-set roundtrip... ",
+        test_plte_roundtrip,
+        &mut result,
+    );
+    run_test(
+        "Testing hIST get-then-set roundtrip... ",
+        test_hist_roundtrip,
+        &mut result,
+    );
+    run_test(
+        "Testing tRNS get-then-set roundtrip... ",
+        test_trns_roundtrip,
+        &mut result,
+    );
+    run_test(
+        "Testing tEXt get-then-set roundtrip... ",
+        test_text_roundtrip,
+        &mut result,
+    );
+    run_test(
+        "Testing sPLT get-then-set roundtrip... ",
+        test_splt_roundtrip,
+        &mut result,
+    );
+    run_test(
+        "Testing unknown chunks get-then-set roundtrip... ",
+        test_unknown_roundtrip,
+        &mut result,
+    );
+    run_test(
+        "Testing PLTE sync after gamma correction... ",
+        test_plte_palette_sync,
+        &mut result,
+    );
 
     common::exit(result);
 }

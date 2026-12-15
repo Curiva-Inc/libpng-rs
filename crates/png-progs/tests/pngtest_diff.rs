@@ -55,8 +55,14 @@ fn corpus_default_and_options() {
             }
         }
     }
-    eprintln!("pngtest corpus: {} files, {passes} exit-0 runs, {fails} exit-1 runs", files.len());
-    assert!(passes > 0 && fails > 0, "the corpus must exercise both outcomes");
+    eprintln!(
+        "pngtest corpus: {} files, {passes} exit-0 runs, {fails} exit-1 runs",
+        files.len()
+    );
+    assert!(
+        passes > 0 && fails > 0,
+        "the corpus must exercise both outcomes"
+    );
 }
 
 #[test]
@@ -70,7 +76,13 @@ fn multi_file_runs_share_counters() {
         check("all files", &argv, &cwd);
         // and the crashers on their own, reversed (different carry-over order)
         let mut argv = vec![opt.to_string()];
-        argv.extend(files.iter().filter(|f| f.contains("crashers")).rev().cloned());
+        argv.extend(
+            files
+                .iter()
+                .filter(|f| f.contains("crashers"))
+                .rev()
+                .cloned(),
+        );
         check("crashers reversed", &argv, &cwd);
     }
 }
@@ -92,7 +104,11 @@ fn default_names_and_usage() {
     // usage errors (exit 1)
     let c = check("too many", &args(&["a.png", "b.png", "c.png"]), &cwd);
     assert_eq!(c.code, 1);
-    let c = check("too many -v", &args(&["-v", "a.png", "b.png", "c.png"]), &cwd);
+    let c = check(
+        "too many -v",
+        &args(&["-v", "a.png", "b.png", "c.png"]),
+        &cwd,
+    );
     assert_eq!(c.code, 1);
     // -m: out name is the default pngout.png
     check("-m none", &args(&["-m"]), &cwd);
@@ -101,12 +117,28 @@ fn default_names_and_usage() {
     check("--relaxed none", &args(&["--relaxed"]), &cwd);
     // missing / unreadable inputs
     check("missing", &args(&["nonexistent.png", "out.png"]), &cwd);
-    check("missing -m", &args(&["-m", "nonexistent.png", &f, "nonexistent2.png"]), &cwd);
-    check("missing --xfail", &args(&["--xfail", "nonexistent.png"]), &cwd);
-    check("missing --strict", &args(&["--strict", "nonexistent.png"]), &cwd);
+    check(
+        "missing -m",
+        &args(&["-m", "nonexistent.png", &f, "nonexistent2.png"]),
+        &cwd,
+    );
+    check(
+        "missing --xfail",
+        &args(&["--xfail", "nonexistent.png"]),
+        &cwd,
+    );
+    check(
+        "missing --strict",
+        &args(&["--strict", "nonexistent.png"]),
+        &cwd,
+    );
     // output cannot be created
     check("bad out", &args(&[&f, "no/such/dir/out.png"]), &cwd);
-    check("bad out -m", &args(&["-m", &f]).into_iter().chain([]).collect::<Vec<_>>(), &cwd);
+    check(
+        "bad out -m",
+        &args(&["-m", &f]).into_iter().chain([]).collect::<Vec<_>>(),
+        &cwd,
+    );
     // a directory as input: fopen succeeds, reading fails
     std::fs::create_dir_all(cwd.join("adir")).unwrap();
     check("dir input", &args(&["adir", "out.png"]), &cwd);
@@ -115,7 +147,11 @@ fn default_names_and_usage() {
     std::fs::write(cwd.join("garbage.png"), b"this is not a png file at all").unwrap();
     for opt in ["", "-v", "-m", "--strict", "--relaxed", "--xfail"] {
         for bad in ["empty.png", "garbage.png"] {
-            let argv = if opt.is_empty() { args(&[bad, "out.png"]) } else { args(&[opt, bad]) };
+            let argv = if opt.is_empty() {
+                args(&[bad, "out.png"])
+            } else {
+                args(&[opt, bad])
+            };
             check("bad input", &argv, &cwd);
         }
     }
@@ -149,7 +185,10 @@ fn corrupted_variants_match_c() {
     let mut failing = 0;
     for (bi, base) in bases.iter().enumerate() {
         let data = std::fs::read(base).unwrap();
-        for (mi, m) in mutants(&data, 0x5eed_0000 + bi as u64, 36).iter().enumerate() {
+        for (mi, m) in mutants(&data, 0x5eed_0000 + bi as u64, 36)
+            .iter()
+            .enumerate()
+        {
             std::fs::write(cwd.join("mut.png"), m).unwrap();
             for argv in [
                 args(&["mut.png", "out.png"]),
