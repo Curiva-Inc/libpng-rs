@@ -13,12 +13,6 @@ pub const SIZEOF_PNG_SPLT: usize = 32;
 /// `sizeof(png_unknown_chunk)` on LP64.
 pub const SIZEOF_PNG_UNKNOWN_CHUNK: usize = 32;
 
-/// `png_destroy_png_struct`: the struct and everything it owns are dropped.
-// C: pngmem.c:png_destroy_png_struct
-pub fn destroy_png_struct(png: Png) {
-    drop(png);
-}
-
 impl Png {
     /// `png_calloc`: zero-filled; `Err("Out of memory")` on failure.
     // C: pngmem.c:png_calloc
@@ -85,7 +79,11 @@ impl Png {
         add_elements: i32,
         element_size: usize,
     ) -> Result<Option<Vec<u8>>> {
-        if add_elements <= 0 || element_size == 0 || old_elements < 0 || (old_array.is_none() && old_elements > 0) {
+        if add_elements <= 0
+            || element_size == 0
+            || old_elements < 0
+            || (old_array.is_none() && old_elements > 0)
+        {
             return Err(self.error("internal error: array realloc"));
         }
         if add_elements <= i32::MAX - old_elements {
@@ -116,7 +114,11 @@ impl Png {
         add_elements: i32,
         element_size: usize,
     ) -> Result<bool> {
-        if add_elements <= 0 || element_size == 0 || old_elements < 0 || (!has_old && old_elements > 0) {
+        if add_elements <= 0
+            || element_size == 0
+            || old_elements < 0
+            || (!has_old && old_elements > 0)
+        {
             return Err(self.error("internal error: array realloc"));
         }
         if add_elements <= i32::MAX - old_elements {
@@ -186,65 +188,75 @@ impl Png {
 /// `png_muldiv`: `a * times / divisor` rounded, `None` on overflow / zero divisor.
 // C: png.c:png_muldiv
 pub(crate) fn muldiv(a: i32, times: i32, divisor: i32) -> Option<i32> {
-    let _ = (a, times, divisor);
-    todo!("BRIDGE-TODO png::muldiv")
+    crate::png::muldiv(a, times, divisor)
 }
 
 /// `png_XYZ_from_xy`: `Some` when the C returns 0.
 // C: png.c:png_XYZ_from_xy
 pub(crate) fn xyz_from_xy(xy: &Xy) -> Option<Xyz> {
-    let _ = xy;
-    todo!("BRIDGE-TODO png::xyz_from_xy")
+    let mut xyz = Xyz::default();
+    if crate::png::xyz_from_xy(&mut xyz, xy) == 0 {
+        Some(xyz)
+    } else {
+        None
+    }
 }
 
 /// `png_xy_from_XYZ`: `Some` when the C returns 0.
 // C: png.c:png_xy_from_XYZ
 pub(crate) fn xy_from_xyz(xyz: &Xyz) -> Option<Xy> {
-    let _ = xyz;
-    todo!("BRIDGE-TODO png::xy_from_xyz")
+    let mut xy = Xy::default();
+    if crate::png::xy_from_xyz(&mut xy, xyz) == 0 {
+        Some(xy)
+    } else {
+        None
+    }
 }
 
-/// `png_check_fp_string`
+/// `png_check_fp_string` (the string is cut at its first NUL, like `strlen`).
 // C: png.c:png_check_fp_string
 pub(crate) fn check_fp_string(string: &[u8]) -> bool {
-    let _ = string;
-    todo!("BRIDGE-TODO png::check_fp_string")
+    let n = string.iter().position(|&b| b == 0).unwrap_or(string.len());
+    crate::png::check_fp_string(string, n) != 0
 }
 
 impl Png {
     /// `png_fixed(png_ptr, fp, text)`
     // C: png.c:png_fixed
     pub(crate) fn br_fixed(&mut self, fp: f64, text: &str) -> Result<i32> {
-        let _ = (fp, text);
-        todo!("BRIDGE-TODO Png::fixed")
+        self.fixed(fp, text)
     }
 
     /// `png_fixed_ITU(png_ptr, fp, text)`
     // C: png.c:png_fixed_ITU
     pub(crate) fn br_fixed_itu(&mut self, fp: f64, text: &str) -> Result<u32> {
-        let _ = (fp, text);
-        todo!("BRIDGE-TODO Png::fixed_itu")
+        self.fixed_itu(fp, text)
     }
 
-    /// `png_ascii_from_fp(png_ptr, ascii, size, fp, precision)`: the produced string (no NUL).
+    /// `png_ascii_from_fp(png_ptr, ascii, size, fp, precision)`: the produced string (without the NUL).
     // C: png.c:png_ascii_from_fp
     pub(crate) fn br_ascii_from_fp(&mut self, size: usize, fp: f64, precision: i32) -> Result<Vec<u8>> {
-        let _ = (size, fp, precision);
-        todo!("BRIDGE-TODO Png::ascii_from_fp")
+        let mut buf = vec![0u8; size];
+        self.ascii_from_fp(&mut buf, size, fp, precision as u32)?;
+        let n = buf.iter().position(|&b| b == 0).unwrap_or(size);
+        buf.truncate(n);
+        Ok(buf)
     }
 
-    /// `png_ascii_from_fixed(png_ptr, ascii, size, fp)`: the produced string (no NUL).
+    /// `png_ascii_from_fixed(png_ptr, ascii, size, fp)`: the produced string (without the NUL).
     // C: png.c:png_ascii_from_fixed
     pub(crate) fn br_ascii_from_fixed(&mut self, size: usize, fp: i32) -> Result<Vec<u8>> {
-        let _ = (size, fp);
-        todo!("BRIDGE-TODO Png::ascii_from_fixed")
+        let mut buf = vec![0u8; size];
+        self.ascii_from_fixed(&mut buf, size, fp)?;
+        let n = buf.iter().position(|&b| b == 0).unwrap_or(size);
+        buf.truncate(n);
+        Ok(buf)
     }
 
     /// `png_free_data(png_ptr, info_ptr, mask, num)`
     // C: png.c:png_free_data
     pub(crate) fn br_free_data(&mut self, info: &mut Info, mask: u32, num: i32) {
-        let _ = (info, mask, num);
-        todo!("BRIDGE-TODO Png::free_data")
+        self.free_data(info, mask, num)
     }
 
     /// `png_check_IHDR(...)`
@@ -259,7 +271,6 @@ impl Png {
         compression_type: i32,
         filter_type: i32,
     ) -> Result<()> {
-        let _ = (width, height, bit_depth, color_type, interlace_type, compression_type, filter_type);
-        todo!("BRIDGE-TODO Png::check_IHDR")
+        self.check_ihdr(width, height, bit_depth, color_type, interlace_type, compression_type, filter_type)
     }
 }
