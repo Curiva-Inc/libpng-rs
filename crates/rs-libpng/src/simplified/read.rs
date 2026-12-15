@@ -123,7 +123,7 @@ impl Image {
             if let Some(png_ptr) = png_ptr {
                 if let Some(info_ptr) = png_ptr.create_info_struct() {
                     self.opaque = Some(Box::new(Control {
-                        png: png_ptr,
+                        png: *png_ptr,
                         info: *info_ptr,
                         for_write: false,
                         owned_file: false,
