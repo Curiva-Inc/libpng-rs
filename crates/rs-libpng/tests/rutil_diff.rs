@@ -629,8 +629,8 @@ struct Chunk {
 }
 
 fn crc_of(name: &[u8; 4], data: &[u8]) -> u32 {
-    let c = rs_zlib::crc32(0, Some(name));
-    rs_zlib::crc32(c, Some(data))
+    let c = rs_zlib::crc32(0, name);
+    rs_zlib::crc32(c, data)
 }
 
 fn parse(data: &[u8]) -> Vec<Chunk> {

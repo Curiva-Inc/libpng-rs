@@ -651,7 +651,7 @@ fn read_path_matches_c_original() {
             .unwrap_or_else(|| "<missing C output>\n".into());
         if rust != want {
             mismatches += 1;
-            if shown < if verbose { 40 } else { 8 } {
+            if shown < if verbose { 100000 } else { 8 } {
                 shown += 1;
                 eprintln!(
                     "MISMATCH {}\n--- C\n{}--- Rust\n{}",

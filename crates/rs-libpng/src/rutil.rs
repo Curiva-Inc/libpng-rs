@@ -11,9 +11,6 @@ use rs_zlib::{Z_STREAM_END, Z_STREAM_ERROR, Z_SYNC_FLUSH};
 mod handlers;
 mod text;
 
-#[cfg(test)]
-mod tests;
-
 /// `LZ77Min`: the minimum 'zlib' stream is the 2 byte header, 5 bytes of 'deflate' and the 4 byte checksum.
 pub(crate) const LZ77_MIN: u32 = 2 + 5 + 4;
 

@@ -302,7 +302,10 @@ fn dispatch_force_scalar_and_table_lifecycle() {
     let mut st = SimdState::default();
     let _ = run_dispatch(&mut st, 24, 0, PNG_FILTER_VALUE_SUB, 64, &mut rng);
     let snapshot: Vec<bool> = st.read_filter.iter().map(|e| e.is_some()).collect();
-    let _ = run_dispatch(&mut st, 8, 0, PNG_FILTER_VALUE_SUB, 64, &mut rng);
+    // (the stale bpp-3 table is deliberately used for a depth-8 row here, so the result is not compared with the reference)
+    let ri = RowInfo { width: 1, rowbytes: 63, color_type: 2, bit_depth: 8, channels: 1, pixel_depth: 8 };
+    let (mut row, prev) = (vec![0u8; 64 + PAD], vec![0u8; 64 + PAD]);
+    let _ = st.read_filter_row(8, 0, &ri, &mut row, &prev, PNG_FILTER_VALUE_SUB);
     assert_eq!(snapshot, st.read_filter.iter().map(|e| e.is_some()).collect::<Vec<_>>());
 }
 
