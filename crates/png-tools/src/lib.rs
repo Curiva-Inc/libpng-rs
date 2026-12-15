@@ -5,3 +5,4 @@
 pub mod cutil;
 pub mod pngfix;
 mod pngfix_usage;
+pub mod srgb;
