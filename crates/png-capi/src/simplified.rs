@@ -15,8 +15,8 @@
 //!   "invalid argument" error exactly like C.  A panic inside the core is contained and reported as an image error.
 use crate::ffi::{CImage, FILE};
 use crate::util::cstr_bytes;
-use rs_libpng::simplified::{self as simp, Control, Image};
 use rs_libpng::consts::{PNG_IMAGE_ERROR, PNG_IMAGE_VERSION};
+use rs_libpng::simplified::{self as simp, Control, Image};
 use rs_libpng::Color;
 use std::io::{Read, Write};
 use std::os::raw::{c_char, c_int, c_void};
@@ -174,7 +174,10 @@ fn path_of(name: &[u8]) -> &std::path::Path {
 
 // C: pngread.c:png_image_begin_read_from_file
 #[no_mangle]
-pub unsafe extern "C" fn png_image_begin_read_from_file(image: *mut CImage, file_name: *const c_char) -> c_int {
+pub unsafe extern "C" fn png_image_begin_read_from_file(
+    image: *mut CImage,
+    file_name: *const c_char,
+) -> c_int {
     with_image(image, |im| {
         if im.version == PNG_IMAGE_VERSION as u32 && file_name.is_null() {
             return im.error("png_image_begin_read_from_file: invalid argument") as c_int;
@@ -186,7 +189,10 @@ pub unsafe extern "C" fn png_image_begin_read_from_file(image: *mut CImage, file
 
 // C: pngread.c:png_image_begin_read_from_stdio
 #[no_mangle]
-pub unsafe extern "C" fn png_image_begin_read_from_stdio(image: *mut CImage, file: *mut FILE) -> c_int {
+pub unsafe extern "C" fn png_image_begin_read_from_stdio(
+    image: *mut CImage,
+    file: *mut FILE,
+) -> c_int {
     with_image(image, |im| {
         if im.version == PNG_IMAGE_VERSION as u32 && file.is_null() {
             return im.error("png_image_begin_read_from_stdio: invalid argument") as c_int;
@@ -197,7 +203,11 @@ pub unsafe extern "C" fn png_image_begin_read_from_stdio(image: *mut CImage, fil
 
 // C: pngread.c:png_image_begin_read_from_memory
 #[no_mangle]
-pub unsafe extern "C" fn png_image_begin_read_from_memory(image: *mut CImage, memory: *const c_void, size: usize) -> c_int {
+pub unsafe extern "C" fn png_image_begin_read_from_memory(
+    image: *mut CImage,
+    memory: *const c_void,
+    size: usize,
+) -> c_int {
     with_image(image, |im| {
         let data: &[u8] = if memory.is_null() || size == 0 {
             &[]
@@ -218,8 +228,13 @@ pub unsafe extern "C" fn png_image_finish_read(
     colormap: *mut c_void,
 ) -> c_int {
     with_image(image, |im| {
-        let bg = if background.is_null() { None } else { Some(*background) };
-        let linear = im.format & simp::FORMAT_FLAG_LINEAR != 0 && im.format & simp::FORMAT_FLAG_COLORMAP == 0;
+        let bg = if background.is_null() {
+            None
+        } else {
+            Some(*background)
+        };
+        let linear = im.format & simp::FORMAT_FLAG_LINEAR != 0
+            && im.format & simp::FORMAT_FLAG_COLORMAP == 0;
         let blen = pixel_buffer_len(im.width, im.height, im.format, row_stride, linear);
         if buffer.is_null() && blen == 0 && im.version == PNG_IMAGE_VERSION as u32 {
             // A zero-sized image: an empty slice cannot be told from NULL, which C rejects.
@@ -249,10 +264,19 @@ pub unsafe extern "C" fn png_image_free(image: *mut CImage) {
 // ---------------------------------------------------------------------------------------------------------------
 
 /// Pixel buffer and colour-map slices for a write call.
-unsafe fn write_inputs<'a>(im: &Image, buffer: *const c_void, row_stride: i32, colormap: *const c_void) -> (Option<&'a [u8]>, Option<&'a [u8]>) {
-    let linear = im.format & simp::FORMAT_FLAG_LINEAR != 0 && im.format & simp::FORMAT_FLAG_COLORMAP == 0;
+unsafe fn write_inputs<'a>(
+    im: &Image,
+    buffer: *const c_void,
+    row_stride: i32,
+    colormap: *const c_void,
+) -> (Option<&'a [u8]>, Option<&'a [u8]>) {
+    let linear =
+        im.format & simp::FORMAT_FLAG_LINEAR != 0 && im.format & simp::FORMAT_FLAG_COLORMAP == 0;
     let blen = pixel_buffer_len(im.width, im.height, im.format, row_stride, linear);
-    (buf_ref(buffer, blen), buf_ref(colormap, write_colormap_len(im)))
+    (
+        buf_ref(buffer, blen),
+        buf_ref(colormap, write_colormap_len(im)),
+    )
 }
 
 // C: pngwrite.c:png_image_write_to_file
@@ -267,7 +291,11 @@ pub unsafe extern "C" fn png_image_write_to_file(
 ) -> c_int {
     with_image(image, |im| {
         let (buf, cm) = write_inputs(im, buffer, row_stride, colormap);
-        let name = if file.is_null() { None } else { Some(path_of(cstr_bytes(file))) };
+        let name = if file.is_null() {
+            None
+        } else {
+            Some(path_of(cstr_bytes(file)))
+        };
         im.write_to_file_c(name, convert_to_8bit, buf, row_stride, cm)
     })
 }
@@ -309,7 +337,11 @@ pub unsafe extern "C" fn png_image_write_to_memory(
         } else {
             buf_mut(memory, (*memory_bytes).min(isize::MAX as usize))
         };
-        let mb: Option<&mut usize> = if memory_bytes.is_null() { None } else { Some(&mut *memory_bytes) };
+        let mb: Option<&mut usize> = if memory_bytes.is_null() {
+            None
+        } else {
+            Some(&mut *memory_bytes)
+        };
         im.write_to_memory_c(mem, mb, convert_to_8bit, buf, row_stride, cm)
     })
 }
