@@ -623,6 +623,14 @@ pub fn compare(label: &str, ops: &[Op], c: &[Resp], rs: &[Resp]) {
             if std::env::var_os("ZDIFF_TRACE").is_some() {
                 eprintln!("{}", trace.join("\n"));
             }
+            if let Some(k) = dd {
+                let lo = k.saturating_sub(12);
+                eprintln!("C  data[{lo}..]: {:02x?}", &x.data[lo..(k + 12).min(x.data.len())]);
+                eprintln!("RS data[{lo}..]: {:02x?}", &y.data[lo..(k + 12).min(y.data.len())]);
+                if std::env::var_os("ZDIFF_TRACE").is_some() {
+                    eprintln!("blob: {:02x?}", op.blob);
+                }
+            }
             panic!(
                 "{}: op #{} (code {}, slot {}, a {:?}, blob {} bytes) differs\n  C : ret {} extra {:?} msg {:?} data {} bytes\n  RS: ret {} extra {:?} msg {:?} data {} bytes\n  first differing data byte: {:?}",
                 label, i, op.code, op.slot, op.a, op.blob.len(),

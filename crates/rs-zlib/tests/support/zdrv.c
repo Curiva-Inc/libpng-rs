@@ -196,7 +196,7 @@ int main(void) {
             int r = uncompress2(out, &dl, blob, &sl); ex[0] = dl; ex[1] = sl; respond(r, 2, ex, out, (uint32_t)dl, NULL); free(out); break; }
         case 52: ex[0] = (int64_t)compressBound((uLong)a[0]); respond(0, 1, ex, NULL, 0, NULL); break;
         case 53: { /* INFBACK a0 winbits a1 chunk */
-            z_stream s; unsigned char *win = malloc(32768); memset(&s, 0, sizeof s);
+            z_stream s; unsigned char *win = calloc(32768, 1); /* zeroed: zlib's inflateBack can copy a match from the not yet written part of the window, which is then whatever the caller's buffer held */ memset(&s, 0, sizeof s);
             struct bdesc b; memset(&b, 0, sizeof b); b.in = blob; b.len = bl; b.chunk = (size_t)a[1];
             int r = inflateBackInit(&s, (int)a[0], win);
             if (r != Z_OK) { respond(r, 0, ex, NULL, 0, NULL); free(win); break; }
