@@ -8,7 +8,7 @@ use crate::synth::{ancillary_body, ANCILLARY};
 /// Names of the mutation steps applied to a case (for the findings log).
 pub type Trace = Vec<&'static str>;
 
-fn raw_bitflip(rng: &mut Rng, b: &mut Vec<u8>) {
+fn raw_bitflip(rng: &mut Rng, b: &mut [u8]) {
     if b.is_empty() {
         return;
     }
@@ -18,7 +18,7 @@ fn raw_bitflip(rng: &mut Rng, b: &mut Vec<u8>) {
     }
 }
 
-fn raw_replace(rng: &mut Rng, b: &mut Vec<u8>) {
+fn raw_replace(rng: &mut Rng, b: &mut [u8]) {
     if b.is_empty() {
         return;
     }
@@ -66,7 +66,12 @@ fn pick_chunk(rng: &mut Rng, p: &Parsed) -> Option<usize> {
 }
 
 fn find(p: &Parsed, ty: &[u8; 4]) -> Vec<usize> {
-    p.chunks.iter().enumerate().filter(|(_, c)| c.is(ty)).map(|(i, _)| i).collect()
+    p.chunks
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.is(ty))
+        .map(|(i, _)| i)
+        .collect()
 }
 
 fn corrupt_length(rng: &mut Rng, p: &mut Parsed) {
@@ -104,7 +109,11 @@ fn corrupt_type(rng: &mut Rng, p: &mut Parsed) {
 fn duplicate_chunk(rng: &mut Rng, p: &mut Parsed) {
     if let Some(i) = pick_chunk(rng, p) {
         let c = p.chunks[i].clone();
-        let at = if rng.chance(1, 2) { i + 1 } else { rng.below(p.chunks.len() + 1) };
+        let at = if rng.chance(1, 2) {
+            i + 1
+        } else {
+            rng.below(p.chunks.len() + 1)
+        };
         p.chunks.insert(at, c);
     }
 }
@@ -126,7 +135,7 @@ fn garbage_between(rng: &mut Rng, p: &mut Parsed, ctype: u8, depth: u8) {
     let at = rng.below(p.chunks.len() + 1);
     let c = match rng.below(3) {
         0 => {
-            let ty = *rng.pick(ANCILLARY);
+            let ty = rng.pick(ANCILLARY);
             {
                 let np = 1 + rng.below(256);
                 Chunk::new(ty, ancillary_body(rng, ty, ctype, depth, np))
@@ -162,7 +171,9 @@ fn header_of(p: &Parsed) -> (u8, u8) {
 }
 
 fn mutate_ihdr(rng: &mut Rng, p: &mut Parsed) {
-    let Some(i) = find(p, b"IHDR").first().copied() else { return };
+    let Some(i) = find(p, b"IHDR").first().copied() else {
+        return;
+    };
     let d = &mut p.chunks[i].data;
     if d.len() < 13 {
         d.resize(13, 0);
@@ -274,7 +285,9 @@ fn mutate_ancillary(rng: &mut Rng, p: &mut Parsed) {
     let (ctype, depth) = header_of(p);
     let ty: &[u8; 4] = if rng.chance(2, 3) {
         // prefer a chunk type that is present
-        let present: Vec<usize> = (0..p.chunks.len()).filter(|&i| !p.chunks[i].is(b"IDAT") && !p.chunks[i].is(b"IHDR")).collect();
+        let present: Vec<usize> = (0..p.chunks.len())
+            .filter(|&i| !p.chunks[i].is(b"IDAT") && !p.chunks[i].is(b"IHDR"))
+            .collect();
         if present.is_empty() {
             *rng.pick(ANCILLARY)
         } else {
@@ -284,7 +297,11 @@ fn mutate_ancillary(rng: &mut Rng, p: &mut Parsed) {
             if rng.chance(1, 4) {
                 mutate_body_bytes(rng, &mut p.chunks[i].data);
             }
-            p.chunks[i].crc_override = if rng.chance(1, 12) { Some(rng.u32()) } else { None };
+            p.chunks[i].crc_override = if rng.chance(1, 12) {
+                Some(rng.u32())
+            } else {
+                None
+            };
             let _ = t;
             return;
         }
@@ -353,7 +370,7 @@ fn mutate_zstream(rng: &mut Rng, z: &mut Vec<u8>) {
             z.truncate(n);
         }
         7 => {
-            let i = 2 + rng.below(z.len() - 2 + 0);
+            let i = 2 + rng.below(z.len() - 2);
             if i < z.len() {
                 z[i] ^= 1 << rng.below(8);
             }
@@ -388,15 +405,24 @@ fn mutate_idat_stream(rng: &mut Rng, p: &mut Parsed) {
         return;
     }
     mutate_zstream(rng, &mut z);
-    let piece = if rng.chance(1, 3) { 1 + rng.below(64) } else { 0 };
+    let piece = if rng.chance(1, 3) {
+        1 + rng.below(64)
+    } else {
+        0
+    };
     set_idat_stream(p, &z, piece);
 }
 
 /// Mutate the zlib stream embedded in a zTXt/iCCP/iTXt body.
 fn mutate_text_zstream(rng: &mut Rng, p: &mut Parsed) {
-    let cands: Vec<usize> =
-        (0..p.chunks.len()).filter(|&i| p.chunks[i].is(b"zTXt") || p.chunks[i].is(b"iCCP") || p.chunks[i].is(b"iTXt")).collect();
-    let Some(&i) = (if cands.is_empty() { None } else { Some(rng.pick(&cands)) }) else {
+    let cands: Vec<usize> = (0..p.chunks.len())
+        .filter(|&i| p.chunks[i].is(b"zTXt") || p.chunks[i].is(b"iCCP") || p.chunks[i].is(b"iTXt"))
+        .collect();
+    let Some(&i) = (if cands.is_empty() {
+        None
+    } else {
+        Some(rng.pick(&cands))
+    }) else {
         // none present: create an iCCP / zTXt with a mutated stream
         let ty = if rng.chance(1, 2) { b"iCCP" } else { b"zTXt" };
         let (ctype, depth) = header_of(p);
@@ -457,7 +483,11 @@ pub fn splice(rng: &mut Rng, a: &[u8], b: &[u8]) -> Vec<u8> {
     let (pa, pb) = (parse(a), parse(b));
     let ia = rng.below(pa.chunks.len() + 1);
     let ib = rng.below(pb.chunks.len() + 1);
-    let mut out = Parsed { sig: pa.sig.clone(), chunks: pa.chunks[..ia].to_vec(), tail: Vec::new() };
+    let mut out = Parsed {
+        sig: pa.sig.clone(),
+        chunks: pa.chunks[..ia].to_vec(),
+        tail: Vec::new(),
+    };
     out.chunks.extend_from_slice(&pb.chunks[ib..]);
     if rng.chance(1, 4) {
         // raw splice at arbitrary offsets
@@ -478,7 +508,13 @@ pub fn mutate(rng: &mut Rng, base: &[u8], other: &[u8]) -> (Vec<u8>, Trace) {
         cur = splice(rng, base, other);
         trace.push("splice");
     }
-    let steps = 1 + rng.below(3);
+    // Mostly single-step mutants: stacked mutations break the header or the zlib stream early and every session then
+    // ends in the same first error, leaving the later stages (transforms, ancillary chunks, write) unexercised.
+    let steps = if rng.chance(3, 5) {
+        1
+    } else {
+        2 + rng.below(2)
+    };
     for _ in 0..steps {
         let which = rng.below(28);
         // raw mutations work on the serialized bytes; chunk mutations on the parsed form
@@ -580,7 +616,11 @@ pub fn mutate(rng: &mut Rng, base: &[u8], other: &[u8]) -> (Vec<u8>, Trace) {
                     ),
                     _ => (1, 1, 0),
                 };
-                if w < 4096 && h < 4096 && matches!(ctype, 0 | 2 | 3 | 4 | 6) && matches!(depth, 1 | 2 | 4 | 8 | 16) {
+                if w < 4096
+                    && h < 4096
+                    && matches!(ctype, 0 | 2 | 3 | 4 | 6)
+                    && matches!(depth, 1 | 2 | 4 | 8 | 16)
+                {
                     let mut raw = crate::synth::image_data(rng, w, h, depth, ctype, il.min(1), 256);
                     match rng.below(3) {
                         0 => raw.truncate(rng.below(raw.len() + 1)),
@@ -592,7 +632,15 @@ pub fn mutate(rng: &mut Rng, base: &[u8], other: &[u8]) -> (Vec<u8>, Trace) {
                             }
                         }
                     }
-                    set_idat_stream(&mut p, &zlib_stored(&raw), if rng.chance(1, 3) { 1 + rng.below(50) } else { 0 });
+                    set_idat_stream(
+                        &mut p,
+                        &zlib_stored(&raw),
+                        if rng.chance(1, 3) {
+                            1 + rng.below(50)
+                        } else {
+                            0
+                        },
+                    );
                 }
                 trace.push("idat-rewrite");
             }

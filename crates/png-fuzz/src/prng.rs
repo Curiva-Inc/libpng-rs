@@ -22,7 +22,9 @@ impl Rng {
 
     /// Generator of case `case` under `seed` (independent of every other case).
     pub fn for_case(seed: u64, case: u64) -> Rng {
-        Rng::new(splitmix(seed) ^ splitmix(case.wrapping_mul(0xA24B_AED4_963E_E407).wrapping_add(1)))
+        Rng::new(
+            splitmix(seed) ^ splitmix(case.wrapping_mul(0xA24B_AED4_963E_E407).wrapping_add(1)),
+        )
     }
 
     pub fn next_u64(&mut self) -> u64 {

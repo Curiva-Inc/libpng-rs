@@ -9,7 +9,11 @@ pub fn crc32(data: &[u8]) -> u32 {
         for (n, e) in t.iter_mut().enumerate() {
             let mut c = n as u32;
             for _ in 0..8 {
-                c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
+                c = if c & 1 != 0 {
+                    0xedb8_8320 ^ (c >> 1)
+                } else {
+                    c >> 1
+                };
             }
             *e = c;
         }
@@ -63,7 +67,12 @@ pub struct Chunk {
 
 impl Chunk {
     pub fn new(ty: &[u8; 4], data: Vec<u8>) -> Chunk {
-        Chunk { ty: *ty, data, len_override: None, crc_override: None }
+        Chunk {
+            ty: *ty,
+            data,
+            len_override: None,
+            crc_override: None,
+        }
     }
     pub fn is(&self, t: &[u8; 4]) -> bool {
         &self.ty == t
@@ -95,14 +104,24 @@ pub fn parse(bytes: &[u8]) -> Parsed {
         }
         let ty = [bytes[i + 4], bytes[i + 5], bytes[i + 6], bytes[i + 7]];
         let data = bytes[i + 8..i + 8 + len].to_vec();
-        let crc = u32::from_be_bytes([bytes[i + 8 + len], bytes[i + 9 + len], bytes[i + 10 + len], bytes[i + 11 + len]]);
+        let crc = u32::from_be_bytes([
+            bytes[i + 8 + len],
+            bytes[i + 9 + len],
+            bytes[i + 10 + len],
+            bytes[i + 11 + len],
+        ]);
         let good = {
             let mut c = Vec::with_capacity(4 + len);
             c.extend_from_slice(&ty);
             c.extend_from_slice(&data);
             crc32(&c)
         };
-        p.chunks.push(Chunk { ty, data, len_override: None, crc_override: if crc == good { None } else { Some(crc) } });
+        p.chunks.push(Chunk {
+            ty,
+            data,
+            len_override: None,
+            crc_override: if crc == good { None } else { Some(crc) },
+        });
         i += 12 + len;
     }
     p.tail = bytes[i..].to_vec();
@@ -129,7 +148,11 @@ pub fn serialize(p: &Parsed) -> Vec<u8> {
 }
 
 pub fn build(chunks: Vec<Chunk>) -> Vec<u8> {
-    serialize(&Parsed { sig: SIG.to_vec(), chunks, tail: Vec::new() })
+    serialize(&Parsed {
+        sig: SIG.to_vec(),
+        chunks,
+        tail: Vec::new(),
+    })
 }
 
 pub fn ihdr(width: u32, height: u32, depth: u8, ctype: u8, interlace: u8) -> Chunk {
@@ -159,7 +182,11 @@ pub fn set_idat_stream(p: &mut Parsed, stream: &[u8], piece: usize) {
     let at = match first {
         Some(i) => i,
         None => {
-            let n = p.chunks.iter().position(|c| c.is(b"IEND")).unwrap_or(p.chunks.len());
+            let n = p
+                .chunks
+                .iter()
+                .position(|c| c.is(b"IEND"))
+                .unwrap_or(p.chunks.len());
             n
         }
     };
@@ -203,7 +230,11 @@ mod tests {
 
     #[test]
     fn roundtrip() {
-        let png = build(vec![ihdr(1, 1, 8, 0, 0), Chunk::new(b"IDAT", zlib_stored(&[0, 7])), Chunk::new(b"IEND", vec![])]);
+        let png = build(vec![
+            ihdr(1, 1, 8, 0, 0),
+            Chunk::new(b"IDAT", zlib_stored(&[0, 7])),
+            Chunk::new(b"IEND", vec![]),
+        ]);
         let p = parse(&png);
         assert_eq!(p.chunks.len(), 3);
         assert!(p.tail.is_empty());

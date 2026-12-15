@@ -9,3 +9,15 @@ publish = false
 [dependencies]
 rs-libpng = { path = "../rs-libpng" }
 png-oracle = { path = "../png-oracle" }
+png-difftest = { path = "../png-difftest" }
+
+[features]
+default = []
+# Pairs rs-libpng's full-config behaviour with the C original built from the full-feature pnglibconf.h.
+full-config = ["png-difftest/full-config"]
+
+[[test]]
+name = "fuzz"
+path = "tests/fuzz.rs"
+# A plain main(): its output (the mutant and session counts) is shown by `cargo test` without --nocapture.
+harness = false
