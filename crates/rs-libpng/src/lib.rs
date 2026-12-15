@@ -2,7 +2,7 @@
 //! on top of `rs-zlib`. Module paths mirror the C files (see PORTING.md): `png.c` -> [`png`], `pngrutil.c` ->
 //! [`rutil`], ... `png_struct` is [`Png`], `png_info` is [`Info`]. Errors that libpng raises with `png_error()` (a
 //! `longjmp` in C) are `Err(PngError)` here.
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![allow(
     non_upper_case_globals,
     non_snake_case,
