@@ -9,3 +9,9 @@ publish = false
 [dependencies]
 rs-libpng = { path = "../rs-libpng" }
 rs-zlib = { path = "../rs-zlib" }
+
+[features]
+default = []
+# Mirrors the full-feature / fixed-arithmetic pnglibconf.h variants of rs-libpng (see PORTING.md "Config").
+full-config = ["rs-libpng/full-config"]
+fixed-arithmetic = ["rs-libpng/fixed-arithmetic"]
