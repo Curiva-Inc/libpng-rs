@@ -374,8 +374,9 @@ pub unsafe extern "C" fn deflateSetHeader(strm: *mut z_stream, head: *mut gz_hea
             return Z_STREAM_ERROR;
         };
         if head.is_null() {
-            // can only be "no header" if none was set; the state check below mirrors C (wrap != 2 is an error)
-            return st.d.set_header_none_check();
+            // C stores NULL (= default header); the Rust API has no "no header" value, so only the wrap check of
+            // the C is reproduced (probe on a copy) and the stream's header stays as it is
+            return st.d.clone().set_header(GzHeader::default());
         }
         let c = &*head;
         let cstr = |p: *mut u8| -> Option<Vec<u8>> {
@@ -560,9 +561,10 @@ pub unsafe extern "C" fn inflateSync(strm: *mut z_stream) -> c_int {
         let (r, used) = st.i.sync(input);
         (*strm).next_in = (*strm).next_in.add(used);
         (*strm).avail_in -= used as c_uint;
-        // inflateReset() inside a successful sync clears msg
+        // inflateReset() inside a successful sync clears msg and the registered header
         if r == Z_OK {
             (*strm).msg = null();
+            st.head = std::ptr::null_mut();
         }
         sync_i(strm, &st.i, &before);
         r
@@ -687,13 +689,7 @@ pub unsafe extern "C" fn inflateGetHeader(strm: *mut z_stream, head: *mut gz_hea
             return Z_STREAM_ERROR;
         };
         if head.is_null() {
-            // C: `state->head = head` with NULL just disables header collection (after the wrap check)
-            let r = st.i.get_header(GzHeader::default());
-            if r == Z_OK {
-                let _ = st.i.take_header();
-                st.head = std::ptr::null_mut();
-            }
-            return r;
+            return Z_STREAM_ERROR; // C dereferences head->done: not a valid call
         }
         let c = &mut *head;
         let h = GzHeader {

@@ -31,10 +31,10 @@
     clippy::not_unsafe_ptr_arg_deref
 )]
 
-mod back;
+pub mod back;
 pub mod gz;
-mod stream;
-mod util;
+pub mod stream;
+pub mod util;
 
 use std::os::raw::{c_char, c_int, c_uint, c_ulong, c_void};
 use std::panic::{catch_unwind, AssertUnwindSafe};
