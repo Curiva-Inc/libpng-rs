@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::io::Write;
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -114,13 +114,54 @@ pub struct Run {
     pub stderr: Vec<u8>,
     pub code: Option<i32>,
     pub signal: Option<i32>,
+    /// killed by the harness after `RUN_TIMEOUT`
+    pub timed_out: bool,
     /// every regular file left in the working directory (name -> bytes)
     pub files: BTreeMap<String, Vec<u8>>,
 }
 
+/// Hard limits applied to every spawned tool: the child is killed after this long ...
+const RUN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+/// ... may not write a file larger than this many KiB (`ulimit -f`; SIGXFSZ kills it beyond; far above any legitimate output of the corpus) ...
+const MAX_FILE_KIB: u64 = 8 * 1024;
+/// ... and at most this many bytes of stdout / stderr are kept (the rest is drained and dropped).
+const MAX_PIPE_BYTES: usize = 64 << 20;
+
+fn drain<R: std::io::Read + Send + 'static>(mut r: R) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut keep = Vec::new();
+        let mut buf = [0u8; 65536];
+        loop {
+            match r.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    if keep.len() < MAX_PIPE_BYTES {
+                        keep.extend_from_slice(&buf[..n.min(MAX_PIPE_BYTES - keep.len())]);
+                    }
+                }
+            }
+        }
+        keep
+    })
+}
+
+/// Run `exe` (with `argv[0]` = `argv0`) in `dir`. Every run has a hard wall-clock timeout, a cap on the size of any
+/// file it may write and a cap on captured output, so a looping tool can never fill the disk or hang the test.
+impl Run {
+    /// killed by the watchdog or by the file-size limit
+    pub fn ran_away(&self) -> bool {
+        const SIGXFSZ: i32 = 25;
+        self.timed_out || self.signal == Some(SIGXFSZ)
+    }
+}
+
 pub fn run_in(dir: &Path, exe: &Path, argv0: &str, args: &[String], stdin: Option<&[u8]>) -> Run {
-    let mut cmd = Command::new(exe);
-    cmd.arg0(argv0)
+    // `bash -c 'ulimit -f N; exec -a "$0" "$@"' argv0 exe args...` keeps the requested argv[0] and the exact child.
+    let mut cmd = Command::new("bash");
+    cmd.arg("-c")
+        .arg(format!("ulimit -f {MAX_FILE_KIB}; exec -a \"$0\" \"$@\""))
+        .arg(argv0)
+        .arg(exe)
         .args(args)
         .current_dir(dir)
         .stdin(if stdin.is_some() {
@@ -140,7 +181,26 @@ pub fn run_in(dir: &Path, exe: &Path, argv0: &str, args: &[String], stdin: Optio
             let _ = si.write_all(&d);
         })
     });
-    let out = child.wait_with_output().unwrap();
+    let out_t = drain(child.stdout.take().unwrap());
+    let err_t = drain(child.stderr.take().unwrap());
+    let start = std::time::Instant::now();
+    let mut timed_out = false;
+    let status = loop {
+        match child.try_wait().unwrap() {
+            Some(st) => break st,
+            None if start.elapsed() > RUN_TIMEOUT => {
+                timed_out = true;
+                let _ = child.kill(); // our own child, spawned above
+                break child.wait().unwrap();
+            }
+            None => std::thread::sleep(std::time::Duration::from_millis(5)),
+        }
+    };
+    let out = std::process::Output {
+        status,
+        stdout: out_t.join().unwrap_or_default(),
+        stderr: err_t.join().unwrap_or_default(),
+    };
     if let Some(w) = writer {
         let _ = w.join();
     }
@@ -160,6 +220,7 @@ pub fn run_in(dir: &Path, exe: &Path, argv0: &str, args: &[String], stdin: Optio
         stderr: out.stderr,
         code: out.status.code(),
         signal: out.status.signal(),
+        timed_out,
         files,
     }
 }
@@ -179,6 +240,22 @@ pub fn scratch(tag: &str) -> PathBuf {
 /// Describe the differences between two runs (empty string when identical).
 pub fn describe_diff(c: &Run, r: &Run) -> String {
     let mut s = String::new();
+    // A tool that loops forever (writing output as it goes, as pngfix does on some mutated streams) ends either by
+    // the watchdog or by SIGXFSZ, depending only on how fast it writes: both mean "ran away" and are equivalent.
+    if c.ran_away() || r.ran_away() {
+        if c.ran_away() != r.ran_away() {
+            s += &format!(
+                "  run-away: C ran_away={} (timed_out={} sig={:?}) Rust ran_away={} (timed_out={} sig={:?})\n",
+                c.ran_away(),
+                c.timed_out,
+                c.signal,
+                r.ran_away(),
+                r.timed_out,
+                r.signal
+            );
+        }
+        return s;
+    }
     if c.code != r.code || c.signal != r.signal {
         s += &format!(
             "  status: C code={:?} sig={:?}  Rust code={:?} sig={:?}\n",
