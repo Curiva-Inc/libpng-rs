@@ -47,7 +47,7 @@ pub fn standard_display_init(
 ) -> Result<StandardDisplay> {
     let colour_type = col_from_id(id);
     let bit_depth = depth_from_id(id);
-    if bit_depth < 1 || bit_depth > 16 {
+    if !(1..=16).contains(&bit_depth) {
         return Err(internal_error(ps, "internal: bad bit depth"));
     }
     let sbit = if colour_type == 3 { 8 } else { bit_depth };
@@ -77,7 +77,12 @@ pub fn standard_display_init(
         use_update_info,
         transparent: [0; 3],
         npalette: 0,
-        palette: [PalEntry { red: 0xff, green: 0xff, blue: 0xff, alpha: 0xff }; 256],
+        palette: [PalEntry {
+            red: 0xff,
+            green: 0xff,
+            blue: 0xff,
+            alpha: 0xff,
+        }; 256],
     })
 }
 
@@ -97,7 +102,8 @@ pub fn standard_palette_init(dp: &mut StandardDisplay) {
 
 /// The `png_get_tRNS(pp, pi, &trans_alpha, &num, 0)` view: `(trans_alpha, num_trans)` when the call succeeds.
 pub fn get_trns_alpha(pp: &Png, pi: &Info) -> Option<(Option<Vec<u8>>, i32)> {
-    pp.get_tRNS(pi).map(|t| (t.trans_alpha.map(|a| a.to_vec()), t.num_trans))
+    pp.get_tRNS(pi)
+        .map(|t| (t.trans_alpha.map(|a| a.to_vec()), t.num_trans))
 }
 
 /// The `png_get_tRNS(pp, pi, 0, 0, &trans_color)` view (succeeds for non-palette images only).
@@ -111,7 +117,12 @@ pub fn get_trns_color(pp: &Png, pi: &Info) -> Option<Color16> {
 /// `read_palette`: read the palette from the PNG file and convert it to store_palette format; returns whether there
 /// is any transparency in the palette.
 // C: pngvalid.c:read_palette
-pub fn read_palette(palette: &mut StorePalette, npalette: &mut i32, pp: &mut Png, pi: &Info) -> Result<bool> {
+pub fn read_palette(
+    palette: &mut StorePalette,
+    npalette: &mut i32,
+    pp: &mut Png,
+    pi: &Info,
+) -> Result<bool> {
     *npalette = -1;
     let plte: Option<(Vec<Color>, i32)> = pp.get_PLTE(pi).map(|(p, n)| (p.to_vec(), n));
     if let Some((pal, n)) = plte {
@@ -129,7 +140,12 @@ pub fn read_palette(palette: &mut StorePalette, npalette: &mut i32, pp: &mut Png
             palette[i as usize].blue = pal[i as usize].blue;
         }
         for e in palette[*npalette as usize..].iter_mut() {
-            *e = PalEntry { red: 126, green: 126, blue: 126, alpha: 126 };
+            *e = PalEntry {
+                red: 126,
+                green: 126,
+                blue: 126,
+                alpha: 126,
+            };
         }
     } else {
         if *npalette != -1 {
@@ -137,7 +153,12 @@ pub fn read_palette(palette: &mut StorePalette, npalette: &mut i32, pp: &mut Png
         }
         *npalette = 0;
         for e in palette.iter_mut() {
-            *e = PalEntry { red: 113, green: 113, blue: 113, alpha: 113 };
+            *e = PalEntry {
+                red: 113,
+                green: 113,
+                blue: 113,
+                alpha: 113,
+            };
         }
     }
 
@@ -196,7 +217,13 @@ pub fn standard_palette_validate(dp: &mut StandardDisplay, pp: &mut Png, pi: &In
         return Err(pp.error("validate: palette transparency changed"));
     }
     if npalette != dp.npalette {
-        let msg = trunc(format!("validate: palette size changed: {} -> {}", dp.npalette, npalette), 64);
+        let msg = trunc(
+            format!(
+                "validate: palette size changed: {} -> {}",
+                dp.npalette, npalette
+            ),
+            64,
+        );
         return Err(pp.error(msg));
     }
     let mut i = npalette;
@@ -309,11 +336,18 @@ pub fn standard_info_part1(dp: &mut StandardDisplay, pp: &mut Png, pi: &mut Info
 
 /// `standard_info_part2`
 // C: pngvalid.c:standard_info_part2
-pub fn standard_info_part2(dp: &mut StandardDisplay, pp: &mut Png, pi: &Info, n_images: i32) -> Result<()> {
+pub fn standard_info_part2(
+    dp: &mut StandardDisplay,
+    pp: &mut Png,
+    pi: &Info,
+    n_images: i32,
+) -> Result<()> {
     {
         let mut ct = pp.get_color_type(pi);
         let bd = pp.get_bit_depth(pi);
-        if bd >= 8 && (ct as u32 == PNG_COLOR_TYPE_RGB as u32 || ct as u32 == PNG_COLOR_TYPE_GRAY as u32) && dp.filler != 0
+        if bd >= 8
+            && (ct as u32 == PNG_COLOR_TYPE_RGB as u32 || ct as u32 == PNG_COLOR_TYPE_GRAY as u32)
+            && dp.filler != 0
         {
             ct |= 4;
         }
@@ -322,7 +356,7 @@ pub fn standard_info_part2(dp: &mut StandardDisplay, pp: &mut Png, pi: &Info, n_
     dp.bit_width = pp.get_image_width(pi).wrapping_mul(dp.pixel_size);
     dp.cb_row = pp.get_rowbytes(pi);
 
-    if dp.cb_row != ((dp.bit_width + 7) / 8) as usize {
+    if dp.cb_row != dp.bit_width.div_ceil(8) as usize {
         return Err(pp.error("bad png_get_rowbytes calculation"));
     }
 
@@ -332,7 +366,12 @@ pub fn standard_info_part2(dp: &mut StandardDisplay, pp: &mut Png, pi: &Info, n_
 
 /// `standard_info_imp`
 // C: pngvalid.c:standard_info_imp
-pub fn standard_info_imp(dp: &mut StandardDisplay, pp: &mut Png, pi: &mut Info, n_images: i32) -> Result<()> {
+pub fn standard_info_imp(
+    dp: &mut StandardDisplay,
+    pp: &mut Png,
+    pi: &mut Info,
+    n_images: i32,
+) -> Result<()> {
     standard_info_part1(dp, pp, pi)?;
     if dp.use_update_info != 0 {
         let mut i = dp.use_update_info;
@@ -395,7 +434,14 @@ pub fn progressive_row(
 
         if dp.do_interlace {
             if dp.interlace_type as i32 == PNG_INTERLACE_ADAM7 {
-                deinterlace_row(&mut row, new_row, dp.pixel_size, dp.w, pass as u32, dp.littleendian);
+                deinterlace_row(
+                    &mut row,
+                    new_row,
+                    dp.pixel_size,
+                    dp.w,
+                    pass as u32,
+                    dp.littleendian,
+                );
             } else {
                 row_copy(&mut row, new_row, dp.pixel_size * dp.w, dp.littleendian);
             }
@@ -419,7 +465,13 @@ fn png_pass_rows_from(y_in: u32, pass: u32) -> u32 {
 
 /// `sequential_row`
 // C: pngvalid.c:sequential_row
-pub fn sequential_row(dp: &mut StandardDisplay, pp: &mut Png, pi: &mut Info, i_image: i32, i_display: i32) -> Result<()> {
+pub fn sequential_row(
+    dp: &mut StandardDisplay,
+    pp: &mut Png,
+    pi: &mut Info,
+    i_image: i32,
+    i_display: i32,
+) -> Result<()> {
     let npasses = dp.npasses;
     let do_interlace = dp.do_interlace && dp.interlace_type as i32 == PNG_INTERLACE_ADAM7;
     let height = standard_height(pp, dp.id)?;
@@ -437,13 +489,27 @@ pub fn sequential_row(dp: &mut StandardDisplay, pp: &mut Png, pi: &mut Info, i_i
                     if i_image >= 0 {
                         let (off, cb) = image_row_off(&ps, pp, i_image, y)?;
                         let mut r = image_row_copy(&ps, off, cb);
-                        deinterlace_row(&mut r, &row, dp.pixel_size, dp.w, pass as u32, dp.littleendian);
+                        deinterlace_row(
+                            &mut r,
+                            &row,
+                            dp.pixel_size,
+                            dp.w,
+                            pass as u32,
+                            dp.littleendian,
+                        );
                         image_row_store(&ps, off, &r);
                     }
                     if i_display >= 0 {
                         let (off, cb) = image_row_off(&ps, pp, i_display, y)?;
                         let mut r = image_row_copy(&ps, off, cb);
-                        deinterlace_row(&mut r, &display, dp.pixel_size, dp.w, pass as u32, dp.littleendian);
+                        deinterlace_row(
+                            &mut r,
+                            &display,
+                            dp.pixel_size,
+                            dp.w,
+                            pass as u32,
+                            dp.littleendian,
+                        );
                         image_row_store(&ps, off, &r);
                     }
                 }
@@ -458,7 +524,10 @@ pub fn sequential_row(dp: &mut StandardDisplay, pp: &mut Png, pi: &mut Info, i_i
                     let (off, cb) = image_row_off(&ps, pp, i_display, y)?;
                     b = Some((off, image_row_copy(&ps, off, cb)));
                 }
-                pp.read_row(a.as_mut().map(|x| &mut x.1[..]), b.as_mut().map(|x| &mut x.1[..]))?;
+                pp.read_row(
+                    a.as_mut().map(|x| &mut x.1[..]),
+                    b.as_mut().map(|x| &mut x.1[..]),
+                )?;
                 if let Some((off, d)) = a {
                     image_row_store(&ps, off, &d);
                 }
@@ -481,7 +550,10 @@ pub fn standard_check_text(pp: &mut Png, tp: &Text, keyword: &str, text: &str) -
     let ok = msg.len();
 
     if tp.compression != PNG_TEXT_COMPRESSION_zTXt {
-        msg.push_str(&format!("compression [{}->{}], ", PNG_TEXT_COMPRESSION_zTXt, tp.compression));
+        msg.push_str(&format!(
+            "compression [{}->{}], ",
+            PNG_TEXT_COMPRESSION_zTXt, tp.compression
+        ));
     }
 
     if tp.key.as_slice() != keyword.as_bytes() {
@@ -494,7 +566,11 @@ pub fn standard_check_text(pp: &mut Png, tp: &Text, keyword: &str, text: &str) -
         None => msg.push_str("text lost, "),
         Some(t) => {
             if tp.text_length != text.len() {
-                msg.push_str(&format!("text length changed[{}->{}], ", text.len(), tp.text_length));
+                msg.push_str(&format!(
+                    "text length changed[{}->{}], ",
+                    text.len(),
+                    tp.text_length
+                ));
             }
             if t.as_slice() != text.as_bytes() {
                 msg.push_str("text becomes \"");
@@ -530,13 +606,21 @@ pub fn standard_check_text(pp: &mut Png, tp: &Text, keyword: &str, text: &str) -
 
 /// `standard_text_validate`
 // C: pngvalid.c:standard_text_validate
-pub fn standard_text_validate(dp: &StandardDisplay, pp: &mut Png, pi: &Info, check_end: bool) -> Result<()> {
+pub fn standard_text_validate(
+    dp: &StandardDisplay,
+    pp: &mut Png,
+    pi: &Info,
+    check_end: bool,
+) -> Result<()> {
     let tp: Vec<Text> = pp.get_text(pi).to_vec();
     let num_text = tp.len();
     if num_text == 2 {
         let name = {
             let m = dp.ps.r();
-            m.this.current.map(|c| m.this.saved[c].name.clone()).unwrap_or_default()
+            m.this
+                .current
+                .map(|c| m.this.saved[c].name.clone())
+                .unwrap_or_default()
         };
         standard_check_text(pp, &tp[0], "image name", &name)?;
         if check_end {
@@ -551,7 +635,13 @@ pub fn standard_text_validate(dp: &StandardDisplay, pp: &mut Png, pi: &Info, che
 
 /// `standard_row_validate`
 // C: pngvalid.c:standard_row_validate
-pub fn standard_row_validate(dp: &StandardDisplay, pp: &mut Png, i_image: i32, i_display: i32, y: u32) -> Result<()> {
+pub fn standard_row_validate(
+    dp: &StandardDisplay,
+    pp: &mut Png,
+    i_image: i32,
+    i_display: i32,
+    y: u32,
+) -> Result<()> {
     let mut std = [178u8; STANDARD_ROWMAX];
     standard_row(pp, &mut std, dp.id, y)?;
 
@@ -562,7 +652,13 @@ pub fn standard_row_validate(dp: &StandardDisplay, pp: &mut Png, i_image: i32, i
         if wh != 0 {
             let w = (wh - 1) as usize;
             let msg = trunc(
-                format!("PNG image row[{}][{}] changed from {:02x} to {:02x}", y, wh - 1, std[w], row[w]),
+                format!(
+                    "PNG image row[{}][{}] changed from {:02x} to {:02x}",
+                    y,
+                    wh - 1,
+                    std[w],
+                    row[w]
+                ),
                 64,
             );
             return Err(pp.error(msg));
@@ -576,7 +672,13 @@ pub fn standard_row_validate(dp: &StandardDisplay, pp: &mut Png, i_image: i32, i
         if wh != 0 {
             let w = (wh - 1) as usize;
             let msg = trunc(
-                format!("display row[{}][{}] changed from {:02x} to {:02x}", y, wh - 1, std[w], row[w]),
+                format!(
+                    "display row[{}][{}] changed from {:02x} to {:02x}",
+                    y,
+                    wh - 1,
+                    std[w],
+                    row[w]
+                ),
                 64,
             );
             return Err(pp.error(msg));
@@ -587,7 +689,12 @@ pub fn standard_row_validate(dp: &StandardDisplay, pp: &mut Png, i_image: i32, i
 
 /// `standard_image_validate`
 // C: pngvalid.c:standard_image_validate
-pub fn standard_image_validate(dp: &StandardDisplay, pp: &mut Png, i_image: i32, i_display: i32) -> Result<()> {
+pub fn standard_image_validate(
+    dp: &StandardDisplay,
+    pp: &mut Png,
+    i_image: i32,
+    i_display: i32,
+) -> Result<()> {
     if i_image >= 0 {
         let r = store_image_check(&dp.ps.r().this, i_image as usize);
         thr(pp, r)?;
@@ -645,9 +752,11 @@ fn standard_test_body(d: StandardDisplay, slot: &mut Option<Rh>) -> Result<()> {
                 // C: standard_info
                 standard_info_imp(&mut d1.borrow_mut(), p, i, 1)
             })),
-            Some(Box::new(move |p: &mut Png, row: Option<&mut [u8]>, y: u32, pass: i32| {
-                progressive_row(&d2.borrow(), p, row, y, pass)
-            })),
+            Some(Box::new(
+                move |p: &mut Png, row: Option<&mut [u8]>, y: u32, pass: i32| {
+                    progressive_row(&d2.borrow(), p, row, y, pass)
+                },
+            )),
             Some(Box::new(move |p: &mut Png, i: &mut Info| {
                 // C: standard_end
                 let d = d3.borrow();
@@ -685,7 +794,15 @@ pub fn test_standard(pm: &Pm, colour_type: u8, bdlo: i32, bdhi: i32) -> bool {
             let uui = pm.r().use_update_info;
             standard_test(
                 pm,
-                fileid(colour_type as u32, depth(bdlo) as u32, 0, interlace_type as u32, 0, 0, 0),
+                fileid(
+                    colour_type as u32,
+                    depth(bdlo) as u32,
+                    0,
+                    interlace_type as u32,
+                    0,
+                    0,
+                    0,
+                ),
                 false,
                 uui,
             );
@@ -713,9 +830,7 @@ pub fn perform_standard_test(pm: &Pm) {
     if !test_standard(pm, 4, 3, READ_BDHI) {
         return;
     }
-    if !test_standard(pm, 6, 3, READ_BDHI) {
-        return;
-    }
+    if !test_standard(pm, 6, 3, READ_BDHI) {}
 }
 
 /// `test_size`
@@ -734,19 +849,39 @@ pub fn test_size(pm: &Pm, colour_type: u8, bdlo: i32, bdhi: i32) -> bool {
         while h <= 16 {
             let mut w = 1;
             while w <= 16 {
-                standard_test(pm, fileid(ct, d, 0, PNG_INTERLACE_NONE as u32, w, h, 0), false, uui);
+                standard_test(
+                    pm,
+                    fileid(ct, d, 0, PNG_INTERLACE_NONE as u32, w, h, 0),
+                    false,
+                    uui,
+                );
                 if fail(pm) {
                     return false;
                 }
-                standard_test(pm, fileid(ct, d, 0, PNG_INTERLACE_NONE as u32, w, h, 1), false, uui);
+                standard_test(
+                    pm,
+                    fileid(ct, d, 0, PNG_INTERLACE_NONE as u32, w, h, 1),
+                    false,
+                    uui,
+                );
                 if fail(pm) {
                     return false;
                 }
-                standard_test(pm, fileid(ct, d, 0, PNG_INTERLACE_NONE as u32, w, h, 0), true, uui);
+                standard_test(
+                    pm,
+                    fileid(ct, d, 0, PNG_INTERLACE_NONE as u32, w, h, 0),
+                    true,
+                    uui,
+                );
                 if fail(pm) {
                     return false;
                 }
-                standard_test(pm, fileid(ct, d, 0, PNG_INTERLACE_ADAM7 as u32, w, h, 1), true, uui);
+                standard_test(
+                    pm,
+                    fileid(ct, d, 0, PNG_INTERLACE_ADAM7 as u32, w, h, 1),
+                    true,
+                    uui,
+                );
                 if fail(pm) {
                     return false;
                 }
@@ -764,15 +899,30 @@ pub fn test_size(pm: &Pm, colour_type: u8, bdlo: i32, bdhi: i32) -> bool {
         while h <= 16 {
             let mut w = 1;
             while w <= 16 {
-                standard_test(pm, fileid(ct, d, 0, PNG_INTERLACE_ADAM7 as u32, w, h, 1), false, uui);
+                standard_test(
+                    pm,
+                    fileid(ct, d, 0, PNG_INTERLACE_ADAM7 as u32, w, h, 1),
+                    false,
+                    uui,
+                );
                 if fail(pm) {
                     return false;
                 }
-                standard_test(pm, fileid(ct, d, 0, PNG_INTERLACE_ADAM7 as u32, w, h, 0), true, uui);
+                standard_test(
+                    pm,
+                    fileid(ct, d, 0, PNG_INTERLACE_ADAM7 as u32, w, h, 0),
+                    true,
+                    uui,
+                );
                 if fail(pm) {
                     return false;
                 }
-                standard_test(pm, fileid(ct, d, 0, PNG_INTERLACE_ADAM7 as u32, w, h, 0), false, uui);
+                standard_test(
+                    pm,
+                    fileid(ct, d, 0, PNG_INTERLACE_ADAM7 as u32, w, h, 0),
+                    false,
+                    uui,
+                );
                 if fail(pm) {
                     return false;
                 }
@@ -797,7 +947,5 @@ pub fn perform_size_test(pm: &Pm) {
     if !test_size(pm, 4, 3, READ_BDHI) {
         return;
     }
-    if !test_size(pm, 6, 3, READ_BDHI) {
-        return;
-    }
+    if !test_size(pm, 6, 3, READ_BDHI) {}
 }

@@ -8,6 +8,15 @@
 //! `png_64bit_product`, which libpng no longer has); `png_64bit_product` is modelled here as in the old libpng
 //! (`hi:lo` halves of the unsigned 64-bit product) and the C `long` is 64 bits as on the C reference platform.
 //! `rand()` is glibc's TYPE_3 generator seeded with 1, so the pseudo-random sequences match the C program.
+#![allow(
+    clippy::needless_range_loop,
+    clippy::neg_cmp_op_on_partial_ord,
+    clippy::too_many_arguments,
+    clippy::if_same_then_else,
+    clippy::manual_strip,
+    clippy::manual_clamp,
+    clippy::unnecessary_unwrap
+)] // lint allowances: faithful, line-for-line port of the C control flow and float comparisons (NaN semantics)
 
 use png_progs::common::{err_bytes, exit};
 use png_progs::pngvalid::run::{c_atof, c_atoi};
@@ -242,11 +251,16 @@ fn validation_ascii_to_fp(g: &Globals, count: i32, args: &[String]) -> i32 {
             let bs = cstr(&buffer);
             if (test >= 0.0 && bs != b"inf") || (test < 0.0 && bs != b"-inf") {
                 let mut m = Msg::new();
-                m.s(&fmt_g(test, 6)).s(&format!("[{}] -> '", precision)).b(bs).s("' but expected 'inf'\n");
+                m.s(&fmt_g(test, 6))
+                    .s(&format!("[{}] -> '", precision))
+                    .b(bs)
+                    .s("' but expected 'inf'\n");
                 m.emit();
                 failed = true;
             }
-        } else if !check_fp_number(&buffer, precision as usize + 10, &mut state, &mut index) || buffer[index] != 0 {
+        } else if !check_fp_number(&buffer, precision as usize + 10, &mut state, &mut index)
+            || buffer[index] != 0
+        {
             let mut m = Msg::new();
             m.s(&fmt_g(test, 6))
                 .s(&format!("[{}] -> '", precision))
@@ -266,7 +280,10 @@ fn validation_ascii_to_fp(g: &Globals, count: i32, args: &[String]) -> i32 {
             failed = true;
         } else if fp_is_zero(state) && !(test == 0.0) {
             let mut m = Msg::new();
-            m.s(&fmt_g(test, 6)).s(&format!("[{}] -> '", precision)).b(cstr(&buffer)).s("' but zero value not so reported\n");
+            m.s(&fmt_g(test, 6))
+                .s(&format!("[{}] -> '", precision))
+                .b(cstr(&buffer))
+                .s("' but zero value not so reported\n");
             m.emit();
             failed = true;
         } else if fp_is_positive(state) && !(test > 0.0) {
@@ -280,10 +297,19 @@ fn validation_ascii_to_fp(g: &Globals, count: i32, args: &[String]) -> i32 {
         } else {
             let out = atof_bytes(cstr(&buffer));
             let change = ((out - test) / test).abs();
-            let allow = 0.5 / 10f64.powf(if precision as usize >= DBL_DIG { (DBL_DIG - 1) as f64 } else { (precision - 1) as f64 });
+            let allow = 0.5
+                / 10f64.powf(if precision as usize >= DBL_DIG {
+                    (DBL_DIG - 1) as f64
+                } else {
+                    (precision - 1) as f64
+                });
 
             if change >= allow && (out.is_finite() || (test / f64::MAX).abs() <= 1.0 - allow) {
-                let percent = if precision as usize >= DBL_DIG { max_error_abs } else { max_error };
+                let percent = if precision as usize >= DBL_DIG {
+                    max_error_abs
+                } else {
+                    max_error
+                };
                 let allowp = (change - allow) * 100.0 / allow;
 
                 if precision as usize >= DBL_DIG {
@@ -354,7 +380,11 @@ fn validation_ascii_to_fp(g: &Globals, count: i32, args: &[String]) -> i32 {
         failcount,
         minorarith
     );
-    out!(" Error with >={} digit precision {:.2}%\n", DBL_DIG, max_abs);
+    out!(
+        " Error with >={} digit precision {:.2}%\n",
+        DBL_DIG,
+        max_abs
+    );
     out!(" Error with < {} digit precision {:.2}%\n", DBL_DIG, max);
     0
 }
@@ -457,7 +487,8 @@ fn check_one_character(co: &mut CheckFpCommand, mut c: CheckFpControl, ch: i32) 
 
     if index != 0 && index != 1 {
         let mut m = Msg::new();
-        m.b(&num(co)).s(&format!(": read beyond end of string ({})\n", index));
+        m.b(&num(co))
+            .s(&format!(": read beyond end of string ({})\n", index));
         m.emit();
         return false;
     }
@@ -486,14 +517,20 @@ fn check_one_character(co: &mut CheckFpCommand, mut c: CheckFpControl, ch: i32) 
     if is_digit(ch) {
         if !character_accepted {
             let mut m = Msg::new();
-            m.b(&num(co)).s(": digit '").c(ch as u8).s("' not accepted\n");
+            m.b(&num(co))
+                .s(": digit '")
+                .c(ch as u8)
+                .s("' not accepted\n");
             m.emit();
             return false;
         }
 
         if !number_is_valid {
             let mut m = Msg::new();
-            m.b(&num(co)).s(": saw a digit (").c(ch as u8).s(") but number not valid\n");
+            m.b(&num(co))
+                .s(": saw a digit (")
+                .c(ch as u8)
+                .s(") but number not valid\n");
             m.emit();
             return false;
         }
@@ -513,14 +550,20 @@ fn check_one_character(co: &mut CheckFpCommand, mut c: CheckFpControl, ch: i32) 
     {
         if !character_accepted {
             let mut m = Msg::new();
-            m.b(&num(co)).s(": character '").c(ch as u8).s("' not accepted\n");
+            m.b(&num(co))
+                .s(": character '")
+                .c(ch as u8)
+                .s("' not accepted\n");
             m.emit();
             return false;
         }
 
         if number_is_valid && (c.check_state != START || ch != 46) {
             let mut m = Msg::new();
-            m.b(&num(co)).s(": saw a non-digit (").c(ch as u8).s(") but number valid\n");
+            m.b(&num(co))
+                .s(": saw a non-digit (")
+                .c(ch as u8)
+                .s(") but number valid\n");
             m.emit();
             return false;
         }
@@ -550,14 +593,20 @@ fn check_one_character(co: &mut CheckFpCommand, mut c: CheckFpControl, ch: i32) 
     } else {
         if character_accepted {
             let mut m = Msg::new();
-            m.b(&num(co)).s(": character '").c(ch as u8).s(&format!("' [0x{:02x}] accepted\n", ch));
+            m.b(&num(co))
+                .s(": character '")
+                .c(ch as u8)
+                .s(&format!("' [0x{:02x}] accepted\n", ch));
             m.emit();
             return false;
         }
 
         if number_is_valid != c.number_was_valid {
             let mut m = Msg::new();
-            m.b(&num(co)).s(": character '").c(ch as u8).s(&format!("' [0x{:02x}] changed number validity\n", ch));
+            m.b(&num(co))
+                .s(": character '")
+                .c(ch as u8)
+                .s(&format!("' [0x{:02x}] changed number validity\n", ch));
             m.emit();
             return false;
         }
@@ -674,7 +723,10 @@ fn validation_muldiv(g: &Globals, args: &[String], count: i32) -> i32 {
         randbits += 1;
         randbuffer >>= 1;
     }
-    out!("Using random number generator that makes {} bits\n", randbits);
+    out!(
+        "Using random number generator that makes {} bits\n",
+        randbits
+    );
     let mut div: i32 = 0;
     while div < 32 {
         randbuffer = (randbuffer << randbits) ^ rng.next();
@@ -716,7 +768,14 @@ fn validation_muldiv(g: &Globals, args: &[String], count: i32) -> i32 {
         let mut fp: i64 = a as i64;
         fp = fp.wrapping_mul(times as i64);
         if ((fp & 0xffffffff) as u64) != lo || (((fp >> 32) & 0xffffffff) as u64) != hi {
-            err!("png_64bit_product {} * {} -> {:x}|{:08x} not {:x}\n", a, times, hi, lo, fp as u64);
+            err!(
+                "png_64bit_product {} * {} -> {:x}|{:08x} not {:x}\n",
+                a,
+                times,
+                hi,
+                lo,
+                fp as u64
+            );
             error64 += 1;
         }
 
@@ -730,7 +789,7 @@ fn validation_muldiv(g: &Globals, args: &[String], count: i32) -> i32 {
             }
             fp /= div as i64;
             fpround = fp;
-            ok = fpround <= 0x7fffffff && fpround >= -1 - 0x7fffffffi64;
+            ok = (-1 - 0x7fffffffi64..=0x7fffffff).contains(&fpround);
             if !ok {
                 overflow += 1;
             }
@@ -742,7 +801,14 @@ fn validation_muldiv(g: &Globals, args: &[String], count: i32) -> i32 {
         let _ = &mut fpround;
 
         if g.verbose != 0 {
-            err!("TEST {} * {} / {} -> {} ({})\n", a, times, div, fp, if ok { "ok" } else { "overflow" });
+            err!(
+                "TEST {} * {} / {} -> {} ({})\n",
+                a,
+                times,
+                div,
+                fp,
+                if ok { "ok" } else { "overflow" }
+            );
         }
 
         tested += 1;
@@ -750,13 +816,33 @@ fn validation_muldiv(g: &Globals, args: &[String], count: i32) -> i32 {
         if res.is_some() != ok {
             error += 1;
             if ok {
-                err!("{} * {} / {} -> overflow (expected {})\n", a, times, div, fp);
+                err!(
+                    "{} * {} / {} -> overflow (expected {})\n",
+                    a,
+                    times,
+                    div,
+                    fp
+                );
             } else {
-                err!("{} * {} / {} -> {} (expected overflow {})\n", a, times, div, res.unwrap_or(0), fp);
+                err!(
+                    "{} * {} / {} -> {} (expected overflow {})\n",
+                    a,
+                    times,
+                    div,
+                    res.unwrap_or(0),
+                    fp
+                );
             }
         } else if ok && res.map(|r| r as i64) != Some(fpround) {
             error += 1;
-            err!("{} * {} / {} -> {} not {}\n", a, times, div, res.unwrap_or(0), fp);
+            err!(
+                "{} * {} / {} -> {} not {}\n",
+                a,
+                times,
+                div,
+                res.unwrap_or(0),
+                fp
+            );
         } else {
             passed += 1;
         }
@@ -787,8 +873,8 @@ fn validation_muldiv(g: &Globals, args: &[String], count: i32) -> i32 {
 // ---------------------------------------------------------------------------------------------------------------------
 // gamma
 
-const LN2: f64 = 0.000010576586617430806112933839;
-const L2INV: f64 = 94548.46219969910586572651;
+const LN2: f64 = 0.000_010_576_586_617_430_806;
+const L2INV: f64 = 94_548.462_199_699_1;
 
 fn png_log8bit(x: u32) -> u32 {
     if x > 0 {
@@ -817,7 +903,17 @@ fn png_exp16bit(log: u32) -> u16 {
 }
 
 fn validation_gamma(args: &[String]) -> i32 {
-    let gamma = [2.2, 1.8, 1.52, 1.45, 1.0, 1.0 / 1.45, 1.0 / 1.52, 1.0 / 1.8, 1.0 / 2.2];
+    let gamma = [
+        2.2,
+        1.8,
+        1.52,
+        1.45,
+        1.0,
+        1.0 / 1.45,
+        1.0 / 1.52,
+        1.0 / 1.8,
+        1.0 / 2.2,
+    ];
     let mut silent = false;
     let mut onlygamma = false;
 
@@ -843,8 +939,15 @@ fn validation_gamma(args: &[String]) -> i32 {
                 maxerr = error.abs();
             }
 
-            if (i == 0 && png_log8bit(i) != 0xffffffff) || (i != 0 && png_log8bit(i) as f64 != (correct + 0.5).floor()) {
-                err!("8-bit log error: {}: got {}, expected {:.6}\n", i, png_log8bit(i), correct);
+            if (i == 0 && png_log8bit(i) != 0xffffffff)
+                || (i != 0 && png_log8bit(i) as f64 != (correct + 0.5).floor())
+            {
+                err!(
+                    "8-bit log error: {}: got {}, expected {:.6}\n",
+                    i,
+                    png_log8bit(i),
+                    correct
+                );
             }
         }
 
@@ -861,7 +964,8 @@ fn validation_gamma(args: &[String]) -> i32 {
                 maxerr = error.abs();
             }
 
-            if ((i == 0 && png_log16bit(i) != 0xffffffff) || (i != 0 && png_log16bit(i) as f64 != (correct + 0.5).floor()))
+            if ((i == 0 && png_log16bit(i) != 0xffffffff)
+                || (i != 0 && png_log16bit(i) as f64 != (correct + 0.5).floor()))
                 && error > 0.68
             {
                 err!(
@@ -887,7 +991,13 @@ fn validation_gamma(args: &[String]) -> i32 {
                 maxerr = error.abs();
             }
             if error.abs() > 1883.0 {
-                err!("32-bit exp error: {}: got {}, expected {:.6} error: {:.6}\n", i, png_exp(i), correct, error);
+                err!(
+                    "32-bit exp error: {}: got {}, expected {:.6} error: {:.6}\n",
+                    i,
+                    png_exp(i),
+                    correct,
+                    error
+                );
             }
         }
 
@@ -904,7 +1014,13 @@ fn validation_gamma(args: &[String]) -> i32 {
                 maxerr = error.abs();
             }
             if error.abs() > 0.50002 {
-                err!("8-bit exp error: {}: got {}, expected {:.6} error: {:.6}\n", i, png_exp8bit(i), correct, error);
+                err!(
+                    "8-bit exp error: {}: got {}, expected {:.6} error: {:.6}\n",
+                    i,
+                    png_exp8bit(i),
+                    correct,
+                    error
+                );
             }
         }
 
@@ -921,7 +1037,13 @@ fn validation_gamma(args: &[String]) -> i32 {
                 maxerr = error.abs();
             }
             if error.abs() > 0.524 {
-                err!("16-bit exp error: {}: got {}, expected {:.6} error: {:.6}\n", i, png_exp16bit(i), correct, error);
+                err!(
+                    "16-bit exp error: {}: got {}, expected {:.6} error: {:.6}\n",
+                    i,
+                    png_exp16bit(i),
+                    correct,
+                    error
+                );
             }
         }
 
@@ -948,7 +1070,14 @@ fn validation_gamma(args: &[String]) -> i32 {
                 maxerr = error.abs();
             }
             if o as f64 != (correct + 0.5).floor() {
-                err!("8bit {} ^ {:.6}: got {} expected {:.6} error {:.6}\n", j, g, o, correct, error);
+                err!(
+                    "8bit {} ^ {:.6}: got {} expected {:.6} error {:.6}\n",
+                    j,
+                    g,
+                    o,
+                    correct,
+                    error
+                );
             }
         }
 
@@ -966,7 +1095,14 @@ fn validation_gamma(args: &[String]) -> i32 {
                 maxerr = error.abs();
             }
             if error.abs() > 1.62 {
-                err!("16bit {} ^ {:.6}: got {} expected {:.6} error {:.6}\n", j, g, o, correct, error);
+                err!(
+                    "16bit {} ^ {:.6}: got {} expected {:.6} error {:.6}\n",
+                    j,
+                    g,
+                    o,
+                    correct,
+                    error
+                );
             }
         }
 

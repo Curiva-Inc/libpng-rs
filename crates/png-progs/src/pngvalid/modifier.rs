@@ -105,7 +105,16 @@ pub fn fmt_color_encoding(e: Option<&ColorEncoding>, encoding_gamma: f64) -> Str
 #[derive(Clone, Copy, Debug)]
 pub enum ModKind {
     Gama(i32),
-    Chrm { wx: i32, wy: i32, rx: i32, ry: i32, gx: i32, gy: i32, bx: i32, by: i32 },
+    Chrm {
+        wx: i32,
+        wy: i32,
+        rx: i32,
+        ry: i32,
+        gx: i32,
+        gy: i32,
+        bx: i32,
+        by: i32,
+    },
     Srgb(u8),
     Sbit(u8),
 }
@@ -310,7 +319,9 @@ impl Default for Pm {
 // C: pngvalid.c:fail
 pub fn fail(pm: &Pm) -> bool {
     let m = pm.r();
-    !m.log && !m.this.verbose && (m.this.nerrors > 0 || (m.this.treat_warnings_as_errors && m.this.nwarnings > 0))
+    !m.log
+        && !m.this.verbose
+        && (m.this.nerrors > 0 || (m.this.treat_warnings_as_errors && m.this.nwarnings > 0))
 }
 
 /// `digitize`
@@ -331,7 +342,13 @@ pub fn digitize(mut value: f64, depth: i32, do_round: bool) -> f64 {
 
 // C: pngvalid.c:abserr
 pub fn abserr(pm: &Modifier, in_depth: i32, out_depth: i32) -> f64 {
-    if pm.assume_16_bit_calculations || (if pm.calculations_use_input_precision { in_depth } else { out_depth }) == 16 {
+    if pm.assume_16_bit_calculations
+        || (if pm.calculations_use_input_precision {
+            in_depth
+        } else {
+            out_depth
+        }) == 16
+    {
         pm.maxabs16
     } else {
         pm.maxabs8
@@ -340,7 +357,12 @@ pub fn abserr(pm: &Modifier, in_depth: i32, out_depth: i32) -> f64 {
 
 // C: pngvalid.c:calcerr
 pub fn calcerr(pm: &Modifier, in_depth: i32, out_depth: i32) -> f64 {
-    if (if pm.calculations_use_input_precision { in_depth } else { out_depth }) == 16 {
+    if (if pm.calculations_use_input_precision {
+        in_depth
+    } else {
+        out_depth
+    }) == 16
+    {
         pm.maxcalc16
     } else if pm.assume_16_bit_calculations {
         pm.maxcalc_g
@@ -351,7 +373,13 @@ pub fn calcerr(pm: &Modifier, in_depth: i32, out_depth: i32) -> f64 {
 
 // C: pngvalid.c:pcerr
 pub fn pcerr(pm: &Modifier, in_depth: i32, out_depth: i32) -> f64 {
-    if pm.assume_16_bit_calculations || (if pm.calculations_use_input_precision { in_depth } else { out_depth }) == 16 {
+    if pm.assume_16_bit_calculations
+        || (if pm.calculations_use_input_precision {
+            in_depth
+        } else {
+            out_depth
+        }) == 16
+    {
         pm.maxpc16 * 0.01
     } else {
         pm.maxpc8 * 0.01
@@ -366,7 +394,12 @@ pub fn outerr(pm: &Modifier, in_depth: i32, out_depth: i32) -> f64 {
     if out_depth == 4 {
         return 0.90644 - 0.5;
     }
-    if (if pm.calculations_use_input_precision { in_depth } else { out_depth }) == 16 {
+    if (if pm.calculations_use_input_precision {
+        in_depth
+    } else {
+        out_depth
+    }) == 16
+    {
         pm.maxout16
     } else if out_depth == 16 {
         pm.maxout8 * 257.0
@@ -386,7 +419,12 @@ pub fn outlog(pm: &Modifier, in_depth: i32, out_depth: i32) -> f64 {
         }
         return pm.log8;
     }
-    if (if pm.calculations_use_input_precision { in_depth } else { out_depth }) == 16 {
+    if (if pm.calculations_use_input_precision {
+        in_depth
+    } else {
+        out_depth
+    }) == 16
+    {
         if pm.log16 == 0.0 {
             return 65536.0;
         }
@@ -409,7 +447,14 @@ pub fn output_quantization_factor(pm: &Modifier, in_depth: i32, out_depth: i32) 
 
 /// `modification_init` + insertion at the head of the list.
 pub fn modification_add(pm: &mut Modifier, chunk: u32, kind: Option<ModKind>, add: u32) {
-    pm.modifications.push(Modification { chunk, kind, add, modified: false, added: false, removed: false });
+    pm.modifications.push(Modification {
+        chunk,
+        kind,
+        add,
+        modified: false,
+        added: false,
+        removed: false,
+    });
 }
 
 /// `modification_reset` for every modification of the list.
@@ -435,7 +480,10 @@ pub fn modifier_current_encoding(pm: &Modifier) -> ColorEncoding {
 /// `safecat_current_encoding`
 // C: pngvalid.c:safecat_current_encoding
 pub fn fmt_current_encoding(pm: &Modifier) -> String {
-    let mut s = fmt_color_encoding(pm.current_encoding.map(|i| &pm.encodings[i]), pm.current_gamma);
+    let mut s = fmt_color_encoding(
+        pm.current_encoding.map(|i| &pm.encodings[i]),
+        pm.current_gamma,
+    );
     if pm.encoding_ignored {
         s.push_str("[overridden]");
     }
@@ -446,7 +494,11 @@ pub fn fmt_current_encoding(pm: &Modifier) -> String {
 pub fn modifier_total_encodings(pm: &Modifier) -> u32 {
     1 + pm.ngammas()
         + pm.nencodings()
-        + (if pm.bit_depth == 16 || pm.assume_16_bit_calculations { pm.nencodings() } else { 0 })
+        + (if pm.bit_depth == 16 || pm.assume_16_bit_calculations {
+            pm.nencodings()
+        } else {
+            0
+        })
 }
 
 // C: pngvalid.c:modifier_encoding_iterate
@@ -551,7 +603,16 @@ pub fn modify(pm: &mut Modifier, kind: ModKind, add: bool) -> R<bool> {
             put_u32(&mut pm.buffer[8..], gamma as u32);
             Ok(true)
         }
-        ModKind::Chrm { wx, wy, rx, ry, gx, gy, bx, by } => {
+        ModKind::Chrm {
+            wx,
+            wy,
+            rx,
+            ry,
+            gx,
+            gy,
+            bx,
+            by,
+        } => {
             put_u32(&mut pm.buffer, 32);
             put_u32(&mut pm.buffer[4..], CHUNK_CHRM);
             put_u32(&mut pm.buffer[8..], wx as u32);
@@ -768,7 +829,9 @@ pub fn modifier_read_imp(pm: &mut Modifier, pb: &mut [u8]) -> R<()> {
                             }
                         }
                     } else {
-                        pm.flush = (len as usize).wrapping_add(12).wrapping_sub(pm.buffer_count);
+                        pm.flush = (len as usize)
+                            .wrapping_add(12)
+                            .wrapping_sub(pm.buffer_count);
                     }
                 }
             }
@@ -826,7 +889,11 @@ pub fn modifier_progressive_read(pm: &Pm, pp: &mut Png, pi: &mut Info) -> Result
     }
     let bad = {
         let m = pm.r();
-        let cur = m.this.current.map(|c| m.this.saved[c].data.len()).unwrap_or(0);
+        let cur = m
+            .this
+            .current
+            .map(|c| m.this.saved[c].data.len())
+            .unwrap_or(0);
         m.buffer_count > m.buffer_position || m.this.readpos < cur
     };
     if bad {

@@ -3,5 +3,5 @@
 #![forbid(unsafe_code)]
 
 pub mod common;
-pub mod pngvalid;
 pub mod cstd;
+pub mod pngvalid;

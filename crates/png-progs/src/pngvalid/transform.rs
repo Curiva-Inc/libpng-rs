@@ -62,10 +62,26 @@ pub fn image_pixel_setf(this: &mut ImagePixel, r_max: u32, g_max: u32, b_max: u3
     this.bluef = this.blue as f64 / b_max as f64;
     this.alphaf = this.alpha as f64 / a_max as f64;
 
-    this.rede = if this.red < r_max { this.redf * DBL_EPSILON } else { 0.0 };
-    this.greene = if this.green < g_max { this.greenf * DBL_EPSILON } else { 0.0 };
-    this.bluee = if this.blue < b_max { this.bluef * DBL_EPSILON } else { 0.0 };
-    this.alphae = if this.alpha < a_max { this.alphaf * DBL_EPSILON } else { 0.0 };
+    this.rede = if this.red < r_max {
+        this.redf * DBL_EPSILON
+    } else {
+        0.0
+    };
+    this.greene = if this.green < g_max {
+        this.greenf * DBL_EPSILON
+    } else {
+        0.0
+    };
+    this.bluee = if this.blue < b_max {
+        this.bluef * DBL_EPSILON
+    } else {
+        0.0
+    };
+    this.alphae = if this.alpha < a_max {
+        this.alphaf * DBL_EPSILON
+    } else {
+        0.0
+    };
 }
 
 /// `image_pixel_init`: initialize the structure for the next pixel.
@@ -79,11 +95,15 @@ pub fn image_pixel_init(
     palette: Option<&StorePalette>,
     format: Option<&ImagePixel>,
 ) {
-    let sample_depth = if colour_type == PNG_COLOR_TYPE_PALETTE { 8 } else { bit_depth };
+    let sample_depth = if colour_type == PNG_COLOR_TYPE_PALETTE {
+        8
+    } else {
+        bit_depth
+    };
     let max = 1u32.wrapping_shl(sample_depth as u32).wrapping_sub(1);
-    let swap16 = format.map_or(false, |f| f.swap16);
-    let littleendian = format.map_or(false, |f| f.littleendian);
-    let sig_bits = format.map_or(false, |f| f.sig_bits);
+    let swap16 = format.is_some_and(|f| f.swap16);
+    let littleendian = format.is_some_and(|f| f.littleendian);
+    let sig_bits = format.is_some_and(|f| f.sig_bits);
 
     let v = sample(row, colour_type, bit_depth, x, 0, swap16, littleendian);
     this.palette_index = v;
@@ -106,7 +126,7 @@ pub fn image_pixel_init(
         }
     } else {
         let mut i = 0u32;
-        if (colour_type & 4) != 0 && format.map_or(false, |f| f.alpha_first) {
+        if (colour_type & 4) != 0 && format.is_some_and(|f| f.alpha_first) {
             this.alpha = this.red;
             let v = sample(row, colour_type, bit_depth, x, 1, swap16, littleendian);
             this.palette_index = v;
@@ -120,12 +140,12 @@ pub fn image_pixel_init(
             i += 1;
             this.green = sample(row, colour_type, bit_depth, x, i, swap16, littleendian);
             i += 1;
-            if format.map_or(false, |f| f.swap_rgb) {
+            if format.is_some_and(|f| f.swap_rgb) {
                 this.red = sample(row, colour_type, bit_depth, x, i, swap16, littleendian);
             } else {
                 this.blue = sample(row, colour_type, bit_depth, x, i, swap16, littleendian);
             }
-        } else if format.map_or(false, |f| f.mono_inverted) {
+        } else if format.is_some_and(|f| f.mono_inverted) {
             let v = this.red ^ max;
             this.red = v;
             this.green = v;
@@ -133,18 +153,24 @@ pub fn image_pixel_init(
         }
 
         if (colour_type & 4) != 0 {
-            if !format.map_or(false, |f| f.alpha_first) {
+            if !format.is_some_and(|f| f.alpha_first) {
                 i += 1;
                 this.alpha = sample(row, colour_type, bit_depth, x, i, swap16, littleendian);
             }
-            if format.map_or(false, |f| f.alpha_inverted) {
+            if format.is_some_and(|f| f.alpha_inverted) {
                 this.alpha ^= max;
             }
         }
     }
 
     match (sig_bits, format) {
-        (true, Some(f)) => image_pixel_setf(this, bitmax(f.red_sbit), bitmax(f.green_sbit), bitmax(f.blue_sbit), bitmax(f.alpha_sbit)),
+        (true, Some(f)) => image_pixel_setf(
+            this,
+            bitmax(f.red_sbit),
+            bitmax(f.green_sbit),
+            bitmax(f.blue_sbit),
+            bitmax(f.alpha_sbit),
+        ),
         _ => image_pixel_setf(this, max, max, max, max),
     }
 
@@ -177,7 +203,11 @@ pub fn image_pixel_convert_plte(this: &mut ImagePixel) {
 
 /// `image_pixel_add_alpha`: add an alpha channel; this will import the tRNS information.
 // C: pngvalid.c:image_pixel_add_alpha
-pub fn image_pixel_add_alpha(this: &mut ImagePixel, display: &StandardDisplay, for_background: bool) {
+pub fn image_pixel_add_alpha(
+    this: &mut ImagePixel,
+    display: &StandardDisplay,
+    for_background: bool,
+) {
     if this.colour_type == PNG_COLOR_TYPE_PALETTE {
         image_pixel_convert_plte(this);
     }
@@ -190,7 +220,11 @@ pub fn image_pixel_add_alpha(this: &mut ImagePixel, display: &StandardDisplay, f
             }
             if this.have_trns {
                 this.have_trns = false;
-                this.alphaf = if this.red == display.transparent[0] as u32 { 0.0 } else { 1.0 };
+                this.alphaf = if this.red == display.transparent[0] as u32 {
+                    0.0
+                } else {
+                    1.0
+                };
             } else {
                 this.alphaf = 1.0;
             }
@@ -313,10 +347,13 @@ impl Tk {
             Tk::Background => true,
             Tk::InvertAlpha => (colour_type & 4) != 0,
             Tk::Bgr => colour_type == PNG_COLOR_TYPE_RGB || colour_type == PNG_COLOR_TYPE_RGB_ALPHA,
-            Tk::SwapAlpha => colour_type == PNG_COLOR_TYPE_GRAY_ALPHA || colour_type == PNG_COLOR_TYPE_RGB_ALPHA,
+            Tk::SwapAlpha => {
+                colour_type == PNG_COLOR_TYPE_GRAY_ALPHA || colour_type == PNG_COLOR_TYPE_RGB_ALPHA
+            }
             Tk::Swap => bit_depth == 16,
             Tk::Filler | Tk::AddAlpha => {
-                bit_depth >= 8 && (colour_type == PNG_COLOR_TYPE_RGB || colour_type == PNG_COLOR_TYPE_GRAY)
+                bit_depth >= 8
+                    && (colour_type == PNG_COLOR_TYPE_RGB || colour_type == PNG_COLOR_TYPE_GRAY)
             }
             Tk::Packing => bit_depth < 8,
             Tk::Packswap => bit_depth < 8,
@@ -436,7 +473,8 @@ fn mod_end(that: &mut ImagePixel) {
         that.greene = that.rede;
     }
 
-    if (that.colour_type & PNG_COLOR_MASK_ALPHA) != 0 || that.colour_type == PNG_COLOR_TYPE_PALETTE {
+    if (that.colour_type & PNG_COLOR_MASK_ALPHA) != 0 || that.colour_type == PNG_COLOR_TYPE_PALETTE
+    {
         that.alpha = sample_scale(that.alphaf, scale);
         that.alphae += half_lsb(that.alpha_sbit);
     } else {
@@ -452,7 +490,11 @@ fn mod_end(that: &mut ImagePixel) {
 
 /// `transform_display_init`
 // C: pngvalid.c:transform_display_init
-pub fn transform_display_init(pm: &Pm, id: u32, transform_list: Vec<Tk>) -> Result<TransformDisplay> {
+pub fn transform_display_init(
+    pm: &Pm,
+    id: u32,
+    transform_list: Vec<Tk>,
+) -> Result<TransformDisplay> {
     let uui = pm.r().use_update_info;
     let this = standard_display_init(pm, id, false, uui)?;
     Ok(TransformDisplay {
@@ -649,9 +691,21 @@ fn rgb_to_gray_set(that: &mut TransformDisplay, pp: &mut Png, pi: &mut Info) -> 
 
             let e = ColorEncoding {
                 gamma: o.gamma,
-                red: CieColor { x: x.red_x, y: x.red_y, z: x.red_z },
-                green: CieColor { x: x.green_x, y: x.green_y, z: x.green_z },
-                blue: CieColor { x: x.blue_x, y: x.blue_y, z: x.blue_z },
+                red: CieColor {
+                    x: x.red_x,
+                    y: x.red_y,
+                    z: x.red_z,
+                },
+                green: CieColor {
+                    x: x.green_x,
+                    y: x.green_y,
+                    z: x.green_z,
+                },
+                blue: CieColor {
+                    x: x.blue_x,
+                    y: x.blue_y,
+                    z: x.blue_z,
+                },
             };
 
             let mut maxe = 0.0f64;
@@ -710,7 +764,15 @@ fn background_set(that: &mut TransformDisplay, pp: &mut Png) -> Result<()> {
     }
 
     let mut data = ImagePixel::default();
-    image_pixel_init(&mut data, &random_bytes, colour_type, bit_depth, 0, None, None);
+    image_pixel_init(
+        &mut data,
+        &random_bytes,
+        colour_type,
+        bit_depth,
+        0,
+        None,
+        None,
+    );
 
     // R8(back): the garbage in the unused fields is random; advance the generator by sizeof(png_color_16) = 10.
     let mut raw = [0u8; 10];
@@ -731,7 +793,12 @@ fn background_set(that: &mut TransformDisplay, pp: &mut Png) -> Result<()> {
     }
     TG.with(|t| t.borrow_mut().background = data);
 
-    pp.set_background(Some(&back), rs_libpng::rtran::PNG_BACKGROUND_GAMMA_FILE, expand, 0.0)
+    pp.set_background(
+        Some(&back),
+        rs_libpng::rtran::PNG_BACKGROUND_GAMMA_FILE,
+        expand,
+        0.0,
+    )
 }
 
 /// The `mod` chain: apply pngvalid's implementation of each transform to the pixel.
@@ -823,12 +890,16 @@ pub fn mod_chain(chain: &[Tk], that: &mut ImagePixel, display: &TransformDisplay
                 }
             }
             Tk::Bgr => {
-                if that.colour_type == PNG_COLOR_TYPE_RGB || that.colour_type == PNG_COLOR_TYPE_RGB_ALPHA {
+                if that.colour_type == PNG_COLOR_TYPE_RGB
+                    || that.colour_type == PNG_COLOR_TYPE_RGB_ALPHA
+                {
                     that.swap_rgb = true;
                 }
             }
             Tk::SwapAlpha => {
-                if that.colour_type == PNG_COLOR_TYPE_GRAY_ALPHA || that.colour_type == PNG_COLOR_TYPE_RGB_ALPHA {
+                if that.colour_type == PNG_COLOR_TYPE_GRAY_ALPHA
+                    || that.colour_type == PNG_COLOR_TYPE_RGB_ALPHA
+                {
                     that.alpha_first = true;
                 }
             }
@@ -847,7 +918,8 @@ pub fn mod_chain(chain: &[Tk], that: &mut ImagePixel, display: &TransformDisplay
                     }
                 });
                 if that.bit_depth >= 8
-                    && (that.colour_type == PNG_COLOR_TYPE_RGB || that.colour_type == PNG_COLOR_TYPE_GRAY)
+                    && (that.colour_type == PNG_COLOR_TYPE_RGB
+                        || that.colour_type == PNG_COLOR_TYPE_GRAY)
                 {
                     let max = 1u32.wrapping_shl(that.bit_depth as u32).wrapping_sub(1);
                     that.alpha = filler & max;
@@ -1007,14 +1079,17 @@ fn rgb_to_gray_mod(that: &mut ImagePixel, display: &TransformDisplay) {
             bhi = du(bhi.powf(power) + abse, cd, true);
         }
 
-        let mut gray = r * data.red_coefficient + g * data.green_coefficient + b * data.blue_coefficient;
+        let mut gray =
+            r * data.red_coefficient + g * data.green_coefficient + b * data.blue_coefficient;
         let mut graylo;
         let mut grayhi;
         {
             let do_round = data.gamma != 1.0 || calc_depth == 16;
             let ce = 2.0 / 32768.0;
             graylo = dd(
-                rlo * (data.red_coefficient - ce) + glo * (data.green_coefficient - ce) + blo * (data.blue_coefficient - ce),
+                rlo * (data.red_coefficient - ce)
+                    + glo * (data.green_coefficient - ce)
+                    + blo * (data.blue_coefficient - ce),
                 calc_depth as i32,
                 do_round,
             );
@@ -1022,7 +1097,9 @@ fn rgb_to_gray_mod(that: &mut ImagePixel, display: &TransformDisplay) {
                 graylo = gray;
             }
             grayhi = du(
-                rhi * (data.red_coefficient + ce) + ghi * (data.green_coefficient + ce) + bhi * (data.blue_coefficient + ce),
+                rhi * (data.red_coefficient + ce)
+                    + ghi * (data.green_coefficient + ce)
+                    + bhi * (data.blue_coefficient + ce),
                 calc_depth as i32,
                 do_round,
             );
@@ -1105,7 +1182,8 @@ pub fn transform_info_imp(dp: &mut TransformDisplay, pp: &mut Png, pi: &mut Info
     dp.output_bit_depth = pp.get_bit_depth(pi);
 
     if dp.output_bit_depth >= 8
-        && (dp.output_colour_type == PNG_COLOR_TYPE_RGB || dp.output_colour_type == PNG_COLOR_TYPE_GRAY)
+        && (dp.output_colour_type == PNG_COLOR_TYPE_RGB
+            || dp.output_colour_type == PNG_COLOR_TYPE_GRAY)
         && dp.this.filler != 0
     {
         dp.output_colour_type |= 4;
@@ -1132,7 +1210,11 @@ pub fn transform_info_imp(dp: &mut TransformDisplay, pp: &mut Png, pi: &mut Info
     let mut test_pixel = ImagePixel::default();
     test_pixel.colour_type = dp.this.colour_type;
     test_pixel.bit_depth = dp.this.bit_depth;
-    test_pixel.sample_depth = if test_pixel.colour_type == PNG_COLOR_TYPE_PALETTE { 8 } else { test_pixel.bit_depth };
+    test_pixel.sample_depth = if test_pixel.colour_type == PNG_COLOR_TYPE_PALETTE {
+        8
+    } else {
+        test_pixel.bit_depth
+    };
     test_pixel.have_trns = dp.this.is_transparent;
     test_pixel.red_sbit = test_pixel.sample_depth;
     test_pixel.green_sbit = test_pixel.sample_depth;
@@ -1142,11 +1224,17 @@ pub fn transform_info_imp(dp: &mut TransformDisplay, pp: &mut Png, pi: &mut Info
     mod_chain(&chain, &mut test_pixel, dp);
 
     if test_pixel.colour_type != dp.output_colour_type {
-        let msg = format!("colour type {} expected {}", dp.output_colour_type, test_pixel.colour_type);
+        let msg = format!(
+            "colour type {} expected {}",
+            dp.output_colour_type, test_pixel.colour_type
+        );
         return Err(pp.error(trunc(msg, 128)));
     }
     if test_pixel.bit_depth != dp.output_bit_depth {
-        let msg = format!("bit depth {} expected {}", dp.output_bit_depth, test_pixel.bit_depth);
+        let msg = format!(
+            "bit depth {} expected {}",
+            dp.output_bit_depth, test_pixel.bit_depth
+        );
         return Err(pp.error(trunc(msg, 128)));
     }
 
@@ -1158,10 +1246,16 @@ pub fn transform_info_imp(dp: &mut TransformDisplay, pp: &mut Png, pi: &mut Info
         && test_pixel.colour_type != PNG_COLOR_TYPE_PALETTE
         && test_pixel.bit_depth != test_pixel.sample_depth
     {
-        let msg = format!("internal: sample depth {} expected {}", test_pixel.sample_depth, test_pixel.bit_depth);
+        let msg = format!(
+            "internal: sample depth {} expected {}",
+            test_pixel.sample_depth, test_pixel.bit_depth
+        );
         return Err(pp.error(trunc(msg, 128)));
     } else if test_pixel.bit_depth != dp.output_bit_depth {
-        let msg = format!("internal: bit depth {} expected {}", dp.output_bit_depth, test_pixel.bit_depth);
+        let msg = format!(
+            "internal: bit depth {} expected {}",
+            dp.output_bit_depth, test_pixel.bit_depth
+        );
         return Err(pp.error(trunc(msg, 128)));
     }
     Ok(())
@@ -1216,7 +1310,11 @@ pub fn transform_image_validate(dp: &TransformDisplay, pp: &mut Png, pi: &Info) 
     let h = dp.this.h;
     let out_ct = dp.output_colour_type;
     let out_bd = dp.output_bit_depth;
-    let sample_depth = if out_ct == PNG_COLOR_TYPE_PALETTE { 8 } else { out_bd };
+    let sample_depth = if out_ct == PNG_COLOR_TYPE_PALETTE {
+        8
+    } else {
+        out_bd
+    };
     let red_sbit = dp.this.red_sbit;
     let green_sbit = dp.this.green_sbit;
     let blue_sbit = dp.this.blue_sbit;
@@ -1227,7 +1325,12 @@ pub fn transform_image_validate(dp: &TransformDisplay, pp: &mut Png, pi: &Info) 
     let r = store_image_check(&ps.r().this, 0);
     thr(pp, r)?;
 
-    let mut out_palette: StorePalette = [PalEntry { red: 0x5e, green: 0x5e, blue: 0x5e, alpha: 0x5e }; 256];
+    let mut out_palette: StorePalette = [PalEntry {
+        red: 0x5e,
+        green: 0x5e,
+        blue: 0x5e,
+        alpha: 0x5e,
+    }; 256];
     if out_ct == PNG_COLOR_TYPE_PALETTE {
         let mut npalette = -1;
         let _ = read_palette(&mut out_palette, &mut npalette, pp, pi)?;
@@ -1236,8 +1339,13 @@ pub fn transform_image_validate(dp: &TransformDisplay, pp: &mut Png, pi: &Info) 
         }
         digitization_error = 0.5;
     } else {
-        let in_sample_depth = if in_ct == PNG_COLOR_TYPE_PALETTE || in_bd < 16 { 8 } else { in_bd };
-        if sample_depth != 16 || in_sample_depth > 8 || !dp.pm.r().calculations_use_input_precision {
+        let in_sample_depth = if in_ct == PNG_COLOR_TYPE_PALETTE || in_bd < 16 {
+            8
+        } else {
+            in_bd
+        };
+        if sample_depth != 16 || in_sample_depth > 8 || !dp.pm.r().calculations_use_input_precision
+        {
             digitization_error = 0.5;
         } else {
             digitization_error = 0.5 * 257.0;
@@ -1254,7 +1362,15 @@ pub fn transform_image_validate(dp: &TransformDisplay, pp: &mut Png, pi: &Info) 
 
         for x in 0..w {
             let mut in_pixel = ImagePixel::default();
-            image_pixel_init(&mut in_pixel, &std, in_ct, in_bd, x, Some(&dp.this.palette), None);
+            image_pixel_init(
+                &mut in_pixel,
+                &std,
+                in_ct,
+                in_bd,
+                x,
+                Some(&dp.this.palette),
+                None,
+            );
 
             in_pixel.red_sbit = red_sbit;
             in_pixel.green_sbit = green_sbit;
@@ -1267,12 +1383,21 @@ pub fn transform_image_validate(dp: &TransformDisplay, pp: &mut Png, pi: &Info) 
             mod_chain(&dp.transform_list, &mut in_pixel, dp);
 
             let mut out_pixel = ImagePixel::default();
-            image_pixel_init(&mut out_pixel, &p_row, out_ct, out_bd, x, Some(&out_palette), Some(&in_pixel));
+            image_pixel_init(
+                &mut out_pixel,
+                &p_row,
+                out_ct,
+                out_bd,
+                x,
+                Some(&out_palette),
+                Some(&in_pixel),
+            );
 
-            if in_ct == PNG_COLOR_TYPE_PALETTE && out_ct == PNG_COLOR_TYPE_PALETTE {
-                if in_pixel.palette_index != out_pixel.palette_index {
-                    return Err(pp.error("unexpected transformed palette index"));
-                }
+            if in_ct == PNG_COLOR_TYPE_PALETTE
+                && out_ct == PNG_COLOR_TYPE_PALETTE
+                && in_pixel.palette_index != out_pixel.palette_index
+            {
+                return Err(pp.error("unexpected transformed palette index"));
             }
 
             if in_pixel.red != out_pixel.red {
@@ -1359,7 +1484,13 @@ pub fn transform_test(pm: &Pm, id: u32, transform_list: Vec<Tk>, name: &str) {
     modifier_reset(pm);
 }
 
-fn transform_test_body(pm: &Pm, id: u32, transform_list: Vec<Tk>, name: &str, slot: &mut Option<Rh>) -> Result<()> {
+fn transform_test_body(
+    pm: &Pm,
+    id: u32,
+    transform_list: Vec<Tk>,
+    name: &str,
+    slot: &mut Option<Rh>,
+) -> Result<()> {
     let mut d = transform_display_init(pm, id, transform_list)?;
 
     transform_set_encoding(pm);
@@ -1382,10 +1513,14 @@ fn transform_test_body(pm: &Pm, id: u32, transform_list: Vec<Tk>, name: &str, sl
         let (d1, d2, d3) = (dc.clone(), dc.clone(), dc.clone());
         pp.set_progressive_read_fn(
             0,
-            Some(Box::new(move |p: &mut Png, i: &mut Info| transform_info_imp(&mut d1.borrow_mut(), p, i))),
-            Some(Box::new(move |p: &mut Png, row: Option<&mut [u8]>, y: u32, pass: i32| {
-                progressive_row(&d2.borrow().this, p, row, y, pass)
+            Some(Box::new(move |p: &mut Png, i: &mut Info| {
+                transform_info_imp(&mut d1.borrow_mut(), p, i)
             })),
+            Some(Box::new(
+                move |p: &mut Png, row: Option<&mut [u8]>, y: u32, pass: i32| {
+                    progressive_row(&d2.borrow().this, p, row, y, pass)
+                },
+            )),
             Some(Box::new(move |p: &mut Png, i: &mut Info| {
                 // C: transform_end
                 let d = d3.borrow();
@@ -1445,7 +1580,10 @@ pub fn transform_disable(name: &str) {
             return;
         }
     }
-    err!("pngvalid: --transform-disable={}: unknown transform\n", name);
+    err!(
+        "pngvalid: --transform-disable={}: unknown transform\n",
+        name
+    );
     exit(99);
 }
 
@@ -1530,7 +1668,13 @@ pub fn perform_transform_test(pm: &Pm) {
             let m = pm.r();
             (m.test_lbg, m.test_trns)
         };
-        if !next_format(&mut colour_type, &mut bit_depth, &mut palette_number, lbg, trns) {
+        if !next_format(
+            &mut colour_type,
+            &mut bit_depth,
+            &mut palette_number,
+            lbg,
+            trns,
+        ) {
             break;
         }
         let mut counter = 0u32;
@@ -1548,7 +1692,15 @@ pub fn perform_transform_test(pm: &Pm) {
                 let it = pm.r().interlace_type;
                 transform_test(
                     pm,
-                    fileid(colour_type as u32, bit_depth as u32, palette_number, it as u32, 0, 0, 0),
+                    fileid(
+                        colour_type as u32,
+                        bit_depth as u32,
+                        palette_number,
+                        it as u32,
+                        0,
+                        0,
+                        0,
+                    ),
                     list.clone(),
                     &trunc(name.clone(), 64),
                 );

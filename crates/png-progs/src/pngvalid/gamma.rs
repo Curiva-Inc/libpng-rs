@@ -239,19 +239,18 @@ fn gamma_component_compose(
                 }
             }
         }
-        x if x == ALPHA_MODE_OFFSET + PNG_ALPHA_STANDARD
+        x if (x == ALPHA_MODE_OFFSET + PNG_ALPHA_STANDARD
             || x == ALPHA_MODE_OFFSET + PNG_ALPHA_BROKEN
-            || x == ALPHA_MODE_OFFSET + PNG_ALPHA_OPTIMIZED =>
+            || x == ALPHA_MODE_OFFSET + PNG_ALPHA_OPTIMIZED)
+            && alpha < 1.0 =>
         {
-            if alpha < 1.0 {
-                if alpha > 0.0 {
-                    input_sample *= alpha;
-                    if let Some(c) = compose {
-                        *c = 1;
-                    }
-                } else {
-                    input_sample = 0.0;
+            if alpha > 0.0 {
+                input_sample *= alpha;
+                if let Some(c) = compose {
+                    *c = 1;
                 }
+            } else {
+                input_sample = 0.0;
             }
         }
         _ => {}
@@ -316,7 +315,13 @@ fn gamma_component_validate(
             input_sample = input_sample.powf(vi.file_inverse);
         }
         let mut tcompose = 0;
-        input_sample = gamma_component_compose(do_background, input_sample, alpha, background, Some(&mut tcompose));
+        input_sample = gamma_component_compose(
+            do_background,
+            input_sample,
+            alpha,
+            background,
+            Some(&mut tcompose),
+        );
         if tcompose != 0 {
             compose = 1;
         }
@@ -426,9 +431,7 @@ fn gamma_component_validate(
         }
     }
 
-    let is_lo;
-    let is_hi;
-    if pass.is_none() && vi.use_input_precision && dp.sbit != 0 {
+    let (is_lo, is_hi) = if pass.is_none() && vi.use_input_precision && dp.sbit != 0 {
         const SBIT_ERROR: f64 = 0.5;
         let mut tmp = (isbit as f64 - SBIT_ERROR) / sbit_max as f64;
         if tmp <= 0.0 {
@@ -466,12 +469,10 @@ fn gamma_component_validate(
             }
             pass = Some("within input precision limits:\n");
         }
-        is_lo = lo;
-        is_hi = hi;
+        (lo, hi)
     } else {
-        is_lo = es_lo;
-        is_hi = es_hi;
-    }
+        (es_lo, es_hi)
+    };
 
     // Attempt to output a meaningful error/warning message.
     let mut msg = String::new();
@@ -486,7 +487,7 @@ fn gamma_component_validate(
 
     match do_background {
         PNG_BACKGROUND_GAMMA_SCREEN | PNG_BACKGROUND_GAMMA_FILE_V | PNG_BACKGROUND_GAMMA_UNIQUE => {
-            use_background = alpha >= 0.0 && alpha < 1.0;
+            use_background = (0.0..1.0).contains(&alpha);
             do_compose = alpha > 0.0 && alpha < 1.0;
             use_input = alpha != 0.0;
         }
@@ -610,12 +611,21 @@ fn gamma_image_validate(dp: &mut GammaDisplay, pp: &mut Png, pi: &Info) -> Resul
     let in_is_transparent = dp.this.is_transparent;
     let mut out_npalette = -1;
     let mut out_is_transparent = false;
-    let mut out_palette: StorePalette = [PalEntry { red: 0, green: 0, blue: 0, alpha: 0 }; 256];
+    let mut out_palette: StorePalette = [PalEntry {
+        red: 0,
+        green: 0,
+        blue: 0,
+        alpha: 0,
+    }; 256];
 
     let r = store_image_check(&ps.r().this, 0);
     thr(pp, r)?;
 
-    let vi = init_validate_info(dp, if in_ct == 3 { 8 } else { in_bd as i32 }, if out_ct == 3 { 8 } else { out_bd as i32 });
+    let vi = init_validate_info(
+        dp,
+        if in_ct == 3 { 8 } else { in_bd as i32 },
+        if out_ct == 3 { 8 } else { out_bd as i32 },
+    );
 
     let mut processing = (vi.gamma_correction > 0.0 && !dp.threshold_test)
         || in_bd != out_bd
@@ -641,8 +651,16 @@ fn gamma_image_validate(dp: &mut GammaDisplay, pp: &mut Png, pi: &Info) -> Resul
             for x in 0..w {
                 let mut alpha = 1.0f64;
 
-                let in_index = if in_ct == 3 { sample(&std, 3, in_bd, x, 0, false, false) } else { 256 };
-                let out_index = if out_ct == 3 { sample(&std, 3, out_bd, x, 0, false, false) } else { 256 };
+                let in_index = if in_ct == 3 {
+                    sample(&std, 3, in_bd, x, 0, false, false)
+                } else {
+                    256
+                };
+                let out_index = if out_ct == 3 {
+                    sample(&std, 3, out_bd, x, 0, false, false)
+                } else {
+                    256
+                };
 
                 if (in_ct & PNG_COLOR_MASK_ALPHA) != 0 || (in_ct == 3 && in_is_transparent) {
                     let input_alpha = if in_ct == 3 {
@@ -657,11 +675,21 @@ fn gamma_image_validate(dp: &mut GammaDisplay, pp: &mut Png, pi: &Info) -> Resul
                             output_alpha = out_palette[out_index as usize].alpha as u32;
                         }
                     } else if (out_ct & PNG_COLOR_MASK_ALPHA) != 0 {
-                        output_alpha = sample(&p_row, out_ct, out_bd, x, samples_per_pixel, false, false);
+                        output_alpha =
+                            sample(&p_row, out_ct, out_bd, x, samples_per_pixel, false, false);
                     }
 
                     if output_alpha != 65536 {
-                        alpha = gamma_component_validate("alpha", &vi, dp, pp, input_alpha, output_alpha, -1.0, 0.0)?;
+                        alpha = gamma_component_validate(
+                            "alpha",
+                            &vi,
+                            dp,
+                            pp,
+                            input_alpha,
+                            output_alpha,
+                            -1.0,
+                            0.0,
+                        )?;
                     } else {
                         alpha = (input_alpha >> vi.isbit_shift) as f64;
                         alpha /= vi.sbit_max as f64;
@@ -669,17 +697,20 @@ fn gamma_image_validate(dp: &mut GammaDisplay, pp: &mut Png, pi: &Info) -> Resul
                 } else if process_trns {
                     match in_ct {
                         0 => {
-                            if sample(&std, in_ct, in_bd, x, 0, false, false) == dp.this.transparent[0] as u32 {
-                                alpha = 0.0;
-                            }
-                        }
-                        2 => {
-                            if sample(&std, in_ct, in_bd, x, 0, false, false) == dp.this.transparent[0] as u32
-                                && sample(&std, in_ct, in_bd, x, 1, false, false) == dp.this.transparent[1] as u32
-                                && sample(&std, in_ct, in_bd, x, 2, false, false) == dp.this.transparent[2] as u32
+                            if sample(&std, in_ct, in_bd, x, 0, false, false)
+                                == dp.this.transparent[0] as u32
                             {
                                 alpha = 0.0;
                             }
+                        }
+                        2 if sample(&std, in_ct, in_bd, x, 0, false, false)
+                            == dp.this.transparent[0] as u32
+                            && sample(&std, in_ct, in_bd, x, 1, false, false)
+                                == dp.this.transparent[1] as u32
+                            && sample(&std, in_ct, in_bd, x, 2, false, false)
+                                == dp.this.transparent[2] as u32 =>
+                        {
+                            alpha = 0.0;
                         }
                         _ => {}
                     }
@@ -731,9 +762,36 @@ fn gamma_image_validate(dp: &mut GammaDisplay, pp: &mut Png, pi: &Info) -> Resul
                             sample(&p_row, out_ct, out_bd, x, 2, false, false)
                         },
                     ];
-                    gamma_component_validate("red", &vi, dp, pp, ids[0], ods[0], alpha, vi.background_red)?;
-                    gamma_component_validate("green", &vi, dp, pp, ids[1], ods[1], alpha, vi.background_green)?;
-                    gamma_component_validate("blue", &vi, dp, pp, ids[2], ods[2], alpha, vi.background_blue)?;
+                    gamma_component_validate(
+                        "red",
+                        &vi,
+                        dp,
+                        pp,
+                        ids[0],
+                        ods[0],
+                        alpha,
+                        vi.background_red,
+                    )?;
+                    gamma_component_validate(
+                        "green",
+                        &vi,
+                        dp,
+                        pp,
+                        ids[1],
+                        ods[1],
+                        alpha,
+                        vi.background_green,
+                    )?;
+                    gamma_component_validate(
+                        "blue",
+                        &vi,
+                        dp,
+                        pp,
+                        ids[2],
+                        ods[2],
+                        alpha,
+                        vi.background_blue,
+                    )?;
                 }
             }
         } else if std[..cb_row] != p_row[..cb_row] {
@@ -836,10 +894,8 @@ fn gamma_test(
                     m.error_gray_8 = maxerrout;
                 }
             }
-            16 => {
-                if maxerrout > m.error_gray_16 {
-                    m.error_gray_16 = maxerrout;
-                }
+            16 if maxerrout > m.error_gray_16 => {
+                m.error_gray_16 = maxerrout;
             }
             _ => {}
         }
@@ -850,10 +906,8 @@ fn gamma_test(
                     m.error_color_8 = maxerrout;
                 }
             }
-            16 => {
-                if maxerrout > m.error_color_16 {
-                    m.error_color_16 = maxerrout;
-                }
+            16 if maxerrout > m.error_color_16 => {
+                m.error_color_16 = maxerrout;
             }
             _ => {}
         }
@@ -883,7 +937,15 @@ fn gamma_test_body(
     slot: &mut Option<Rh>,
     result: &mut Option<(f64, f64, f64)>,
 ) -> Result<()> {
-    let id = fileid(colour_type as u32, bit_depth as u32, palette_number, interlace_type as u32, 0, 0, 0);
+    let id = fileid(
+        colour_type as u32,
+        bit_depth as u32,
+        palette_number,
+        interlace_type as u32,
+        0,
+        0,
+        0,
+    );
     let mut d = gamma_display_init(
         pm,
         id,
@@ -924,10 +986,14 @@ fn gamma_test_body(
         let (d1, d2, d3) = (dc.clone(), dc.clone(), dc.clone());
         pp.set_progressive_read_fn(
             0,
-            Some(Box::new(move |p: &mut Png, i: &mut Info| gamma_info_imp(&mut d1.borrow_mut(), p, i))),
-            Some(Box::new(move |p: &mut Png, row: Option<&mut [u8]>, y: u32, pass: i32| {
-                progressive_row(&d2.borrow().this, p, row, y, pass)
+            Some(Box::new(move |p: &mut Png, i: &mut Info| {
+                gamma_info_imp(&mut d1.borrow_mut(), p, i)
             })),
+            Some(Box::new(
+                move |p: &mut Png, row: Option<&mut [u8]>, y: u32, pass: i32| {
+                    progressive_row(&d2.borrow().this, p, row, y, pass)
+                },
+            )),
             Some(Box::new(move |p: &mut Png, i: &mut Info| {
                 // C: gamma_end
                 let mut d = d3.borrow_mut();
@@ -960,7 +1026,14 @@ fn gamma_test_body(
 
 /// `gamma_threshold_test`
 // C: pngvalid.c:gamma_threshold_test
-fn gamma_threshold_test(pm: &Pm, colour_type: u8, bit_depth: u8, interlace_type: i32, file_gamma: f64, screen_gamma: f64) {
+fn gamma_threshold_test(
+    pm: &Pm,
+    colour_type: u8,
+    bit_depth: u8,
+    interlace_type: i32,
+    file_gamma: f64,
+    screen_gamma: f64,
+) {
     let mut name = String::from("threshold ");
     name.push_str(&fmt_d(file_gamma, 3));
     name.push('/');
@@ -998,7 +1071,13 @@ fn perform_gamma_threshold_tests(pm: &Pm) {
             let m = pm.r();
             (m.test_lbg_gamma_threshold, m.test_trns)
         };
-        if !next_format(&mut colour_type, &mut bit_depth, &mut palette_number, lbg, trns) {
+        if !next_format(
+            &mut colour_type,
+            &mut bit_depth,
+            &mut palette_number,
+            lbg,
+            trns,
+        ) {
             break;
         }
         if palette_number < 2 {
@@ -1080,7 +1159,13 @@ fn perform_gamma_transform_tests(pm: &Pm) {
             let m = pm.r();
             (m.test_lbg_gamma_transform, m.test_trns)
         };
-        if !next_format(&mut colour_type, &mut bit_depth, &mut palette_number, lbg, trns) {
+        if !next_format(
+            &mut colour_type,
+            &mut bit_depth,
+            &mut palette_number,
+            lbg,
+            trns,
+        ) {
             break;
         }
         let n = pm.r().ngamma_tests;
@@ -1089,9 +1174,25 @@ fn perform_gamma_transform_tests(pm: &Pm) {
                 if i != j {
                     let (it, gi, gj, uip) = {
                         let m = pm.r();
-                        (m.interlace_type, m.gammas[i as usize], m.gammas[j as usize], m.use_input_precision)
+                        (
+                            m.interlace_type,
+                            m.gammas[i as usize],
+                            m.gammas[j as usize],
+                            m.use_input_precision,
+                        )
                     };
-                    gamma_transform_test(pm, colour_type, bit_depth, palette_number, it, 1.0 / gi, gj, 0, uip, false);
+                    gamma_transform_test(
+                        pm,
+                        colour_type,
+                        bit_depth,
+                        palette_number,
+                        it,
+                        1.0 / gi,
+                        gj,
+                        0,
+                        uip,
+                        false,
+                    );
                     if fail(pm) {
                         return;
                     }
@@ -1127,9 +1228,25 @@ fn perform_gamma_sbit_tests(pm: &Pm) {
                         if i != j {
                             let (it, gi, gj, uip) = {
                                 let m = pm.r();
-                                (m.interlace_type, m.gammas[i as usize], m.gammas[j as usize], m.use_input_precision_sbit)
+                                (
+                                    m.interlace_type,
+                                    m.gammas[i as usize],
+                                    m.gammas[j as usize],
+                                    m.use_input_precision_sbit,
+                                )
                             };
-                            gamma_transform_test(pm, colour_type, bit_depth, npalette, it, 1.0 / gi, gj, sbit, uip, false);
+                            gamma_transform_test(
+                                pm,
+                                colour_type,
+                                bit_depth,
+                                npalette,
+                                it,
+                                1.0 / gi,
+                                gj,
+                                sbit,
+                                uip,
+                                false,
+                            );
                             if fail(pm) {
                                 return;
                             }
@@ -1158,7 +1275,18 @@ fn perform_gamma_scale16_tests(pm: &Pm) {
                         let m = pm.r();
                         (m.interlace_type, m.use_input_precision_16to8)
                     };
-                    gamma_transform_test(pm, ct, 16, 0, it, 1.0 / gi, gj, PNG_MAX_GAMMA_8 as u8, uip, true);
+                    gamma_transform_test(
+                        pm,
+                        ct,
+                        16,
+                        0,
+                        it,
+                        1.0 / gi,
+                        gj,
+                        PNG_MAX_GAMMA_8 as u8,
+                        uip,
+                        true,
+                    );
                     if fail(pm) {
                         return;
                     }
@@ -1204,13 +1332,14 @@ fn gamma_composition_test(
         background.gray = (r >> 16) as u16;
 
         if expand_16
-            && (do_background == PNG_BACKGROUND_GAMMA_UNIQUE || do_background == PNG_BACKGROUND_GAMMA_FILE_V)
+            && (do_background == PNG_BACKGROUND_GAMMA_UNIQUE
+                || do_background == PNG_BACKGROUND_GAMMA_FILE_V)
             && (bg * screen_gamma - 1.0).abs() > PNG_GAMMA_THRESHOLD
         {
-            background.red = ((background.red >> 8) * 257) as u16;
-            background.green = ((background.green >> 8) * 257) as u16;
-            background.blue = ((background.blue >> 8) * 257) as u16;
-            background.gray = ((background.gray >> 8) * 257) as u16;
+            background.red = (background.red >> 8) * 257;
+            background.green = (background.green >> 8) * 257;
+            background.blue = (background.blue >> 8) * 257;
+            background.gray = (background.gray >> 8) * 257;
         }
     } else {
         let r = random_32();
@@ -1239,7 +1368,10 @@ fn gamma_composition_test(
     if do_background < ALPHA_MODE_OFFSET {
         name.push('(');
         if colour_type & PNG_COLOR_MASK_COLOR != 0 {
-            name.push_str(&format!("{},{},{}", background.red, background.green, background.blue));
+            name.push_str(&format!(
+                "{},{},{}",
+                background.red, background.green, background.blue
+            ));
         } else {
             name.push_str(&background.gray.to_string());
         }
@@ -1280,7 +1412,13 @@ fn perform_gamma_composition_tests(pm: &Pm, do_background: i32, expand_16: bool)
             let m = pm.r();
             (m.test_lbg_gamma_composition, m.test_trns)
         };
-        if !next_format(&mut colour_type, &mut bit_depth, &mut palette_number, lbg, trns) {
+        if !next_format(
+            &mut colour_type,
+            &mut bit_depth,
+            &mut palette_number,
+            lbg,
+            trns,
+        ) {
             break;
         }
         if (colour_type & PNG_COLOR_MASK_ALPHA) != 0 || (colour_type != 3 && palette_number != 0) {
@@ -1289,7 +1427,12 @@ fn perform_gamma_composition_tests(pm: &Pm, do_background: i32, expand_16: bool)
                 for j in 0..n {
                     let (it, gi, gj, uip) = {
                         let m = pm.r();
-                        (m.interlace_type, m.gammas[i as usize], m.gammas[j as usize], m.use_input_precision)
+                        (
+                            m.interlace_type,
+                            m.gammas[i as usize],
+                            m.gammas[j as usize],
+                            m.use_input_precision,
+                        )
                     };
                     gamma_composition_test(
                         pm,
@@ -1470,8 +1613,6 @@ pub fn perform_gamma_test(pm: &Pm, summary: bool) {
         if summary {
             summarize_gamma_errors(pm, Some("alpha mode"), true, false);
         }
-        if fail(pm) {
-            return;
-        }
+        if fail(pm) {}
     }
 }

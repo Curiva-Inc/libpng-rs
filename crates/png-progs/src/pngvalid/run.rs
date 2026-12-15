@@ -157,11 +157,13 @@ fn ref_pass_cols(width: u32, pass: i32) -> u32 {
 
 /// The png.h macros with C's wrapping unsigned arithmetic.
 fn m_pass_rows(height: u32, pass: u32) -> u32 {
-    height.wrapping_add((1u32 << png_pass_row_shift(pass)) - 1 - png_pass_start_row(pass)) >> png_pass_row_shift(pass)
+    height.wrapping_add((1u32 << png_pass_row_shift(pass)) - 1 - png_pass_start_row(pass))
+        >> png_pass_row_shift(pass)
 }
 
 fn m_pass_cols(width: u32, pass: u32) -> u32 {
-    width.wrapping_add((1u32 << png_pass_col_shift(pass)) - 1 - png_pass_start_col(pass)) >> png_pass_col_shift(pass)
+    width.wrapping_add((1u32 << png_pass_col_shift(pass)) - 1 - png_pass_start_col(pass))
+        >> png_pass_col_shift(pass)
 }
 
 fn fail99(what: &str, v: Option<u32>, pass: i32, m: u32, f: u32) -> ! {
@@ -248,9 +250,21 @@ macro_rules! enc {
     ($g:expr, [$rx:expr, $ry:expr, $rz:expr], [$gx:expr, $gy:expr, $gz:expr], [$bx:expr, $by:expr, $bz:expr]) => {
         ColorEncoding {
             gamma: $g,
-            red: CieColor { x: $rx, y: $ry, z: $rz },
-            green: CieColor { x: $gx, y: $gy, z: $gz },
-            blue: CieColor { x: $bx, y: $by, z: $bz },
+            red: CieColor {
+                x: $rx,
+                y: $ry,
+                z: $rz,
+            },
+            green: CieColor {
+                x: $gx,
+                y: $gy,
+                z: $gz,
+            },
+            blue: CieColor {
+                x: $bx,
+                y: $by,
+                z: $bz,
+            },
         }
     };
 }
@@ -336,7 +350,13 @@ pub fn main() -> i32 {
     let pm = Pm::new();
     {
         let mut m = pm.m();
-        let _ = store_ensure_image(&mut m.this, false, 2, TRANSFORM_ROWMAX, TRANSFORM_HEIGHTMAX as u32);
+        let _ = store_ensure_image(
+            &mut m.this,
+            false,
+            2,
+            TRANSFORM_ROWMAX,
+            TRANSFORM_HEIGHTMAX as u32,
+        );
         m.this.treat_warnings_as_errors = true;
         m.assume_16_bit_calculations = false;
         m.calculations_use_input_precision = true;
@@ -542,7 +562,11 @@ pub fn main() -> i32 {
             } else if rest == "on" {
                 PNG_OPTION_ON as u8
             } else {
-                err!("pngvalid: {}: {}: unknown setting (use 'on' or 'off')\n", a, rest);
+                err!(
+                    "pngvalid: {}: {}: unknown setting (use 'on' or 'off')\n",
+                    a,
+                    rest
+                );
                 exit(99);
             };
             m.this.options.push((option, setting));
@@ -603,7 +627,12 @@ pub fn main() -> i32 {
 
     let (test_standard, test_size, test_transform, ngamma_tests) = {
         let m = pm.r();
-        (m.test_standard, m.test_size, m.test_transform, m.ngamma_tests)
+        (
+            m.test_standard,
+            m.test_size,
+            m.test_transform,
+            m.ngamma_tests,
+        )
     };
     if test_standard {
         perform_interlace_macro_validation();
@@ -628,7 +657,11 @@ pub fn main() -> i32 {
     };
 
     if summary {
-        out!("{}: {} (floating point arithmetic)\n", if failed(&pm) { "FAIL" } else { "PASS" }, command);
+        out!(
+            "{}: {} (floating point arithmetic)\n",
+            if failed(&pm) { "FAIL" } else { "PASS" },
+            command
+        );
     }
 
     if memstats {
@@ -644,7 +677,12 @@ pub fn main() -> i32 {
     if failed(&pm) {
         let (verbose, error, ne, nw) = {
             let m = pm.r();
-            (m.this.verbose, m.this.error.clone(), m.this.nerrors, m.this.nwarnings)
+            (
+                m.this.verbose,
+                m.this.error.clone(),
+                m.this.nerrors,
+                m.this.nwarnings,
+            )
         };
         if !verbose {
             err!("pngvalid: {}\n", error);

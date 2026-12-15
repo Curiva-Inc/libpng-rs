@@ -63,7 +63,12 @@ pub fn make_standard_palette(ps: &mut Store, npalette: usize, do_trns: bool) -> 
     store_write_palette(ps, npalette)?;
     for i in 0..npalette {
         let v = values[i ^ selector[1] as usize];
-        ps.palette[i] = PalEntry { alpha: v[0], red: v[1], green: v[2], blue: v[3] };
+        ps.palette[i] = PalEntry {
+            alpha: v[0],
+            red: v[1],
+            green: v[2],
+            blue: v[3],
+        };
     }
     Ok(ps.palette.clone())
 }
@@ -80,9 +85,17 @@ pub fn init_standard_palette(
     let r = make_standard_palette(&mut pm.m().this, npalette, do_trns);
     let ppal = thr(pp, r)?;
     {
-        let mut palette = [Color { red: 42, green: 42, blue: 42 }; 256];
+        let mut palette = [Color {
+            red: 42,
+            green: 42,
+            blue: 42,
+        }; 256];
         for i in 0..npalette {
-            palette[i] = Color { red: ppal[i].red, green: ppal[i].green, blue: ppal[i].blue };
+            palette[i] = Color {
+                red: ppal[i].red,
+                green: ppal[i].green,
+                blue: ppal[i].blue,
+            };
         }
         pp.set_PLTE(pi, &palette, npalette as i32)?;
     }
@@ -205,12 +218,18 @@ pub fn standard_height(pp: &mut Png, id: u32) -> Result<u32> {
 pub fn standard_rowsize(pp: &mut Png, id: u32) -> Result<u32> {
     let mut width = standard_width(id);
     width *= bit_size(pp, col_from_id(id), depth_from_id(id))?;
-    Ok((width + 7) / 8)
+    Ok(width.div_ceil(8))
 }
 
 /// `transform_row`
 // C: pngvalid.c:transform_row
-pub fn transform_row(pp: &mut Png, buffer: &mut [u8], colour_type: u8, bit_depth: u8, y: u32) -> Result<()> {
+pub fn transform_row(
+    pp: &mut Png,
+    buffer: &mut [u8],
+    colour_type: u8,
+    bit_depth: u8,
+    y: u32,
+) -> Result<()> {
     let mut v: u32 = y << 7;
     let mut i = 0usize;
     match bit_size(pp, colour_type, bit_depth)? {
@@ -355,7 +374,15 @@ pub fn make_transform_image(
     name: &str,
 ) {
     let mut slot: Option<Wh> = None;
-    let _ = make_transform_image_body(pm, &mut slot, colour_type, bit_depth, palette_number, interlace_type, name);
+    let _ = make_transform_image_body(
+        pm,
+        &mut slot,
+        colour_type,
+        bit_depth,
+        palette_number,
+        interlace_type,
+        name,
+    );
     store_write_reset(pm, slot.take());
 }
 
@@ -419,7 +446,15 @@ fn make_transform_image_body(
     pp.set_text(pi, &[text_chunk(b"end marker", b"end")])?;
     pp.write_end(Some(pi))?;
 
-    let id = fileid(colour_type as u32, bit_depth as u32, palette_number, interlace_type as u32, 0, 0, 0);
+    let id = fileid(
+        colour_type as u32,
+        bit_depth as u32,
+        palette_number,
+        interlace_type as u32,
+        0,
+        0,
+        0,
+    );
     let r = store_storefile(&mut pm.m().this, id);
     thr(pp, r)?;
     Ok(())
@@ -432,13 +467,34 @@ pub fn make_transform_images(pm: &Pm) {
     let mut bit_depth = 0u8;
     let mut palette_number = 0u32;
     pm.m().this.set_test("make standard images");
-    while next_format(&mut colour_type, &mut bit_depth, &mut palette_number, true, true) {
+    while next_format(
+        &mut colour_type,
+        &mut bit_depth,
+        &mut palette_number,
+        true,
+        true,
+    ) {
         for interlace_type in PNG_INTERLACE_NONE..PNG_INTERLACE_LAST {
             let name = trunc(
-                standard_name(colour_type, bit_depth as i32, palette_number, interlace_type, 0, 0, 0),
+                standard_name(
+                    colour_type,
+                    bit_depth as i32,
+                    palette_number,
+                    interlace_type,
+                    0,
+                    0,
+                    0,
+                ),
                 FILE_NAME_SIZE,
             );
-            make_transform_image(pm, colour_type, bit_depth, palette_number, interlace_type, &name);
+            make_transform_image(
+                pm,
+                colour_type,
+                bit_depth,
+                palette_number,
+                interlace_type,
+                &name,
+            );
         }
     }
 }
@@ -473,7 +529,16 @@ pub fn make_size_image(
     do_interlace: i32,
 ) {
     let mut slot: Option<Wh> = None;
-    let _ = make_size_image_body(pm, &mut slot, colour_type, bit_depth, interlace_type, w, h, do_interlace);
+    let _ = make_size_image_body(
+        pm,
+        &mut slot,
+        colour_type,
+        bit_depth,
+        interlace_type,
+        w,
+        h,
+        do_interlace,
+    );
     store_write_reset(pm, slot.take());
 }
 
@@ -487,7 +552,15 @@ fn make_size_image_body(
     h: u32,
     do_interlace: i32,
 ) -> Result<()> {
-    let id = fileid(colour_type as u32, bit_depth as u32, 0, interlace_type as u32, w, h, do_interlace);
+    let id = fileid(
+        colour_type as u32,
+        bit_depth as u32,
+        0,
+        interlace_type as u32,
+        w,
+        h,
+        do_interlace,
+    );
     let name = trunc(standard_name_from_id(id), FILE_NAME_SIZE);
     *slot = Some(set_store_for_write(pm, &name)?);
     let Wh { pp, pi } = slot.as_mut().unwrap();
@@ -515,7 +588,7 @@ fn make_size_image_body(
     pp.write_info(pi)?;
 
     let pixel_size = bit_size(pp, colour_type, bit_depth)?;
-    if pp.get_rowbytes(pi) != ((w * pixel_size + 7) / 8) as usize {
+    if pp.get_rowbytes(pi) != (w * pixel_size).div_ceil(8) as usize {
         return Err(pp.error("size row size incorrect"));
     } else {
         let npasses = npasses_from_interlace_type(pp, interlace_type)?;
@@ -537,7 +610,14 @@ fn make_size_image_body(
                 if do_interlace != 0 && interlace_type == PNG_INTERLACE_ADAM7 {
                     if png_row_in_interlace_pass(y, pass as u32) && w_pass > 0 {
                         temp_row = [0xff; SIZE_ROWMAX];
-                        interlace_row(&mut temp_row, &image[y as usize], pixel_size, w, pass as u32, false);
+                        interlace_row(
+                            &mut temp_row,
+                            &image[y as usize],
+                            pixel_size,
+                            w,
+                            pass as u32,
+                            false,
+                        );
                         use_temp = true;
                     } else {
                         continue;
@@ -576,10 +656,42 @@ pub fn make_size(pm: &Pm, colour_type: u8, bdlo: i32, bdhi: i32) {
     while bdlo <= bdhi {
         for width in 1..=16u32 {
             for height in 1..=16u32 {
-                make_size_image(pm, colour_type, depth(bdlo), PNG_INTERLACE_NONE, width, height, 0);
-                make_size_image(pm, colour_type, depth(bdlo), PNG_INTERLACE_NONE, width, height, 1);
-                make_size_image(pm, colour_type, depth(bdlo), PNG_INTERLACE_ADAM7, width, height, 0);
-                make_size_image(pm, colour_type, depth(bdlo), PNG_INTERLACE_ADAM7, width, height, 1);
+                make_size_image(
+                    pm,
+                    colour_type,
+                    depth(bdlo),
+                    PNG_INTERLACE_NONE,
+                    width,
+                    height,
+                    0,
+                );
+                make_size_image(
+                    pm,
+                    colour_type,
+                    depth(bdlo),
+                    PNG_INTERLACE_NONE,
+                    width,
+                    height,
+                    1,
+                );
+                make_size_image(
+                    pm,
+                    colour_type,
+                    depth(bdlo),
+                    PNG_INTERLACE_ADAM7,
+                    width,
+                    height,
+                    0,
+                );
+                make_size_image(
+                    pm,
+                    colour_type,
+                    depth(bdlo),
+                    PNG_INTERLACE_ADAM7,
+                    width,
+                    height,
+                    1,
+                );
             }
         }
         bdlo += 1;
@@ -613,14 +725,30 @@ pub fn standard_row(pp: &mut Png, std: &mut [u8], id: u32, y: u32) -> Result<()>
 type ErrorFn = fn(&mut Png, &mut Info);
 
 fn sbit0_error_fn(pp: &mut Png, pi: &mut Info) {
-    let bad = Color8 { red: 0, green: 0, blue: 0, gray: 0, alpha: 0 };
+    let bad = Color8 {
+        red: 0,
+        green: 0,
+        blue: 0,
+        gray: 0,
+        alpha: 0,
+    };
     pp.set_sBIT(pi, &bad);
 }
 
 fn sbit_error_fn(pp: &mut Png, pi: &mut Info) {
-    let bit_depth = if pp.get_color_type(pi) as u32 == PNG_COLOR_TYPE_PALETTE as u32 { 8 } else { pp.get_bit_depth(pi) };
+    let bit_depth = if pp.get_color_type(pi) as u32 == PNG_COLOR_TYPE_PALETTE as u32 {
+        8
+    } else {
+        pp.get_bit_depth(pi)
+    };
     let v = bit_depth.wrapping_add(1);
-    let bad = Color8 { red: v, green: v, blue: v, gray: v, alpha: v };
+    let bad = Color8 {
+        red: v,
+        green: v,
+        blue: v,
+        gray: v,
+        alpha: v,
+    };
     pp.set_sBIT(pi, &bad);
 }
 
@@ -632,9 +760,24 @@ const ERROR_TEST: [(ErrorFn, &str, bool); 2] = [
 
 /// `make_error`
 // C: pngvalid.c:make_error
-pub fn make_error(pm: &Pm, colour_type: u8, bit_depth: u8, interlace_type: i32, test: usize, name: &str) {
+pub fn make_error(
+    pm: &Pm,
+    colour_type: u8,
+    bit_depth: u8,
+    interlace_type: i32,
+    test: usize,
+    name: &str,
+) {
     let mut slot: Option<Wh> = None;
-    let _ = make_error_body(pm, &mut slot, colour_type, bit_depth, interlace_type, test, name);
+    let _ = make_error_body(
+        pm,
+        &mut slot,
+        colour_type,
+        bit_depth,
+        interlace_type,
+        test,
+        name,
+    );
     store_write_reset(pm, slot.take());
 }
 
@@ -683,7 +826,10 @@ fn make_error_body(
             (m.this.expect_warning, m.this.saw_warning)
         };
         if ew && sw {
-            return Err(PngError { message: Vec::new(), longjmp_val: 1 });
+            return Err(PngError {
+                message: Vec::new(),
+                longjmp_val: 1,
+            });
         }
         let id = pid(pp);
         store_log(&mut pm.m().this, id, emsg, true);
@@ -727,7 +873,10 @@ pub fn make_errors(pm: &Pm, colour_type: u8, bdlo: i32, bdhi: i32) -> bool {
     let mut bdlo = bdlo;
     while bdlo <= bdhi {
         for interlace_type in PNG_INTERLACE_NONE..PNG_INTERLACE_LAST {
-            let name = trunc(standard_name(colour_type, 1 << bdlo, 0, interlace_type, 0, 0, 0), FILE_NAME_SIZE);
+            let name = trunc(
+                standard_name(colour_type, 1 << bdlo, 0, interlace_type, 0, 0, 0),
+                FILE_NAME_SIZE,
+            );
             for test in 0..ERROR_TEST.len() {
                 make_error(pm, colour_type, depth(bdlo), interlace_type, test, &name);
                 if fail(pm) {
@@ -756,9 +905,7 @@ pub fn perform_error_test(pm: &Pm) {
     if !make_errors(pm, 4, 3, WRITE_BDHI) {
         return;
     }
-    if !make_errors(pm, 6, 3, WRITE_BDHI) {
-        return;
-    }
+    if !make_errors(pm, 6, 3, WRITE_BDHI) {}
 }
 
 /// `perform_formatting_test`: validates the internal PNG formatting code through the RFC1123 support.
@@ -774,7 +921,14 @@ fn formatting_body(pm: &Pm, slot: &mut Option<Wh>) -> Result<()> {
     *slot = Some(set_store_for_write(pm, "libpng formatting test")?);
     let Wh { pp, .. } = slot.as_mut().unwrap();
 
-    let pt = Time { year: 2079, month: 8, day: 29, hour: 13, minute: 53, second: 60 };
+    let pt = Time {
+        year: 2079,
+        month: 8,
+        day: 29,
+        hour: 13,
+        minute: 53,
+        second: 60,
+    };
     let mut timestring = [0u8; 29];
     let result = if rs_libpng::png::convert_to_rfc1123_buffer(&mut timestring, &pt) {
         Some(crate::common::cstr_lossy(&timestring))
@@ -786,7 +940,10 @@ fn formatting_body(pm: &Pm, slot: &mut Option<Wh>) -> Result<()> {
         None => return Err(pp.error("png_convert_to_rfc1123 failed")),
     };
     if result != correct {
-        let msg = trunc(format!("png_convert_to_rfc1123({}) returned: '{}'", correct, result), 128);
+        let msg = trunc(
+            format!("png_convert_to_rfc1123({}) returned: '{}'", correct, result),
+            128,
+        );
         return Err(pp.error(msg));
     }
     Ok(())

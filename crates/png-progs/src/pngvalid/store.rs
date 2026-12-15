@@ -224,7 +224,12 @@ pub fn store_log(ps: &mut Store, pp: usize, message: &str, is_error: bool) {
         ps.error = store_message(ps, pp, 256, message);
     }
     if ps.verbose {
-        store_verbose(ps, pp, if is_error { "error: " } else { "warning: " }, message);
+        store_verbose(
+            ps,
+            pp,
+            if is_error { "error: " } else { "warning: " },
+            message,
+        );
     }
 }
 
@@ -232,7 +237,10 @@ pub fn store_log(ps: &mut Store, pp: usize, message: &str, is_error: bool) {
 // C: pngvalid.c:internal_error
 pub fn internal_error(pm: &Pm, message: &str) -> PngError {
     store_log(&mut pm.m().this, 0, message, true);
-    PngError { message: message.as_bytes().to_vec(), longjmp_val: 1 }
+    PngError {
+        message: message.as_bytes().to_vec(),
+        longjmp_val: 1,
+    }
 }
 
 /// `store_error` callback
@@ -292,7 +300,13 @@ pub fn store_image_free(ps: &mut Store, have_pp: bool) -> R<()> {
 
 /// `store_ensure_image`
 // C: pngvalid.c:store_ensure_image
-pub fn store_ensure_image(ps: &mut Store, have_pp: bool, n_images: i32, cb_row: usize, c_rows: u32) -> R<()> {
+pub fn store_ensure_image(
+    ps: &mut Store,
+    have_pp: bool,
+    n_images: i32,
+    cb_row: usize,
+    c_rows: u32,
+) -> R<()> {
     let cb = n_images as usize * c_rows as usize * (cb_row + 5);
     if ps.cb_image < cb {
         store_image_free(ps, have_pp)?;
@@ -340,7 +354,10 @@ pub fn store_image_check(ps: &Store, i_image: usize) -> R<()> {
         if ps.image[image - 2] != 190 || ps.image[image - 1] != 239 {
             return Err("row start overwritten".into());
         }
-        if ps.image[image + cb_row] != 222 || ps.image[image + cb_row + 1] != 173 || ps.image[image + cb_row + 2] != 17 {
+        if ps.image[image + cb_row] != 222
+            || ps.image[image + cb_row + 1] != 173
+            || ps.image[image + cb_row + 2] != 17
+        {
             return Err("row end overwritten".into());
         }
         image += cb_row + 5;
@@ -512,7 +529,9 @@ pub fn store_read_chunk(ps: &mut Store, pb: &mut [u8], max: usize, min: usize) -
                             }
                         } else {
                             idat_len = random_u32();
-                            idat_len &= (1u32.wrapping_shl(1 + random as u32 % ps.idat_bits.max(1))).wrapping_sub(1);
+                            idat_len &= (1u32
+                                .wrapping_shl(1 + random as u32 % ps.idat_bits.max(1)))
+                            .wrapping_sub(1);
                             if idat_len > idat_size {
                                 idat_len = idat_size;
                             }
@@ -524,7 +543,11 @@ pub fn store_read_chunk(ps: &mut Store, pb: &mut [u8], max: usize, min: usize) -
 
                     if idat_pos < 8 {
                         loop {
-                            let mut b = if idat_pos < 4 { idat_len.wrapping_sub(12) } else { CHUNK_IDAT };
+                            let mut b = if idat_pos < 4 {
+                                idat_len.wrapping_sub(12)
+                            } else {
+                                CHUNK_IDAT
+                            };
                             let shift = 3 & idat_pos;
                             idat_pos += 1;
                             if shift < 3 {
@@ -591,7 +614,11 @@ pub fn store_read_chunk(ps: &mut Store, pb: &mut [u8], max: usize, min: usize) -
                     }
                     if chunkpos < 8 {
                         loop {
-                            let mut b = if chunkpos < 4 { chunklen.wrapping_sub(12) } else { chunktype };
+                            let mut b = if chunkpos < 4 {
+                                chunklen.wrapping_sub(12)
+                            } else {
+                                chunktype
+                            };
                             let shift = 3 & chunkpos;
                             chunkpos += 1;
                             if shift < 3 {
@@ -613,7 +640,10 @@ pub fn store_read_chunk(ps: &mut Store, pb: &mut [u8], max: usize, min: usize) -
                         p += avail;
                         st -= avail;
                         chunkpos += avail as u32;
-                        if chunkpos >= chunklen && max - st >= min && store_read_buffer_avail(ps) == 0 {
+                        if chunkpos >= chunklen
+                            && max - st >= min
+                            && store_read_buffer_avail(ps) == 0
+                        {
                             brk = true;
                         }
                     }
@@ -748,7 +778,10 @@ pub fn set_store_for_write(pm: &Pm, name: &str) -> Result<Wh> {
         let mut m = pm.m();
         if m.this.pwrite != 0 {
             store_log(&mut m.this, 0, "write store already in use", true);
-            return Err(PngError { message: b"write store already in use".to_vec(), longjmp_val: 1 });
+            return Err(PngError {
+                message: b"write store already in use".to_vec(),
+                longjmp_val: 1,
+            });
         }
     }
     store_write_reset(pm, None);
@@ -758,8 +791,12 @@ pub fn set_store_for_write(pm: &Pm, name: &str) -> Result<Wh> {
     let mut pp = Png::create_write_struct(
         PNG_LIBPNG_VER_STRING,
         0,
-        Some(Box::new(move |p: &mut Png, m: &[u8]| store_error(&pme, p, m))),
-        Some(Box::new(move |p: &mut Png, m: &[u8]| store_warning(&pmw, p, m))),
+        Some(Box::new(move |p: &mut Png, m: &[u8]| {
+            store_error(&pme, p, m)
+        })),
+        Some(Box::new(move |p: &mut Png, m: &[u8]| {
+            store_warning(&pmw, p, m)
+        })),
     )
     .ok_or_else(|| internal_error(pm, "png_create_write_struct returned NULL (unexpected)"))?;
     pm.m().this.pwrite = pid(&pp);
@@ -782,7 +819,9 @@ pub fn set_store_for_write(pm: &Pm, name: &str) -> Result<Wh> {
         }
     }
 
-    let pi = pp.create_info_struct().ok_or_else(|| pp.error("png_create_info_struct failed"))?;
+    let pi = pp
+        .create_info_struct()
+        .ok_or_else(|| pp.error("png_create_info_struct failed"))?;
     Ok(Wh { pp, pi })
 }
 
@@ -804,7 +843,10 @@ pub fn store_read_set(ps: &mut Store, id: u32) -> R<()> {
             return Ok(());
         }
     }
-    let msg = trunc(format!("{}: file not found", standard_name_from_id(id)), FILE_NAME_SIZE + 64);
+    let msg = trunc(
+        format!("{}: file not found", standard_name_from_id(id)),
+        FILE_NAME_SIZE + 64,
+    );
     Err(msg)
 }
 
@@ -817,7 +859,10 @@ pub fn set_store_for_read(pm: &Pm, id: u32, name: &str, modifier_read: bool) -> 
         let msg = "read store already in use";
         let p = pm.r().this.pread;
         store_log(&mut pm.m().this, p, msg, true);
-        return Err(PngError { message: msg.as_bytes().to_vec(), longjmp_val: 1 });
+        return Err(PngError {
+            message: msg.as_bytes().to_vec(),
+            longjmp_val: 1,
+        });
     }
     store_read_reset(pm, None);
 
@@ -825,8 +870,12 @@ pub fn set_store_for_read(pm: &Pm, id: u32, name: &str, modifier_read: bool) -> 
     let mut pp = Png::create_read_struct(
         PNG_LIBPNG_VER_STRING,
         0,
-        Some(Box::new(move |p: &mut Png, m: &[u8]| store_error(&pme, p, m))),
-        Some(Box::new(move |p: &mut Png, m: &[u8]| store_warning(&pmw, p, m))),
+        Some(Box::new(move |p: &mut Png, m: &[u8]| {
+            store_error(&pme, p, m)
+        })),
+        Some(Box::new(move |p: &mut Png, m: &[u8]| {
+            store_warning(&pmw, p, m)
+        })),
     )
     .ok_or_else(|| internal_error(pm, "png_create_read_struct returned NULL (unexpected)"))?;
     pm.m().this.pread = pid(&pp);
@@ -878,7 +927,9 @@ pub fn set_store_for_read(pm: &Pm, id: u32, name: &str, modifier_read: bool) -> 
     let r = store_read_set(&mut pm.m().this, id);
     thr(&mut pp, r)?;
 
-    let pi = pp.create_info_struct().ok_or_else(|| pp.error("png_create_info_struct failed"))?;
+    let pi = pp
+        .create_info_struct()
+        .ok_or_else(|| pp.error("png_create_info_struct failed"))?;
     Ok(Rh { pp, pi })
 }
 

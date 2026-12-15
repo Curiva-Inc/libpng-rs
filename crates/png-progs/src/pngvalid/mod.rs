@@ -14,7 +14,16 @@
 //! counterpart, so the memory pool's leak/overwrite checks and statistics are not modelled; (2) png_store's chain of
 //! 500-byte buffers is one flat `Vec<u8>` (the read/write chunking logic is unchanged); (3) the image buffer's guard
 //! bytes are kept but cannot be overwritten (libpng gets bounds-checked slices).
-// C: contrib/libtests/pngvalid.c
+#![allow(
+    clippy::needless_range_loop,
+    clippy::neg_cmp_op_on_partial_ord,
+    clippy::too_many_arguments,
+    clippy::if_same_then_else,
+    clippy::manual_strip,
+    clippy::manual_clamp,
+    clippy::unnecessary_unwrap
+)] // lint allowances: faithful, line-for-line port of the C control flow and float comparisons (NaN semantics)
+   // C: contrib/libtests/pngvalid.c
 
 pub mod gamma;
 pub mod images;
@@ -25,9 +34,9 @@ pub mod store;
 pub mod transform;
 
 pub use modifier::*;
+pub use rs_libpng::png::PNG_LIBPNG_VER_STRING;
 pub use rs_libpng::*;
 pub use store::*;
-pub use rs_libpng::png::PNG_LIBPNG_VER_STRING;
 
 use std::cell::Cell;
 
@@ -76,10 +85,18 @@ pub fn trunc(mut s: String, bufsize: usize) -> String {
 /// `safecatd`: `%.*f`
 pub fn fmt_d(d: f64, precision: usize) -> String {
     if d.is_nan() {
-        return if d.is_sign_negative() { "-nan".to_string() } else { "nan".to_string() };
+        return if d.is_sign_negative() {
+            "-nan".to_string()
+        } else {
+            "nan".to_string()
+        };
     }
     if d.is_infinite() {
-        return if d < 0.0 { "-inf".to_string() } else { "inf".to_string() };
+        return if d < 0.0 {
+            "-inf".to_string()
+        } else {
+            "inf".to_string()
+        };
     }
     format!("{:.*}", precision, d)
 }
@@ -87,14 +104,26 @@ pub fn fmt_d(d: f64, precision: usize) -> String {
 /// C `printf("%.*g", precision, d)`.
 pub fn fmt_g(d: f64, precision: usize) -> String {
     if d.is_nan() {
-        return if d.is_sign_negative() { "-nan".to_string() } else { "nan".to_string() };
+        return if d.is_sign_negative() {
+            "-nan".to_string()
+        } else {
+            "nan".to_string()
+        };
     }
     if d.is_infinite() {
-        return if d < 0.0 { "-inf".to_string() } else { "inf".to_string() };
+        return if d < 0.0 {
+            "-inf".to_string()
+        } else {
+            "inf".to_string()
+        };
     }
     let p = if precision == 0 { 1 } else { precision };
     if d == 0.0 {
-        return if d.is_sign_negative() { "-0".to_string() } else { "0".to_string() };
+        return if d.is_sign_negative() {
+            "-0".to_string()
+        } else {
+            "0".to_string()
+        };
     }
     // The exponent X of the %e conversion with precision P-1 (after rounding).
     let e = format!("{:.*e}", p - 1, d);
@@ -228,7 +257,15 @@ pub fn palette_seed_bytes(out: &mut [u8]) {
 }
 
 /// `FILEID`
-pub fn fileid(col: u32, depth: u32, palette: u32, interlace: u32, width: u32, height: u32, do_interlace: i32) -> u32 {
+pub fn fileid(
+    col: u32,
+    depth: u32,
+    palette: u32,
+    interlace: u32,
+    width: u32,
+    height: u32,
+    do_interlace: i32,
+) -> u32 {
     col.wrapping_add(depth << 3)
         .wrapping_add(palette << 8)
         .wrapping_add(interlace << 13)
@@ -406,7 +443,11 @@ pub fn sample(
     if bit_depth == 8 {
         return result;
     } else if bit_depth > 8 {
-        return if swap16 { ((row[at + 1] as u32) << 8) + result } else { (result << 8) + row[at + 1] as u32 };
+        return if swap16 {
+            ((row[at + 1] as u32) << 8) + result
+        } else {
+            (result << 8) + row[at + 1] as u32
+        };
     }
     let mut bit_index = bit_index & 7;
     if !littleendian {
@@ -429,7 +470,11 @@ pub fn pixel_copy(
     let mut from_index = from_index * pixel_size;
     if pixel_size < 8 {
         let dest_mask: u32 = ((1u32 << pixel_size) - 1)
-            << (if littleendian { to_index & 7 } else { 8 - pixel_size - (to_index & 7) });
+            << (if littleendian {
+                to_index & 7
+            } else {
+                8 - pixel_size - (to_index & 7)
+            });
         let dest_byte: u32 = to[(to_index >> 3) as usize] as u32 & !dest_mask;
         let mut source_byte: u32 = from[(from_index >> 3) as usize] as u32;
         from_index &= 7;
@@ -458,7 +503,13 @@ pub fn pixel_copy(
 }
 
 /// `pixel_copy` within one buffer (`memmove` semantics).
-pub fn pixel_copy_same(buf: &mut [u8], to_index: u32, from_index: u32, pixel_size: u32, littleendian: bool) {
+pub fn pixel_copy_same(
+    buf: &mut [u8],
+    to_index: u32,
+    from_index: u32,
+    pixel_size: u32,
+    littleendian: bool,
+) {
     let copy = buf.to_vec();
     pixel_copy(buf, to_index, &copy, from_index, pixel_size, littleendian);
 }
@@ -469,7 +520,11 @@ pub fn row_copy(to: &mut [u8], from: &[u8], bit_width: u32, littleendian: bool) 
     let n = (bit_width >> 3) as usize;
     to[..n].copy_from_slice(&from[..n]);
     if bit_width & 7 != 0 {
-        let mask: u32 = if littleendian { 0xffu32 << (bit_width & 7) } else { 0xff >> (bit_width & 7) };
+        let mask: u32 = if littleendian {
+            0xffu32 << (bit_width & 7)
+        } else {
+            0xff >> (bit_width & 7)
+        };
         to[n] = ((to[n] as u32 & mask) | (from[n] as u32 & !mask)) as u8;
     }
 }
@@ -490,7 +545,14 @@ pub fn pixel_cmp(pa: &[u8], pb: &[u8], bit_width: u32) -> u32 {
 
 /// `interlace_row`: interlace one row for pass `pass` (`buffer` may be `image_row`).
 // C: pngvalid.c:interlace_row
-pub fn interlace_row(buffer: &mut [u8], image_row: &[u8], pixel_size: u32, w: u32, pass: u32, littleendian: bool) {
+pub fn interlace_row(
+    buffer: &mut [u8],
+    image_row: &[u8],
+    pixel_size: u32,
+    w: u32,
+    pass: u32,
+    littleendian: bool,
+) {
     let mut xin = png_pass_start_col(pass);
     let xstep = 1u32 << png_pass_col_shift(pass);
     let mut xout = 0;
@@ -502,14 +564,27 @@ pub fn interlace_row(buffer: &mut [u8], image_row: &[u8], pixel_size: u32, w: u3
 }
 
 /// `interlace_row` with `buffer == imageRow`.
-pub fn interlace_row_same(buffer: &mut [u8], pixel_size: u32, w: u32, pass: u32, littleendian: bool) {
+pub fn interlace_row_same(
+    buffer: &mut [u8],
+    pixel_size: u32,
+    w: u32,
+    pass: u32,
+    littleendian: bool,
+) {
     let copy = buffer.to_vec();
     interlace_row(buffer, &copy, pixel_size, w, pass, littleendian);
 }
 
 /// `deinterlace_row`
 // C: pngvalid.c:deinterlace_row
-pub fn deinterlace_row(buffer: &mut [u8], row: &[u8], pixel_size: u32, w: u32, pass: u32, littleendian: bool) {
+pub fn deinterlace_row(
+    buffer: &mut [u8],
+    row: &[u8],
+    pixel_size: u32,
+    w: u32,
+    pass: u32,
+    littleendian: bool,
+) {
     let mut xout = png_pass_start_col(pass);
     let xstep = 1u32 << png_pass_col_shift(pass);
     let mut xin = 0;
