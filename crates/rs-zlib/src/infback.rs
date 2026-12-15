@@ -125,6 +125,16 @@ impl InflateBack {
         self.run(&mut src, out_fn)
     }
 
+    /// C: `strm->msg` after a Z_DATA_ERROR of `inflate_back` (added by the zlib-capi worker, needed for the C ABI)
+    pub fn msg(&self) -> Option<String> {
+        self.st.msg.map(|s| s.to_string())
+    }
+
+    /// C: infback.c:inflateBackEnd (added by the zlib-capi worker, needed for the C ABI)
+    pub fn end(self) -> i32 {
+        Z_OK
+    }
+
     // C: infback.c:inflateBack (body)
     fn run<S: BackIn, O: FnMut(&[u8]) -> i32>(&mut self, src: &mut S, mut out_fn: O) -> BackResult {
         let st = &mut self.st;

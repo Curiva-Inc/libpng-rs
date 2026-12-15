@@ -5,6 +5,10 @@
  * the stream's input buffer); everything before (state checks, gz_init, seek handling, buffer selection) and after
  * (length check, buffer/position update, flushing the first half) is done by the Rust functions below, which are a
  * faithful port of the rest of gzvprintf().
+ *
+ * The shim's functions are named zcapi_gzprintf / zcapi_gzvprintf; the exported zlib names `gzprintf` / `gzvprintf` are
+ * Rust `#[naked]` tail-call trampolines in src/gz.rs (a Rust cdylib only exports symbols Rust itself defines, and the
+ * trampoline forwards the argument registers/stack untouched, which is exactly what a C-variadic call needs).
  */
 #include <stdarg.h>
 #include <stdio.h>
@@ -16,7 +20,7 @@ typedef struct gzFile_s *gzFile;
 extern int zcapi_gzprintf_begin(gzFile file, char **next, unsigned *size, int *ret);
 extern int zcapi_gzprintf_end(gzFile file, char *next, unsigned size, int len);
 
-int gzvprintf(gzFile file, const char *format, va_list va) {
+int zcapi_gzvprintf(gzFile file, const char *format, va_list va) {
     char *next;
     unsigned size;
     int ret, len;
@@ -27,12 +31,12 @@ int gzvprintf(gzFile file, const char *format, va_list va) {
     return zcapi_gzprintf_end(file, next, size, len);
 }
 
-int gzprintf(gzFile file, const char *format, ...) {
+int zcapi_gzprintf(gzFile file, const char *format, ...) {
     va_list va;
     int ret;
 
     va_start(va, format);
-    ret = gzvprintf(file, format, va);
+    ret = zcapi_gzvprintf(file, format, va);
     va_end(va);
     return ret;
 }

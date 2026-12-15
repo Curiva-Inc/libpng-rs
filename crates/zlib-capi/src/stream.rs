@@ -714,15 +714,15 @@ pub unsafe extern "C" fn inflateGetHeader(strm: *mut z_stream, head: *mut gz_hea
     })
 }
 
-/// C: `inflateUndermine`. zlib 1.3.1 is built without `INFLATE_ALLOW_INVALID_DISTANCE_TOOFAR_ARRR`, in which case
-/// it only resets `sane` and reports `Z_DATA_ERROR`.
+/// C: `inflateUndermine` (returns `Z_DATA_ERROR` like zlib 1.3.1 built without
+/// `INFLATE_ALLOW_INVALID_DISTANCE_TOOFAR_ARRR`; see `Inflater::undermine`)
 #[no_mangle]
-pub unsafe extern "C" fn inflateUndermine(strm: *mut z_stream, _subvert: c_int) -> c_int {
+pub unsafe extern "C" fn inflateUndermine(strm: *mut z_stream, subvert: c_int) -> c_int {
     guard(Z_STREAM_ERROR, || {
-        if istate(strm).is_none() {
+        let Some(st) = istate(strm) else {
             return Z_STREAM_ERROR;
-        }
-        Z_DATA_ERROR
+        };
+        st.i.undermine(subvert)
     })
 }
 

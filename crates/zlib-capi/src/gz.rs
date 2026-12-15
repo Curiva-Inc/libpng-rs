@@ -1003,7 +1003,7 @@ pub unsafe extern "C" fn gzgets(file: gzFile, buf: *mut c_char, len: c_int) -> *
         let str_ = buf;
         let mut buf = buf;
         let mut left = (len as c_uint) - 1;
-        let mut eol: *const c_void = null();
+        let mut eol: *const c_void;
         if left != 0 {
             loop {
                 // assure that something is in the output buffer
@@ -1441,6 +1441,34 @@ pub unsafe extern "C" fn gzputs(file: gzFile, s: *const c_char) -> c_int {
             len as c_int
         }
     })
+}
+
+// The C shim (csrc/gzprintf.c) defines the C-variadic functions; `gzprintf` / `gzvprintf` are exported from Rust as
+// naked tail-call trampolines so that they appear in the cdylib's export list and the call (argument registers,
+// stack arguments, %al on x86_64, the va_list) reaches the shim unchanged.
+extern "C" {
+    fn zcapi_gzprintf();
+    fn zcapi_gzvprintf();
+}
+
+/// C: gzwrite.c:gzprintf (C-variadic; implemented by the C shim)
+#[no_mangle]
+#[unsafe(naked)]
+pub unsafe extern "C" fn gzprintf() {
+    #[cfg(target_arch = "aarch64")]
+    core::arch::naked_asm!("b {f}", f = sym zcapi_gzprintf);
+    #[cfg(target_arch = "x86_64")]
+    core::arch::naked_asm!("jmp {f}@PLT", f = sym zcapi_gzprintf);
+}
+
+/// C: gzwrite.c:gzvprintf (takes a `va_list`; implemented by the C shim)
+#[no_mangle]
+#[unsafe(naked)]
+pub unsafe extern "C" fn gzvprintf() {
+    #[cfg(target_arch = "aarch64")]
+    core::arch::naked_asm!("b {f}", f = sym zcapi_gzvprintf);
+    #[cfg(target_arch = "x86_64")]
+    core::arch::naked_asm!("jmp {f}@PLT", f = sym zcapi_gzvprintf);
 }
 
 /// First half of gzwrite.c:gzvprintf() (everything before the `vsnprintf` into the input buffer). Returns 1 to
