@@ -9,6 +9,12 @@
 //! during initialization / for a single command line test); here the handler returns `Some(1)` (the "longjmp") and the
 //! resulting `Err` is propagated to `perform_one_test_safe`, which plays the role of the `setjmp`.
 // C: contrib/libtests/pngunknown.c
+#![allow(
+    clippy::unnecessary_cast,
+    clippy::needless_range_loop,
+    clippy::field_reassign_with_default,
+    clippy::needless_late_init
+)] // mirrors the C
 
 use png_progs::common::{self, cstr_lossy};
 use png_progs::{err, out};
@@ -39,7 +45,13 @@ struct ChunkInfo {
 fn ci(name: &str, flag: u32, unknown: bool, all: bool) -> ChunkInfo {
     let mut n = [0u8; 4];
     n.copy_from_slice(name.as_bytes());
-    ChunkInfo { name: n, flag, unknown, all, keep: 0 }
+    ChunkInfo {
+        name: n,
+        flag,
+        unknown,
+        all,
+        keep: 0,
+    }
 }
 
 /// C: pngunknown.c:chunk_info (all PNG_READ_xxx_SUPPORTED are defined in the default configuration)
@@ -102,9 +114,8 @@ struct Display {
     after_idat: u32,
     error_count: i32,
     warning_count: i32,
-    keep: i32, // the default value
-    program: String,
-    file: String,
+    keep: i32,    // the default value
+    file: String, // (the C `program` field is only read in main, where argv[0] is still at hand)
     test: TestName,
 }
 
@@ -119,7 +130,6 @@ fn init_display(program: &str) -> Dp {
         error_count: 0,
         warning_count: 0,
         keep: 0,
-        program: program.to_string(),
         file: program.to_string(),
         test: TestName::Init,
     }))
@@ -206,7 +216,12 @@ fn get_valid(d: &Dp, png: &Png, info: &Info) -> Result<u32> {
             1 | 2 => flags |= PNG_INFO_ITXT,
             c => {
                 let dd = d.borrow();
-                err!("{}({}): unknown text compression {}\n", dd.file, dd.test.text(), c);
+                err!(
+                    "{}({}): unknown text compression {}\n",
+                    dd.file,
+                    dd.test.text(),
+                    c
+                );
                 drop(dd);
                 return Err(display_exit(d));
             }
@@ -281,7 +296,10 @@ fn make_read_callback(d: &Dp) -> UserChunkFn {
         } else {
             let (k, unknown) = {
                 let dd = d.borrow();
-                (dd.chunk_info[chunk as usize].keep, dd.chunk_info[chunk as usize].unknown)
+                (
+                    dd.chunk_info[chunk as usize].keep,
+                    dd.chunk_info[chunk as usize].unknown,
+                )
             };
             if k == PNG_HANDLE_CHUNK_AS_DEFAULT {
                 // See the comments in png.h - use the default for unknown chunks, do not keep known chunks.
@@ -298,12 +316,21 @@ fn make_read_callback(d: &Dp) -> UserChunkFn {
         let discard: i32;
         match keep {
             PNG_HANDLE_CHUNK_AS_DEFAULT | PNG_HANDLE_CHUNK_NEVER => discard = 1, // handled; discard
-            PNG_HANDLE_CHUNK_IF_SAFE | PNG_HANDLE_CHUNK_ALWAYS => discard = 0,   // not handled; keep
+            PNG_HANDLE_CHUNK_IF_SAFE | PNG_HANDLE_CHUNK_ALWAYS => discard = 0, // not handled; keep
             _ => {
                 {
                     let dd = d.borrow();
-                    let k = if chunk >= 0 { dd.chunk_info[chunk as usize].keep } else { 0 };
-                    err!("{}({}): {}: unrecognized chunk option\n", dd.file, dd.test.text(), k);
+                    let k = if chunk >= 0 {
+                        dd.chunk_info[chunk as usize].keep
+                    } else {
+                        0
+                    };
+                    err!(
+                        "{}({}): {}: unrecognized chunk option\n",
+                        dd.file,
+                        dd.test.text(),
+                        k
+                    );
                 }
                 return Err(display_exit(d));
             }
@@ -343,7 +370,13 @@ impl Read for SharedReader {
 
 /// `check`: read the file with the handling selected by `argv`; fills `flags[0..4]` and returns `d->keep`.
 // C: pngunknown.c:check
-fn check(fp: &Rc<Vec<u8>>, argv: &[&str], flags: &mut [u32; 4], d: &Dp, set_callback: bool) -> Result<i32> {
+fn check(
+    fp: &Rc<Vec<u8>>,
+    argv: &[&str],
+    flags: &mut [u32; 4],
+    d: &Dp,
+    set_callback: bool,
+) -> Result<i32> {
     {
         let mut dd = d.borrow_mut();
         dd.keep = PNG_HANDLE_CHUNK_AS_DEFAULT;
@@ -356,7 +389,12 @@ fn check(fp: &Rc<Vec<u8>>, argv: &[&str], flags: &mut [u32; 4], d: &Dp, set_call
     let error: ErrorFn = Box::new(move |_png: &mut Png, message: &[u8]| -> Option<i32> {
         {
             let dd = de.borrow();
-            err!("{}({}): libpng error: {}\n", dd.file, dd.test.text(), String::from_utf8_lossy(message));
+            err!(
+                "{}({}): libpng error: {}\n",
+                dd.file,
+                dd.test.text(),
+                String::from_utf8_lossy(message)
+            );
         }
         display_exit(&de);
         Some(1)
@@ -364,22 +402,32 @@ fn check(fp: &Rc<Vec<u8>>, argv: &[&str], flags: &mut [u32; 4], d: &Dp, set_call
     let dw = Rc::clone(d);
     let warning: WarnFn = Box::new(move |_png: &mut Png, message: &[u8]| -> Option<i32> {
         let mut dd = dw.borrow_mut();
-        err!("{}({}): libpng warning: {}\n", dd.file, dd.test.text(), String::from_utf8_lossy(message));
+        err!(
+            "{}({}): libpng warning: {}\n",
+            dd.file,
+            dd.test.text(),
+            String::from_utf8_lossy(message)
+        );
         dd.warning_count += 1;
         None
     });
 
     // Some of these errors are permanently fatal and cause an exit here, others are per-test and cause an error
     // return.
-    let mut png = match Png::create_read_struct(PNG_LIBPNG_VER_STRING, 0, Some(error), Some(warning)) {
-        Some(p) => p,
-        None => {
-            let dd = d.borrow();
-            err!("{}({}): could not allocate png struct\n", dd.file, dd.test.text());
-            // Terminate here, this error is not test specific.
-            common::exit(1);
-        }
-    };
+    let mut png =
+        match Png::create_read_struct(PNG_LIBPNG_VER_STRING, 0, Some(error), Some(warning)) {
+            Some(p) => p,
+            None => {
+                let dd = d.borrow();
+                err!(
+                    "{}({}): could not allocate png struct\n",
+                    dd.file,
+                    dd.test.text()
+                );
+                // Terminate here, this error is not test specific.
+                common::exit(1);
+            }
+        };
 
     let info = png.create_info_struct();
     let end = png.create_info_struct();
@@ -387,12 +435,19 @@ fn check(fp: &Rc<Vec<u8>>, argv: &[&str], flags: &mut [u32; 4], d: &Dp, set_call
         (Some(i), Some(e)) => (i, e),
         _ => {
             let dd = d.borrow();
-            err!("{}({}): could not allocate png info\n", dd.file, dd.test.text());
+            err!(
+                "{}({}): could not allocate png info\n",
+                dd.file,
+                dd.test.text()
+            );
             common::exit(1);
         }
     };
 
-    png.init_io_read(Box::new(SharedReader { data: Rc::clone(fp), pos: 0 }));
+    png.init_io_read(Box::new(SharedReader {
+        data: Rc::clone(fp),
+        pos: 0,
+    }));
 
     // This is only done if requested by the caller; it interferes with the standard store/save mechanism.
     if set_callback {
@@ -414,7 +469,12 @@ fn check(fp: &Rc<Vec<u8>>, argv: &[&str], flags: &mut [u32; 4], d: &Dp, set_call
                 _ => {
                     {
                         let dd = d.borrow();
-                        err!("{}({}): {}: unrecognized chunk option\n", dd.file, dd.test.text(), arg);
+                        err!(
+                            "{}({}): {}: unrecognized chunk option\n",
+                            dd.file,
+                            dd.test.text(),
+                            arg
+                        );
                     }
                     return Err(display_exit(d));
                 }
@@ -460,7 +520,12 @@ fn check(fp: &Rc<Vec<u8>>, argv: &[&str], flags: &mut [u32; 4], d: &Dp, set_call
 
         {
             let dd = d.borrow();
-            err!("{}({}): {}: unrecognized chunk argument\n", dd.file, dd.test.text(), arg);
+            err!(
+                "{}({}): {}: unrecognized chunk argument\n",
+                dd.file,
+                dd.test.text(),
+                arg
+            );
         }
         return Err(display_exit(d));
     }
@@ -533,7 +598,13 @@ fn check_error(d: &Dp, flags: u32, message: &str) {
         let mut dd = d.borrow_mut();
         let i = find_by_flag(&dd, flag);
 
-        err!("{}({}): chunk {}: {}\n", dd.file, dd.test.text(), String::from_utf8_lossy(&dd.chunk_info[i].name), message);
+        err!(
+            "{}({}): chunk {}: {}\n",
+            dd.file,
+            dd.test.text(),
+            String::from_utf8_lossy(&dd.chunk_info[i].name),
+            message
+        );
         dd.error_count += 1;
 
         flags &= !flag;
@@ -541,14 +612,27 @@ fn check_error(d: &Dp, flags: u32, message: &str) {
 }
 
 // C: pngunknown.c:check_handling
-fn check_handling(d: &Dp, def: i32, chunks: u32, known: u32, unknown: u32, position: &str, set_callback: bool) {
+fn check_handling(
+    d: &Dp,
+    def: i32,
+    chunks: u32,
+    known: u32,
+    unknown: u32,
+    position: &str,
+    set_callback: bool,
+) {
     let mut chunks = chunks;
     while chunks != 0 {
         let flag = chunks & (chunks as i32).wrapping_neg() as u32;
         let (i, mut keep, is_unknown, name) = {
             let dd = d.borrow();
             let i = find_by_flag(&dd, flag);
-            (i, dd.chunk_info[i].keep, dd.chunk_info[i].unknown, dd.chunk_info[i].name)
+            (
+                i,
+                dd.chunk_info[i].keep,
+                dd.chunk_info[i].unknown,
+                dd.chunk_info[i].name,
+            )
         };
         let typ: &str;
         let mut errorx: Option<&str> = None;
@@ -606,7 +690,9 @@ fn check_handling(d: &Dp, def: i32, chunks: u32, known: u32, unknown: u32, posit
             } else {
                 // not processed
                 match keep {
-                    PNG_HANDLE_CHUNK_AS_DEFAULT => errorx = Some("DEFAULT: known chunk not processed"),
+                    PNG_HANDLE_CHUNK_AS_DEFAULT => {
+                        errorx = Some("DEFAULT: known chunk not processed")
+                    }
                     PNG_HANDLE_CHUNK_NEVER => {
                         if flag & unknown != 0 {
                             errorx = Some("DISCARD: known chunk saved");
@@ -651,7 +737,13 @@ fn check_handling(d: &Dp, def: i32, chunks: u32, known: u32, unknown: u32, posit
 }
 
 // C: pngunknown.c:perform_one_test
-fn perform_one_test(fp: &Rc<Vec<u8>>, argv: &[&str], default_flags: &[u32; 4], d: &Dp, set_callback: bool) -> Result<()> {
+fn perform_one_test(
+    fp: &Rc<Vec<u8>>,
+    argv: &[&str],
+    default_flags: &[u32; 4],
+    d: &Dp,
+    set_callback: bool,
+) -> Result<()> {
     let mut flags = [[0u32; 4]; 2];
 
     // rewind(fp) is implicit: `check` reads from the start of the shared copy.
@@ -667,15 +759,25 @@ fn perform_one_test(fp: &Rc<Vec<u8>>, argv: &[&str], default_flags: &[u32; 4], d
     // Note that the flag setting has to be in the 'known' field to avoid triggering the consistency check below and
     // the flag must only be set if there are multiple IDATs, so if the check above did find an unknown IDAT after
     // IDAT.
-    if d.borrow().chunk_info[0].keep != PNG_HANDLE_CHUNK_AS_DEFAULT && (flags[1][3] & PNG_INFO_IDAT) != 0 {
+    if d.borrow().chunk_info[0].keep != PNG_HANDLE_CHUNK_AS_DEFAULT
+        && (flags[1][3] & PNG_INFO_IDAT) != 0
+    {
         flags[0][2] |= PNG_INFO_IDAT;
     }
 
     // Chunks should either be known or unknown, never both and this should apply whether the chunk is before or
     // after the IDAT (actually, the app can probably change this by swapping the handling after the image, but this
     // test does not do that.)
-    check_error(d, (flags[0][0] | flags[0][2]) & (flags[0][1] | flags[0][3]), "chunk handled inconsistently in count tests");
-    check_error(d, (flags[1][0] | flags[1][2]) & (flags[1][1] | flags[1][3]), "chunk handled inconsistently in option tests");
+    check_error(
+        d,
+        (flags[0][0] | flags[0][2]) & (flags[0][1] | flags[0][3]),
+        "chunk handled inconsistently in count tests",
+    );
+    check_error(
+        d,
+        (flags[1][0] | flags[1][2]) & (flags[1][1] | flags[1][3]),
+        "chunk handled inconsistently in option tests",
+    );
 
     // Now find out what happened to each chunk before and after the IDAT and determine if the behavior was correct.
     // First some basic sanity checks, any known chunk should be known in the original count, any unknown chunk should
@@ -693,13 +795,35 @@ fn perform_one_test(fp: &Rc<Vec<u8>>, argv: &[&str], default_flags: &[u32; 4], d
 
     // Now each chunk in the original list should have been handled according to the options set for that chunk,
     // regardless of whether libpng knows about it or not.
-    check_handling(d, def, flags[0][0] | flags[0][1], flags[1][0], flags[1][1], "before IDAT", set_callback);
-    check_handling(d, def, flags[0][2] | flags[0][3], flags[1][2], flags[1][3], "after IDAT", set_callback);
+    check_handling(
+        d,
+        def,
+        flags[0][0] | flags[0][1],
+        flags[1][0],
+        flags[1][1],
+        "before IDAT",
+        set_callback,
+    );
+    check_handling(
+        d,
+        def,
+        flags[0][2] | flags[0][3],
+        flags[1][2],
+        flags[1][3],
+        "after IDAT",
+        set_callback,
+    );
     Ok(())
 }
 
 // C: pngunknown.c:perform_one_test_safe
-fn perform_one_test_safe(fp: &Rc<Vec<u8>>, argv: &[&str], default_flags: &[u32; 4], d: &Dp, test: &str) {
+fn perform_one_test_safe(
+    fp: &Rc<Vec<u8>>,
+    argv: &[&str],
+    default_flags: &[u32; 4],
+    d: &Dp,
+    test: &str,
+) {
     // if (setjmp(d->error_return) == 0)
     d.borrow_mut().test = TestName::Named(test.to_string()); // allow use of d->error_return
     let r = (|| -> Result<()> {
@@ -723,7 +847,19 @@ fn standard_tests() -> Vec<(&'static str, Vec<&'static str>)> {
         ("vpAg", vec!["vpAg=if-safe"]),
         ("sTER", vec!["sTER=if-safe"]),
         ("IDAT", vec!["default=discard", "IDAT=save"]),
-        ("sAPI", vec!["bKGD=save", "cHRM=save", "gAMA=save", "all=discard", "iCCP=save", "sBIT=save", "sRGB=save", "eXIf=save"]),
+        (
+            "sAPI",
+            vec![
+                "bKGD=save",
+                "cHRM=save",
+                "gAMA=save",
+                "all=discard",
+                "iCCP=save",
+                "sBIT=save",
+                "sRGB=save",
+                "eXIf=save",
+            ],
+        ),
     ]
 }
 
@@ -793,7 +929,10 @@ fn main() {
     argc -= 1;
     let file_name = args[last].clone();
     d.borrow_mut().file = file_name.clone();
-    let opt_args: Vec<&str> = args[idx..idx + argc as usize].iter().map(|s| s.as_str()).collect();
+    let opt_args: Vec<&str> = args[idx..idx + argc as usize]
+        .iter()
+        .map(|s| s.as_str())
+        .collect();
 
     let fp = match std::fs::read(&file_name) {
         Ok(v) => Rc::new(v),
@@ -838,7 +977,8 @@ fn main() {
         if let Some(tf) = touch_file {
             match std::fs::File::create(&tf) {
                 Ok(mut f) => {
-                    let ok = f.write_all(b"PNG unknown tests succeeded\n").is_ok() && f.flush().is_ok();
+                    let ok =
+                        f.write_all(b"PNG unknown tests succeeded\n").is_ok() && f.flush().is_ok();
                     if !ok {
                         err!("{}: write failed\n", tf);
                         common::exit(99);
