@@ -117,6 +117,8 @@ static void run(unsigned flags, const char *name, const unsigned char *data, siz
    printf("CASE %s %zu %x\n", name, chunk, flags);
    png = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, error_fn, warning_fn);
    info = png_create_info_struct(png);
+   if (flags & 0x800) png_set_keep_unknown_chunks(png, PNG_HANDLE_CHUNK_ALWAYS, NULL, 0);
+   if (flags & 0x1000) png_set_keep_unknown_chunks(png, PNG_HANDLE_CHUNK_IF_SAFE, NULL, 0);
    if (setjmp(png_jmpbuf(png)) == 0)
    {
       png_set_progressive_read_fn(png, &st, info_cb, row_cb, end_cb);

@@ -57,17 +57,42 @@ fn harness() -> &'static Path {
         }
         let inc = dir.join("inc");
         std::fs::create_dir_all(&inc).unwrap();
-        std::fs::copy(png.join("scripts/pnglibconf.h.prebuilt"), inc.join("pnglibconf.h")).unwrap();
+        std::fs::copy(
+            png.join("scripts/pnglibconf.h.prebuilt"),
+            inc.join("pnglibconf.h"),
+        )
+        .unwrap();
         let mut srcs: Vec<PathBuf> = [
-            "png.c", "pngerror.c", "pngget.c", "pngmem.c", "pngpread.c", "pngread.c", "pngrio.c", "pngrtran.c",
-            "pngrutil.c", "pngset.c", "pngtrans.c", "pngwio.c", "pngwrite.c", "pngwtran.c", "pngwutil.c",
+            "png.c",
+            "pngerror.c",
+            "pngget.c",
+            "pngmem.c",
+            "pngpread.c",
+            "pngread.c",
+            "pngrio.c",
+            "pngrtran.c",
+            "pngrutil.c",
+            "pngset.c",
+            "pngtrans.c",
+            "pngwio.c",
+            "pngwrite.c",
+            "pngwtran.c",
+            "pngwutil.c",
         ]
         .iter()
         .map(|f| png.join(f))
         .collect();
         for f in [
-            "adler32.c", "crc32.c", "deflate.c", "inffast.c", "inflate.c", "inftrees.c", "trees.c", "zutil.c",
-            "compress.c", "uncompr.c",
+            "adler32.c",
+            "crc32.c",
+            "deflate.c",
+            "inffast.c",
+            "inflate.c",
+            "inftrees.c",
+            "trees.c",
+            "zutil.c",
+            "compress.c",
+            "uncompr.c",
         ] {
             srcs.push(zlib.join(f));
         }
@@ -86,13 +111,20 @@ fn harness() -> &'static Path {
             .arg("-lm")
             .output()
             .expect("gcc not runnable");
-        assert!(out.status.success(), "harness compile failed:\n{}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "harness compile failed:\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         bin
     })
 }
 
 fn collect_pngs(dir: &Path, out: &mut Vec<PathBuf>) {
-    let mut ents: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    let mut ents: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
     ents.sort();
     for p in ents {
         if p.is_dir() {
@@ -118,7 +150,9 @@ fn corrupt_files() -> Vec<PathBuf> {
     std::fs::create_dir_all(&dir).unwrap();
     let mut seed: u64 = 0x1234_5678_9abc_def1;
     let mut next = move || {
-        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (seed >> 33) as usize
     };
     let mut out = Vec::new();
@@ -131,10 +165,17 @@ fn corrupt_files() -> Vec<PathBuf> {
         let mut variants: Vec<(String, Vec<u8>)> = Vec::new();
         variants.push(("trunc3".into(), data[..data.len() / 3].to_vec()));
         variants.push(("trunc1".into(), data[..data.len() - 1].to_vec()));
-        variants.push(("trunc12".into(), data[..data.len().saturating_sub(12)].to_vec()));
+        variants.push((
+            "trunc12".into(),
+            data[..data.len().saturating_sub(12)].to_vec(),
+        ));
         for k in 0..4 {
             let mut d = data.clone();
-            let pos = if k == 0 { 4 + next() % 20 } else { 8 + next() % (d.len() - 8) };
+            let pos = if k == 0 {
+                4 + next() % 20
+            } else {
+                8 + next() % (d.len() - 8)
+            };
             let pos = pos.min(d.len() - 1);
             d[pos] ^= 1 << (next() % 8);
             variants.push((format!("flip{k}"), d));
@@ -213,8 +254,12 @@ fn apply(png: &mut Png, flags: u32) -> Result<()> {
 
 fn run_rust(flags: u32, name: &str, data: &[u8], chunk: usize) -> Vec<u8> {
     let log: Rc<RefCell<Vec<u8>>> = Rc::new(RefCell::new(Vec::new()));
-    let st = Rc::new(RefCell::new(St { flags, ..Default::default() }));
-    let l = |log: &Rc<RefCell<Vec<u8>>>, s: String| log.borrow_mut().extend_from_slice(s.as_bytes());
+    let st = Rc::new(RefCell::new(St {
+        flags,
+        ..Default::default()
+    }));
+    let l =
+        |log: &Rc<RefCell<Vec<u8>>>, s: String| log.borrow_mut().extend_from_slice(s.as_bytes());
     l(&log, format!("CASE {} {} {:x}\n", name, chunk, flags));
 
     let (el, wl) = (log.clone(), log.clone());
@@ -232,7 +277,8 @@ fn run_rust(flags: u32, name: &str, data: &[u8], chunk: usize) -> Vec<u8> {
         b.push(b'\n');
         None
     });
-    let mut png = Png::create_read_struct("1.6.59", 0, Some(error_fn), Some(warn_fn)).expect("create_read_struct");
+    let mut png = Png::create_read_struct("1.6.59", 0, Some(error_fn), Some(warn_fn))
+        .expect("create_read_struct");
     let mut info = png.create_info_struct().expect("create_info_struct");
 
     let (ilog, ist) = (log.clone(), st.clone());
@@ -263,7 +309,10 @@ fn run_rust(flags: u32, name: &str, data: &[u8], chunk: usize) -> Vec<u8> {
         s.interlaced = info.interlace_type != 0;
         l(
             &ilog,
-            format!("U {} {} {} {} {}\n", s.rowbytes, info.channels, info.bit_depth, info.color_type, s.passes),
+            format!(
+                "U {} {} {} {} {}\n",
+                s.rowbytes, info.channels, info.bit_depth, info.color_type, s.passes
+            ),
         );
         s.full = vec![0u8; s.rowbytes * info.height as usize + 16];
         Ok(())
@@ -276,7 +325,10 @@ fn run_rust(flags: u32, name: &str, data: &[u8], chunk: usize) -> Vec<u8> {
             return Ok(());
         };
         let rb = s.rowbytes;
-        l(&rlog, format!("R {} {} {} {:016x}\n", row_num, pass, rb, fnv(&row[..rb])));
+        l(
+            &rlog,
+            format!("R {} {} {} {:016x}\n", row_num, pass, rb, fnv(&row[..rb])),
+        );
         if (!s.interlaced || s.flags & 1 != 0) && row_num < s.height {
             let off = row_num as usize * rb;
             png.progressive_combine_row(&mut s.full[off..], Some(&*row))?;
@@ -286,15 +338,33 @@ fn run_rust(flags: u32, name: &str, data: &[u8], chunk: usize) -> Vec<u8> {
     let (elog, est) = (log.clone(), st.clone());
     let end_cb: ProgInfoFn = Box::new(move |_png, _info| {
         let s = est.borrow();
-        l(&elog, format!("END {:016x}\n", fnv(&s.full[..s.rowbytes * s.height as usize])));
+        l(
+            &elog,
+            format!(
+                "END {:016x}\n",
+                fnv(&s.full[..s.rowbytes * s.height as usize])
+            ),
+        );
         Ok(())
     });
+    if flags & 0x800 != 0 {
+        png.set_keep_unknown_chunks(PNG_HANDLE_CHUNK_ALWAYS, None, 0)
+            .unwrap();
+    }
+    if flags & 0x1000 != 0 {
+        png.set_keep_unknown_chunks(PNG_HANDLE_CHUNK_IF_SAFE, None, 0)
+            .unwrap();
+    }
     png.set_progressive_read_fn(0, Some(info_cb), Some(row_cb), Some(end_cb));
 
     let mut pos = 0;
     let mut ok = true;
     while pos < data.len() {
-        let n = if chunk == 0 { data.len() - pos } else { chunk.min(data.len() - pos) };
+        let n = if chunk == 0 {
+            data.len() - pos
+        } else {
+            chunk.min(data.len() - pos)
+        };
         if png.process_data(&mut info, &data[pos..pos + n]).is_err() {
             ok = false;
             break;
@@ -306,9 +376,28 @@ fn run_rust(flags: u32, name: &str, data: &[u8], chunk: usize) -> Vec<u8> {
     }
     let valid = info.valid;
     let ntext = info.text.len();
-    let npal = if valid & PNG_INFO_PLTE != 0 { info.num_palette as usize } else { 0 };
-    let ntrans = if valid & PNG_INFO_tRNS != 0 { info.num_trans as usize } else { 0 };
-    l(&log, format!("F {} {} {} {} {} {}\n", valid, ntext, npal, ntrans, info.unknown_chunks.len(), info.width));
+    let npal = if valid & PNG_INFO_PLTE != 0 {
+        info.num_palette as usize
+    } else {
+        0
+    };
+    let ntrans = if valid & PNG_INFO_tRNS != 0 {
+        info.num_trans as usize
+    } else {
+        0
+    };
+    l(
+        &log,
+        format!(
+            "F {} {} {} {} {} {}\n",
+            valid,
+            ntext,
+            npal,
+            ntrans,
+            info.unknown_chunks.len(),
+            info.width
+        ),
+    );
     let out = log.borrow().clone();
     out
 }
@@ -349,7 +438,11 @@ fn compare_set(files: &[PathBuf], flags: u32, tot: &mut Totals) {
         cmd.arg(f);
     }
     let out = cmd.output().expect("run harness");
-    assert!(out.status.success(), "C harness failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "C harness failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let expected = split_cases(&out.stdout);
     let mut fails: Vec<String> = Vec::new();
     for f in files {
@@ -357,8 +450,12 @@ fn compare_set(files: &[PathBuf], flags: u32, tot: &mut Totals) {
         let name = f.to_string_lossy().to_string();
         for &chunk in &CHUNK_SIZES {
             let key = format!("{} {} {:x}", name, chunk, flags);
-            let want = expected.get(&key).unwrap_or_else(|| panic!("C harness produced no case {key}"));
-            let got = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_rust(flags, &name, &data, chunk))) {
+            let want = expected
+                .get(&key)
+                .unwrap_or_else(|| panic!("C harness produced no case {key}"));
+            let got = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                run_rust(flags, &name, &data, chunk)
+            })) {
                 Ok(g) => g,
                 Err(_) => b"PANIC\n".to_vec(),
             };
@@ -382,7 +479,13 @@ fn compare_set(files: &[PathBuf], flags: u32, tot: &mut Totals) {
                     .enumerate()
                     .find(|(_, (a, b))| a != b)
                     .map(|(i, (a, b))| format!("line {i}: C `{a}` vs Rust `{b}`"))
-                    .unwrap_or_else(|| format!("length differs: C {} lines, Rust {} lines", ws.lines().count(), gs.lines().count()));
+                    .unwrap_or_else(|| {
+                        format!(
+                            "length differs: C {} lines, Rust {} lines",
+                            ws.lines().count(),
+                            gs.lines().count()
+                        )
+                    });
                 fails.push(format!("{key}: {first}"));
             }
         }
@@ -390,24 +493,39 @@ fn compare_set(files: &[PathBuf], flags: u32, tot: &mut Totals) {
     if !fails.is_empty() {
         let n = fails.len();
         let shown: Vec<_> = fails.into_iter().take(12).collect();
-        panic!("{n} progressive-read mismatches (flags {flags:#x}):\n{}", shown.join("\n"));
+        panic!(
+            "{n} progressive-read mismatches (flags {flags:#x}):\n{}",
+            shown.join("\n")
+        );
     }
 }
 
-const FLAG_SETS: [u32; 6] = [
+const FLAG_SETS: [u32; 8] = [
     0x000,
     0x001,
     0x003,
     0x001 | 0x002 | 0x004 | 0x020 | 0x040,
     0x001 | 0x008 | 0x010 | 0x080 | 0x100,
     0x001 | 0x002 | 0x200 | 0x400 | 0x040,
+    0x801 | 0x002,
+    0x1001 | 0x008,
 ];
 
 #[test]
 fn progressive_matches_c_on_suite() {
     let files = suite_files();
-    assert!(files.len() >= 190, "expected the whole PngSuite + testpngs, found {}", files.len());
-    let mut tot = Totals { cases: 0, with_end: 0, with_error: 0, with_warning: 0, rows: 0 };
+    assert!(
+        files.len() >= 190,
+        "expected the whole PngSuite + testpngs, found {}",
+        files.len()
+    );
+    let mut tot = Totals {
+        cases: 0,
+        with_end: 0,
+        with_error: 0,
+        with_warning: 0,
+        rows: 0,
+    };
     for flags in FLAG_SETS {
         compare_set(&files, flags, &mut tot);
     }
@@ -415,7 +533,10 @@ fn progressive_matches_c_on_suite() {
         "suite: {} cases, {} reached END, {} ended in an error, {} had warnings, {} row callbacks compared",
         tot.cases, tot.with_end, tot.with_error, tot.with_warning, tot.rows
     );
-    assert!(tot.with_end > tot.cases / 2, "test is vacuous: too few complete decodes");
+    assert!(
+        tot.with_end > tot.cases / 2,
+        "test is vacuous: too few complete decodes"
+    );
     std::io::stdout().flush().unwrap();
 }
 
@@ -423,13 +544,120 @@ fn progressive_matches_c_on_suite() {
 fn progressive_error_text_matches_c_on_corrupt_inputs() {
     let files = corrupt_files();
     assert!(files.len() > 400);
-    let mut tot = Totals { cases: 0, with_end: 0, with_error: 0, with_warning: 0, rows: 0 };
-    for flags in [0x000, 0x001, 0x001 | 0x002 | 0x040] {
+    let mut tot = Totals {
+        cases: 0,
+        with_end: 0,
+        with_error: 0,
+        with_warning: 0,
+        rows: 0,
+    };
+    for flags in [0x000, 0x001, 0x001 | 0x002 | 0x040, 0x801, 0x1001 | 0x002] {
         compare_set(&files, flags, &mut tot);
     }
     println!(
         "corrupt: {} cases, {} reached END, {} ended in an error, {} had warnings, {} row callbacks compared",
         tot.cases, tot.with_end, tot.with_error, tot.with_warning, tot.rows
     );
-    assert!(tot.with_error > tot.cases / 4, "test is vacuous: too few error cases");
+    assert!(
+        tot.with_error > tot.cases / 4,
+        "test is vacuous: too few error cases"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Small API tests (texts and values taken from pngpread.c)
+// ---------------------------------------------------------------------------------------------------------------
+
+fn new_png() -> (Png, Box<Info>, Rc<RefCell<Vec<String>>>) {
+    let msgs: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
+    let (e, w) = (msgs.clone(), msgs.clone());
+    let error_fn: ErrorFn = Box::new(move |_p, m| {
+        e.borrow_mut()
+            .push(format!("E {}", String::from_utf8_lossy(m)));
+        Some(1)
+    });
+    let warn_fn: WarnFn = Box::new(move |_p, m| {
+        w.borrow_mut()
+            .push(format!("W {}", String::from_utf8_lossy(m)));
+        None
+    });
+    let png = Png::create_read_struct("1.6.59", 0, Some(error_fn), Some(warn_fn)).unwrap();
+    let info = png.create_info_struct().unwrap();
+    (*png, info, msgs)
+}
+
+#[test]
+fn progressive_ptr_roundtrip_and_skip_warning() {
+    let (mut png, _info, msgs) = new_png();
+    png.set_progressive_read_fn(0xdead_beef, None, None, None);
+    assert_eq!(png.get_progressive_ptr(), 0xdead_beef);
+    assert_eq!(png.get_io_ptr(), 0xdead_beef);
+    // png_process_data_skip is only an application warning (PNG_FLAG_APP_WARNINGS_WARN is set on read structs)
+    assert_eq!(png.process_data_skip().unwrap(), 0);
+    assert_eq!(
+        *msgs.borrow(),
+        vec![
+            "W png_process_data_skip is not implemented in any current version of libpng"
+                .to_string()
+        ]
+    );
+    // ... and an error once the application asked for errors
+    png.flags &= !PNG_FLAG_APP_WARNINGS_WARN;
+    let e = png.process_data_skip().unwrap_err();
+    assert_eq!(
+        e.message,
+        b"png_process_data_skip is not implemented in any current version of libpng"
+    );
+}
+
+#[test]
+fn signature_errors_match_c_texts() {
+    for (data, want) in [
+        (&b"\x89PNG\r\n\x1a\n"[..], None),
+        (&b"GIF89a.."[..], Some("Not a PNG file")),
+        (&b"\x89PNG\r\x0a\x1a\x0a"[..], None),
+        (
+            &b"\x89PNG\n\x0d\x1a\x0a"[..],
+            Some("PNG file corrupted by ASCII conversion"),
+        ),
+        (&b"\x89"[..], None),
+        (&b"X"[..], Some("Not a PNG file")),
+    ] {
+        let (mut png, mut info, _m) = new_png();
+        png.set_progressive_read_fn(0, None, None, None);
+        let r = png.process_data(&mut info, data);
+        match want {
+            None => assert!(r.is_ok(), "{data:?}"),
+            Some(m) => assert_eq!(r.unwrap_err().message, m.as_bytes(), "{data:?}"),
+        }
+    }
+}
+
+#[test]
+fn save_buffer_allocation_failure_text() {
+    let (mut png, mut info, msgs) = new_png();
+    png.set_progressive_read_fn(0, None, None, None);
+    png.alloc_limit = 100; // png_malloc_warn(257) fails
+    let r = png.process_data(&mut info, b"\x89PNG\r\n\x1a\n\0\0\0");
+    assert_eq!(
+        r.unwrap_err().message,
+        b"Insufficient memory for save_buffer"
+    );
+    assert_eq!(
+        *msgs.borrow(),
+        vec![
+            "W Out of memory".to_string(),
+            "E Insufficient memory for save_buffer".to_string()
+        ]
+    );
+}
+
+#[test]
+fn pause_without_callbacks() {
+    let (mut png, mut info, _m) = new_png();
+    png.set_progressive_read_fn(0, None, None, None);
+    png.process_data(&mut info, b"\x89PN").unwrap();
+    // everything is saved already: nothing remains for the caller to resupply
+    assert_eq!(png.process_data_pause(false).unwrap(), 0);
+    assert_eq!(png.process_data_pause(true).unwrap(), 0);
 }
