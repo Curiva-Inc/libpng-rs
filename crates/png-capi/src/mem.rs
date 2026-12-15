@@ -53,7 +53,11 @@ pub unsafe extern "C" fn png_malloc_warn(png_ptr: png_structp, size: usize) -> *
 // C: pngmem.c:png_malloc_default
 #[no_mangle]
 pub unsafe extern "C" fn png_malloc_default(png_ptr: png_structp, size: usize) -> *mut c_void {
-    let ret = if size == 0 || size > isize::MAX as usize { std::ptr::null_mut() } else { libc::malloc(size) };
+    let ret = if size == 0 || size > isize::MAX as usize {
+        std::ptr::null_mut()
+    } else {
+        libc::malloc(size)
+    };
     if ret.is_null() {
         png_error(png_ptr, b"Out of Memory\0".as_ptr() as *const c_char);
     }
@@ -83,7 +87,12 @@ pub unsafe extern "C" fn png_free_default(png_ptr: png_structp, ptr: *mut c_void
 
 // C: png.c:png_free_data
 #[no_mangle]
-pub unsafe extern "C" fn png_free_data(png_ptr: png_structp, info_ptr: png_infop, free_me: u32, num: c_int) {
+pub unsafe extern "C" fn png_free_data(
+    png_ptr: png_structp,
+    info_ptr: png_infop,
+    free_me: u32,
+    num: c_int,
+) {
     if png_ptr.is_null() || info_ptr.is_null() {
         return;
     }
@@ -97,6 +106,13 @@ pub unsafe extern "C" fn png_free_data(png_ptr: png_structp, info_ptr: png_infop
 
 // C: png.c:png_data_freer
 #[no_mangle]
-pub unsafe extern "C" fn png_data_freer(png_ptr: png_structp, info_ptr: png_infop, freer: c_int, mask: u32) {
-    api_info(png_ptr, info_ptr, (), |png, i| png.data_freer(&mut i.info, freer, mask))
+pub unsafe extern "C" fn png_data_freer(
+    png_ptr: png_structp,
+    info_ptr: png_infop,
+    freer: c_int,
+    mask: u32,
+) {
+    api_info(png_ptr, info_ptr, (), |png, i| {
+        png.data_freer(&mut i.info, freer, mask)
+    })
 }

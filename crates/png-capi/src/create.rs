@@ -29,7 +29,13 @@ unsafe fn create_struct(
     malloc_fn: png_malloc_ptr,
     free_fn: png_free_ptr,
 ) -> png_structp {
-    let dummy = Box::into_raw(make_dummy(is_read, mem_ptr as usize, error_ptr as usize, malloc_fn, free_fn));
+    let dummy = Box::into_raw(make_dummy(
+        is_read,
+        mem_ptr as usize,
+        error_ptr as usize,
+        malloc_fn,
+        free_fn,
+    ));
     let mut jv = 0;
     let raw = user_malloc(dummy, std::mem::size_of::<PngS>(), &mut jv) as png_structp;
     if raw.is_null() {
@@ -41,7 +47,13 @@ unsafe fn create_struct(
     let mut png0 = Png::new_raw(is_read);
     png0.mem_ptr = mem_ptr as usize;
     png0.error_ptr = error_ptr as usize;
-    ptr::write(raw, PngS { png: png0, c: new_cstate(is_read, malloc_fn, free_fn, false) });
+    ptr::write(
+        raw,
+        PngS {
+            png: png0,
+            c: new_cstate(is_read, malloc_fn, free_fn, false),
+        },
+    );
     let ef = error_fn.map(|f| error_closure(f, raw));
     let wf = warn_fn.map(|f| warning_closure(f, raw));
     let ver = ver_string(user_png_ver);
@@ -49,19 +61,23 @@ unsafe fn create_struct(
         if is_read {
             Png::create_read_struct_2(&ver, error_ptr as usize, ef, wf, mem_ptr as usize)
         } else {
-            Png::create_write_struct_2(ver.as_bytes(), error_ptr as usize, ef, wf, mem_ptr as usize)
+            Png::create_write_struct_2(&ver, error_ptr as usize, ef, wf, mem_ptr as usize)
         }
     }));
     drop(ver);
     match made {
         Ok(Some(png)) => {
-            let old = std::mem::replace(&mut (*raw).png, png);
+            let old = std::mem::replace(&mut (*raw).png, *png);
             drop(old);
             // png_set_read_fn(png_ptr, NULL, NULL) / png_set_write_fn(png_ptr, NULL, NULL, NULL): FILE* defaults.
             if is_read {
                 (*raw).png.set_read_fn(0, Some(default_read_closure()));
             } else {
-                (*raw).png.set_write_fn(0, Some(default_write_closure()), Some(default_flush_closure()));
+                (*raw).png.set_write_fn(
+                    0,
+                    Some(default_write_closure()),
+                    Some(default_flush_closure()),
+                );
             }
             drop(Box::from_raw(dummy));
             raw
@@ -77,26 +93,88 @@ unsafe fn create_struct(
 
 // C: pngread.c:png_create_read_struct
 #[no_mangle]
-pub unsafe extern "C" fn png_create_read_struct(user_png_ver: *const c_char, error_ptr: *mut c_void, error_fn: png_error_ptr, warn_fn: png_error_ptr) -> png_structp {
-    create_struct(true, user_png_ver, error_ptr, error_fn, warn_fn, ptr::null_mut(), None, None)
+pub unsafe extern "C" fn png_create_read_struct(
+    user_png_ver: *const c_char,
+    error_ptr: *mut c_void,
+    error_fn: png_error_ptr,
+    warn_fn: png_error_ptr,
+) -> png_structp {
+    create_struct(
+        true,
+        user_png_ver,
+        error_ptr,
+        error_fn,
+        warn_fn,
+        ptr::null_mut(),
+        None,
+        None,
+    )
 }
 
 // C: pngread.c:png_create_read_struct_2
 #[no_mangle]
-pub unsafe extern "C" fn png_create_read_struct_2(user_png_ver: *const c_char, error_ptr: *mut c_void, error_fn: png_error_ptr, warn_fn: png_error_ptr, mem_ptr: *mut c_void, malloc_fn: png_malloc_ptr, free_fn: png_free_ptr) -> png_structp {
-    create_struct(true, user_png_ver, error_ptr, error_fn, warn_fn, mem_ptr, malloc_fn, free_fn)
+pub unsafe extern "C" fn png_create_read_struct_2(
+    user_png_ver: *const c_char,
+    error_ptr: *mut c_void,
+    error_fn: png_error_ptr,
+    warn_fn: png_error_ptr,
+    mem_ptr: *mut c_void,
+    malloc_fn: png_malloc_ptr,
+    free_fn: png_free_ptr,
+) -> png_structp {
+    create_struct(
+        true,
+        user_png_ver,
+        error_ptr,
+        error_fn,
+        warn_fn,
+        mem_ptr,
+        malloc_fn,
+        free_fn,
+    )
 }
 
 // C: pngwrite.c:png_create_write_struct
 #[no_mangle]
-pub unsafe extern "C" fn png_create_write_struct(user_png_ver: *const c_char, error_ptr: *mut c_void, error_fn: png_error_ptr, warn_fn: png_error_ptr) -> png_structp {
-    create_struct(false, user_png_ver, error_ptr, error_fn, warn_fn, ptr::null_mut(), None, None)
+pub unsafe extern "C" fn png_create_write_struct(
+    user_png_ver: *const c_char,
+    error_ptr: *mut c_void,
+    error_fn: png_error_ptr,
+    warn_fn: png_error_ptr,
+) -> png_structp {
+    create_struct(
+        false,
+        user_png_ver,
+        error_ptr,
+        error_fn,
+        warn_fn,
+        ptr::null_mut(),
+        None,
+        None,
+    )
 }
 
 // C: pngwrite.c:png_create_write_struct_2
 #[no_mangle]
-pub unsafe extern "C" fn png_create_write_struct_2(user_png_ver: *const c_char, error_ptr: *mut c_void, error_fn: png_error_ptr, warn_fn: png_error_ptr, mem_ptr: *mut c_void, malloc_fn: png_malloc_ptr, free_fn: png_free_ptr) -> png_structp {
-    create_struct(false, user_png_ver, error_ptr, error_fn, warn_fn, mem_ptr, malloc_fn, free_fn)
+pub unsafe extern "C" fn png_create_write_struct_2(
+    user_png_ver: *const c_char,
+    error_ptr: *mut c_void,
+    error_fn: png_error_ptr,
+    warn_fn: png_error_ptr,
+    mem_ptr: *mut c_void,
+    malloc_fn: png_malloc_ptr,
+    free_fn: png_free_ptr,
+) -> png_structp {
+    create_struct(
+        false,
+        user_png_ver,
+        error_ptr,
+        error_fn,
+        warn_fn,
+        mem_ptr,
+        malloc_fn,
+        free_fn,
+    )
 }
 
 // C: png.c:png_create_info_struct
@@ -144,7 +222,10 @@ unsafe fn take_info(dummy: png_structp, ip: png_infop) -> Info {
 
 // C: png.c:png_destroy_info_struct
 #[no_mangle]
-pub unsafe extern "C" fn png_destroy_info_struct(png_ptr: png_structp, info_ptr_ptr: *mut png_infop) {
+pub unsafe extern "C" fn png_destroy_info_struct(
+    png_ptr: png_structp,
+    info_ptr_ptr: *mut png_infop,
+) {
     if png_ptr.is_null() || info_ptr_ptr.is_null() {
         return;
     }
@@ -164,12 +245,22 @@ unsafe fn take_png(p: png_structp, dummy: png_structp) -> Png {
 }
 
 unsafe fn dummy_for(p: png_structp) -> Box<PngS> {
-    make_dummy((*p).c.is_read, (*p).png.mem_ptr, (*p).png.error_ptr, (*p).c.malloc_fn, (*p).c.free_fn)
+    make_dummy(
+        (*p).c.is_read,
+        (*p).png.mem_ptr,
+        (*p).png.error_ptr,
+        (*p).c.malloc_fn,
+        (*p).c.free_fn,
+    )
 }
 
 // C: pngread.c:png_destroy_read_struct
 #[no_mangle]
-pub unsafe extern "C" fn png_destroy_read_struct(png_ptr_ptr: *mut png_structp, info_ptr_ptr: *mut png_infop, end_info_ptr_ptr: *mut png_infop) {
+pub unsafe extern "C" fn png_destroy_read_struct(
+    png_ptr_ptr: *mut png_structp,
+    info_ptr_ptr: *mut png_infop,
+    end_info_ptr_ptr: *mut png_infop,
+) {
     if png_ptr_ptr.is_null() {
         return;
     }
@@ -178,8 +269,16 @@ pub unsafe extern "C" fn png_destroy_read_struct(png_ptr_ptr: *mut png_structp, 
         return;
     }
     let dummy = Box::into_raw(dummy_for(p));
-    let end_ip = if end_info_ptr_ptr.is_null() { ptr::null_mut() } else { *end_info_ptr_ptr };
-    let ip = if info_ptr_ptr.is_null() { ptr::null_mut() } else { *info_ptr_ptr };
+    let end_ip = if end_info_ptr_ptr.is_null() {
+        ptr::null_mut()
+    } else {
+        *end_info_ptr_ptr
+    };
+    let ip = if info_ptr_ptr.is_null() {
+        ptr::null_mut()
+    } else {
+        *info_ptr_ptr
+    };
     if !end_ip.is_null() {
         *end_info_ptr_ptr = ptr::null_mut();
     }
@@ -187,16 +286,29 @@ pub unsafe extern "C" fn png_destroy_read_struct(png_ptr_ptr: *mut png_structp, 
         *info_ptr_ptr = ptr::null_mut();
     }
     *png_ptr_ptr = ptr::null_mut();
-    let end_info = if end_ip.is_null() { None } else { Some(take_info(dummy, end_ip)) };
-    let info = if ip.is_null() { None } else { Some(take_info(dummy, ip)) };
+    let end_info = if end_ip.is_null() {
+        None
+    } else {
+        Some(take_info(dummy, end_ip))
+    };
+    let info = if ip.is_null() {
+        None
+    } else {
+        Some(take_info(dummy, ip))
+    };
     let png = take_png(p, dummy);
-    let _ = catch_unwind(AssertUnwindSafe(|| Png::destroy_read_struct(png, info, end_info)));
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        Png::destroy_read_struct(Box::new(png), info.map(Box::new), end_info.map(Box::new))
+    }));
     drop(Box::from_raw(dummy));
 }
 
 // C: pngwrite.c:png_destroy_write_struct
 #[no_mangle]
-pub unsafe extern "C" fn png_destroy_write_struct(png_ptr_ptr: *mut png_structp, info_ptr_ptr: *mut png_infop) {
+pub unsafe extern "C" fn png_destroy_write_struct(
+    png_ptr_ptr: *mut png_structp,
+    info_ptr_ptr: *mut png_infop,
+) {
     if png_ptr_ptr.is_null() {
         return;
     }
@@ -205,21 +317,36 @@ pub unsafe extern "C" fn png_destroy_write_struct(png_ptr_ptr: *mut png_structp,
         return;
     }
     let dummy = Box::into_raw(dummy_for(p));
-    let ip = if info_ptr_ptr.is_null() { ptr::null_mut() } else { *info_ptr_ptr };
+    let ip = if info_ptr_ptr.is_null() {
+        ptr::null_mut()
+    } else {
+        *info_ptr_ptr
+    };
     if !ip.is_null() {
         *info_ptr_ptr = ptr::null_mut();
     }
     *png_ptr_ptr = ptr::null_mut();
-    let mut info = if ip.is_null() { None } else { Some(take_info(dummy, ip)) };
+    let mut info = if ip.is_null() {
+        None
+    } else {
+        Some(take_info(dummy, ip))
+    };
     let png = take_png(p, dummy);
-    let _ = catch_unwind(AssertUnwindSafe(|| png.destroy_write_struct(info.as_mut())));
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        Box::new(png).destroy_write_struct(info.as_mut())
+    }));
     drop(info);
     drop(Box::from_raw(dummy));
 }
 
 // C: pngmem.c:png_set_mem_fn
 #[no_mangle]
-pub unsafe extern "C" fn png_set_mem_fn(png_ptr: png_structp, mem_ptr: *mut c_void, malloc_fn: png_malloc_ptr, free_fn: png_free_ptr) {
+pub unsafe extern "C" fn png_set_mem_fn(
+    png_ptr: png_structp,
+    mem_ptr: *mut c_void,
+    malloc_fn: png_malloc_ptr,
+    free_fn: png_free_ptr,
+) {
     if png_ptr.is_null() {
         return;
     }
