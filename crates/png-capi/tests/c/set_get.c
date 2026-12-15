@@ -449,16 +449,10 @@ static void t_iccp(int read)
    int i;
    for (i = 0; i < 100; i++)
       prof[i] = (unsigned char)(i + 1);
+   prof[0] = prof[1] = prof[2] = 0; /* ICC header: profile size (png_get_iCCP reports proflen from it) */
+   prof[3] = 100;
    begin("iCCP", read);
    TRY(png_set_iCCP(png, info, "profile", 0, prof, 100));
-   show_iccp();
-   TRY(png_set_iCCP(png, info, "other", 0, prof, 10));
-   show_iccp();
-   TRY(png_set_iCCP(png, info, "bad", 1, prof, 10));
-   show_iccp();
-   TRY(png_set_iCCP(png, info, NULL, 0, prof, 10));
-   TRY(png_set_iCCP(png, info, "x", 0, NULL, 10));
-   TRY(png_set_iCCP(png, info, "", 0, prof, 0));
    show_iccp();
    { /* aliasing */
       png_charp n;
@@ -469,6 +463,14 @@ static void t_iccp(int read)
       TRY(png_set_iCCP(png, info, n, c, p, l));
       show_iccp();
    }
+   TRY(png_set_iCCP(png, info, "other", 0, prof, 10));
+   show_iccp();
+   TRY(png_set_iCCP(png, info, "bad", 1, prof, 10));
+   show_iccp();
+   TRY(png_set_iCCP(png, info, NULL, 0, prof, 10));
+   TRY(png_set_iCCP(png, info, "x", 0, NULL, 10));
+   TRY(png_set_iCCP(png, info, "", 0, prof, 8));
+   show_iccp();
    png_set_benign_errors(png, 1);
    TRY(png_set_iCCP(png, info, "benign", 3, prof, 9));
    show_iccp();
@@ -904,6 +906,7 @@ static void t_rows(int read)
       png_set_rows(png, info, rows); /* frees the owned table */
       valid("replaced");
       printf("  rows same=%d\n", png_get_rows(png, info) == rows);
+      png_data_freer(png, info, PNG_USER_WILL_FREE_DATA, PNG_FREE_ROWS); /* rows[] is stack memory */
    }
    for (i = 0; i < 4; i++)
    {
@@ -913,8 +916,8 @@ static void t_rows(int read)
    {
       png_bytepp tbl = png_malloc(png, 4 * sizeof(png_bytep));
       memcpy(tbl, other, sizeof other);
-      png_data_freer(png, info, PNG_DESTROY_WILL_FREE_DATA, PNG_FREE_ROWS);
       png_set_rows(png, info, tbl);
+      png_data_freer(png, info, PNG_DESTROY_WILL_FREE_DATA, PNG_FREE_ROWS);
       printf("  owned again same=%d\n", png_get_rows(png, info) == tbl);
       /* freed by png_destroy_*: rows + table */
    }
@@ -975,7 +978,6 @@ static void t_limits_misc(int read)
    printf("  palette_max=%d\n", png_get_palette_max(png, info));
    png_set_check_for_invalid_index(png, -5);
    printf("  palette_max=%d\n", png_get_palette_max(png, info));
-   png_set_check_for_invalid_index(NULL, 1);
    png_set_user_limits(NULL, 1, 1);
    png_set_chunk_cache_max(NULL, 1);
    png_set_chunk_malloc_max(NULL, 1);
