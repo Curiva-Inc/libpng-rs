@@ -161,7 +161,7 @@ fn write_image_16bit(
     } else {
         1
     };
-    let mut aindex: isize = 0;
+    let aindex: isize;
     let mut in_off: usize = 0; // element offset of the first component (the `++input_row` of C)
     let mut out_off: usize = 0;
 
@@ -596,10 +596,8 @@ fn image_write_main(
     // the 'format' flags for checking.
     //
     // First check for a little endian system if writing 16-bit files.
-    if write_16bit {
-        if cfg!(target_endian = "little") {
-            png.set_swap();
-        }
+    if write_16bit && cfg!(target_endian = "little") {
+        png.set_swap();
     }
 
     if format & FORMAT_FLAG_BGR != 0 {
