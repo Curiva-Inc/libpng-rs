@@ -284,7 +284,7 @@ pub unsafe extern "C" fn png_set_mDCV(
 pub unsafe extern "C" fn png_set_eXIf(png_ptr: png_structp, _info_ptr: png_infop, _exif: *mut u8) {
     png_warning(
         png_ptr,
-        b"png_set_eXIf does not work; use png_set_eXIf_1\0".as_ptr() as *const c_char,
+        c"png_set_eXIf does not work; use png_set_eXIf_1".as_ptr(),
     );
 }
 

@@ -323,5 +323,5 @@ pub unsafe extern "C" fn png_convert_from_time_t(ptime: *mut Time, ttime: libc::
     if ptime.is_null() {
         return;
     }
-    rs_libpng::write::convert_from_time_t(&mut *ptime, ttime as i64);
+    rs_libpng::write::convert_from_time_t(&mut *ptime, ttime);
 }

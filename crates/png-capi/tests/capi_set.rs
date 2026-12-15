@@ -24,8 +24,15 @@ fn oracle_dir() -> PathBuf {
 }
 
 fn run_ok(cmd: &mut Command, what: &str) {
-    let out = cmd.output().unwrap_or_else(|e| panic!("{what}: cannot run: {e}"));
-    assert!(out.status.success(), "{what} failed:\n{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let out = cmd
+        .output()
+        .unwrap_or_else(|e| panic!("{what}: cannot run: {e}"));
+    assert!(
+        out.status.success(),
+        "{what} failed:\n{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 struct Libs {
@@ -41,18 +48,35 @@ fn build_c_lib(oracle: &Path, work: &Path) -> PathBuf {
     let objdir = work.join("obj");
     std::fs::create_dir_all(&objdir).unwrap();
     // The same pnglibconf.h as the Rust port's default headers.
-    std::fs::copy(manifest().join("include/default/pnglibconf.h"), objdir.join("pnglibconf.h")).unwrap();
+    std::fs::copy(
+        manifest().join("include/default/pnglibconf.h"),
+        objdir.join("pnglibconf.h"),
+    )
+    .unwrap();
     let mut objs = Vec::new();
     let srcs: Vec<(PathBuf, String)> = [
-        "png", "pngerror", "pngget", "pngmem", "pngpread", "pngread", "pngrio", "pngrtran", "pngrutil", "pngset", "pngtrans", "pngwio", "pngwrite",
-        "pngwtran", "pngwutil",
+        "png", "pngerror", "pngget", "pngmem", "pngpread", "pngread", "pngrio", "pngrtran",
+        "pngrutil", "pngset", "pngtrans", "pngwio", "pngwrite", "pngwtran", "pngwutil",
     ]
     .iter()
-    .map(|f| (oracle.join("libpng").join(format!("{f}.c")), format!("png_{f}.o")))
+    .map(|f| {
+        (
+            oracle.join("libpng").join(format!("{f}.c")),
+            format!("png_{f}.o"),
+        )
+    })
     .chain(
-        ["adler32", "compress", "crc32", "deflate", "infback", "inffast", "inflate", "inftrees", "trees", "uncompr", "zutil"]
-            .iter()
-            .map(|f| (oracle.join("zlib").join(format!("{f}.c")), format!("z_{f}.o"))),
+        [
+            "adler32", "compress", "crc32", "deflate", "infback", "inffast", "inflate", "inftrees",
+            "trees", "uncompr", "zutil",
+        ]
+        .iter()
+        .map(|f| {
+            (
+                oracle.join("zlib").join(format!("{f}.c")),
+                format!("z_{f}.o"),
+            )
+        }),
     )
     .collect();
     let handles: Vec<_> = srcs
@@ -92,7 +116,10 @@ fn build_c_lib(oracle: &Path, work: &Path) -> PathBuf {
 fn build_rs_lib(target_dir: &Path) -> PathBuf {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     run_ok(
-        Command::new(cargo).args(["build", "-p", "png-capi", "--lib", "-j4", "--target-dir"]).arg(target_dir).current_dir(manifest()),
+        Command::new(cargo)
+            .args(["build", "-p", "png-capi", "--lib", "-j4", "--target-dir"])
+            .arg(target_dir)
+            .current_dir(manifest()),
         "cargo build -p png-capi",
     );
     let lib = target_dir.join("debug/libpng_capi.a");
@@ -104,14 +131,23 @@ fn libs() -> &'static Libs {
     static L: OnceLock<Libs> = OnceLock::new();
     L.get_or_init(|| {
         let oracle = oracle_dir();
-        assert!(oracle.join("libpng/png.c").exists(), "oracle sources not found at {}", oracle.display());
+        assert!(
+            oracle.join("libpng/png.c").exists(),
+            "oracle sources not found at {}",
+            oracle.display()
+        );
         let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
         let target_dir = tmp.parent().unwrap().to_path_buf();
         let work = tmp.join("capi-set");
         std::fs::create_dir_all(&work).unwrap();
         let c_lib = build_c_lib(&oracle, &work);
         let rs_lib = build_rs_lib(&target_dir);
-        Libs { work, c_lib, rs_lib, oracle }
+        Libs {
+            work,
+            c_lib,
+            rs_lib,
+            oracle,
+        }
     })
 }
 
@@ -124,12 +160,26 @@ struct Run {
 /// Compiles `tests/c/<prog>.c` against the C original (`rust == false`) or the Rust port and runs it.
 fn run_prog(prog: &str, rust: bool) -> Run {
     let l = libs();
-    let exe = l.work.join(format!("{prog}.{}", if rust { "rs" } else { "c" }));
+    let exe = l
+        .work
+        .join(format!("{prog}.{}", if rust { "rs" } else { "c" }));
     let src = manifest().join(format!("tests/c/{prog}.c"));
     let mut cmd = Command::new("cc");
-    cmd.args(["-O0", "-g", "-Wall", "-Wno-unused-function", "-o"]).arg(&exe);
+    cmd.args([
+        "-O0",
+        "-g",
+        "-Wall",
+        "-Wno-unused-function",
+        "-Wno-deprecated-declarations",
+        "-o",
+    ])
+    .arg(&exe);
+    cmd.arg(format!("-I{}", manifest().join("tests/c").display()));
     if rust {
-        cmd.arg(format!("-I{}", manifest().join("include/default").display()));
+        cmd.arg(format!(
+            "-I{}",
+            manifest().join("include/default").display()
+        ));
         cmd.arg(&src).arg(&l.rs_lib);
         cmd.args(["-lm", "-lpthread", "-ldl"]);
     } else {
@@ -138,10 +188,15 @@ fn run_prog(prog: &str, rust: bool) -> Run {
         cmd.arg(&src).arg(&l.c_lib);
         cmd.arg("-lm");
     }
-    run_ok(&mut cmd, &format!("cc {prog} ({})", if rust { "rust" } else { "oracle" }));
+    run_ok(
+        &mut cmd,
+        &format!("cc {prog} ({})", if rust { "rust" } else { "oracle" }),
+    );
     let out = Command::new(&exe).output().expect("run");
     Run {
-        status: out.status.code().unwrap_or(-1000 - std::os::unix::process::ExitStatusExt::signal(&out.status).unwrap_or(0)),
+        status: out.status.code().unwrap_or(
+            -1000 - std::os::unix::process::ExitStatusExt::signal(&out.status).unwrap_or(0),
+        ),
         stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
         stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
     }
@@ -153,7 +208,13 @@ fn first_diff(a: &str, b: &str) -> String {
         let (x, y) = (la.get(i).copied(), lb.get(i).copied());
         if x != y {
             let ctx: Vec<&str> = la[i.saturating_sub(6)..i.min(la.len())].to_vec();
-            return format!("line {}:\n  oracle: {:?}\n  rust:   {:?}\n  preceding oracle lines:\n    {}", i + 1, x, y, ctx.join("\n    "));
+            return format!(
+                "line {}:\n  oracle: {:?}\n  rust:   {:?}\n  preceding oracle lines:\n    {}",
+                i + 1,
+                x,
+                y,
+                ctx.join("\n    ")
+            );
         }
     }
     String::new()
@@ -163,12 +224,43 @@ fn first_diff(a: &str, b: &str) -> String {
 fn differential(prog: &str, min_lines: usize) {
     let c = run_prog(prog, false);
     let r = run_prog(prog, true);
-    assert_eq!(c.status, 0, "{prog}: oracle exit status; stderr:\n{}", c.stderr);
-    assert!(c.stdout.trim_end().ends_with("DONE"), "{prog}: oracle output incomplete:\n{}", c.stdout);
-    assert!(c.stdout.lines().count() >= min_lines, "{prog}: oracle produced only {} lines", c.stdout.lines().count());
-    assert_eq!(r.status, 0, "{prog}: rust exit status; stdout tail:\n{}\nstderr:\n{}", r.stdout.lines().rev().take(8).collect::<Vec<_>>().join("\n"), r.stderr);
-    assert!(r.stdout == c.stdout, "{prog}: stdout differs at {}", first_diff(&c.stdout, &r.stdout));
-    assert!(r.stderr == c.stderr, "{prog}: stderr differs at {}", first_diff(&c.stderr, &r.stderr));
+    assert_eq!(
+        c.status, 0,
+        "{prog}: oracle exit status; stderr:\n{}",
+        c.stderr
+    );
+    assert!(
+        c.stdout.trim_end().ends_with("DONE"),
+        "{prog}: oracle output incomplete:\n{}",
+        c.stdout
+    );
+    assert!(
+        c.stdout.lines().count() >= min_lines,
+        "{prog}: oracle produced only {} lines",
+        c.stdout.lines().count()
+    );
+    assert_eq!(
+        r.status,
+        0,
+        "{prog}: rust exit status; stdout tail:\n{}\nstderr:\n{}",
+        r.stdout
+            .lines()
+            .rev()
+            .take(8)
+            .collect::<Vec<_>>()
+            .join("\n"),
+        r.stderr
+    );
+    assert!(
+        r.stdout == c.stdout,
+        "{prog}: stdout differs at {}",
+        first_diff(&c.stdout, &r.stdout)
+    );
+    assert!(
+        r.stderr == c.stderr,
+        "{prog}: stderr differs at {}",
+        first_diff(&c.stderr, &r.stderr)
+    );
 }
 
 #[test]
@@ -179,4 +271,9 @@ fn set_get_roundtrips_match_c() {
 #[test]
 fn transform_setters_match_c() {
     differential("transforms", 150);
+}
+
+#[test]
+fn transforms_and_chunk_setters_on_real_reads_and_writes_match_c() {
+    differential("transforms_rw", 1500);
 }
