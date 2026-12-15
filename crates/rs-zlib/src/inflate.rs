@@ -43,8 +43,7 @@ pub(crate) enum Mode {
     Length,
     Done,
     Bad,
-    #[allow(dead_code)] // C: allocation failure, never entered here
-    Mem,
+    Mem, // C: allocation failure (entered through `Inflater::fail_window_alloc`, used by the C ABI layer)
     Sync,
 }
 
@@ -1313,6 +1312,95 @@ impl Inflater {
     /// C: inflate.c:inflateEnd
     pub fn end(self) -> i32 {
         Z_OK
+    }
+
+    // ---- hooks for the C ABI layer (zlib-capi): the C `struct inflate_state` is visible to C programs through
+    // `strm->state` (infcover.c reads and writes `state->mode`), and zalloc/zfree are observable through the
+    // allocation points of the C code (state, window).
+
+    /// C: the numeric value of `state->mode` (inflate.h:inflate_mode, `HEAD` = 16180 ... `SYNC` = 16211).
+    #[doc(hidden)]
+    pub fn mode_code(&self) -> i32 {
+        16180 + self.mode as i32
+    }
+
+    /// Forces `state->mode` to a C `inflate_mode` value; false (and no change) when it is not one.
+    #[doc(hidden)]
+    pub fn set_mode_code(&mut self, code: i32) -> bool {
+        const MODES: [Mode; 32] = [
+            Mode::Head,
+            Mode::Flags,
+            Mode::Time,
+            Mode::Os,
+            Mode::ExLen,
+            Mode::Extra,
+            Mode::Name,
+            Mode::Comment,
+            Mode::HCrc,
+            Mode::DictId,
+            Mode::Dict,
+            Mode::Type,
+            Mode::TypeDo,
+            Mode::Stored,
+            Mode::Copy_,
+            Mode::Copy,
+            Mode::Table,
+            Mode::LenLens,
+            Mode::CodeLens,
+            Mode::Len_,
+            Mode::Len,
+            Mode::LenExt,
+            Mode::Dist,
+            Mode::DistExt,
+            Mode::Match,
+            Mode::Lit,
+            Mode::Check,
+            Mode::Length,
+            Mode::Done,
+            Mode::Bad,
+            Mode::Mem,
+            Mode::Sync,
+        ];
+        match usize::try_from(code - 16180).ok().and_then(|i| MODES.get(i)) {
+            Some(m) => {
+                self.mode = *m;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// C: `state->window != Z_NULL`.
+    #[doc(hidden)]
+    pub fn window_allocated(&self) -> bool {
+        !self.window.is_empty()
+    }
+
+    /// C: `state->wbits` (the size of the window allocation is `1 << wbits`).
+    #[doc(hidden)]
+    pub fn window_bits(&self) -> u32 {
+        self.wbits
+    }
+
+    /// C: `state->havedict`.
+    #[doc(hidden)]
+    pub fn havedict(&self) -> i32 {
+        self.havedict
+    }
+
+    /// The window allocation of `updatewindow()` failed (zalloc returned NULL): C leaves the window unallocated
+    /// and unused, sets `state->mode = MEM` and returns `Z_MEM_ERROR` before it updates the stream counters
+    /// (`inflate()`) or `havedict` (`inflateSetDictionary()`); `counters` = (total_in, total_out, adler,
+    /// data_type) as the stream had them before the call.
+    #[doc(hidden)]
+    pub fn fail_window_alloc(&mut self, counters: (u64, u64, u64, i32), havedict: i32) {
+        self.window = Vec::new();
+        self.wsize = 0;
+        self.whave = 0;
+        self.wnext = 0;
+        self.havedict = havedict;
+        (self.total_in, self.total_out, self.adler, self.data_type) = counters;
+        self.mode = Mode::Mem;
     }
 
     /// C: inflate.c:inflateValidate

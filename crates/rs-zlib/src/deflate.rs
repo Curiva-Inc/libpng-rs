@@ -1073,6 +1073,14 @@ impl Deflater {
         Ok(self.clone())
     }
 
+    /// Sizes of the allocations the C `deflateInit2_` makes (for the C ABI layer's zalloc accounting):
+    /// (`w_size`, `hash_size`, `lit_bufsize`): window = `w_size * 2` bytes, prev = `w_size` Pos, head = `hash_size`
+    /// Pos, pending_buf = `lit_bufsize * 4` bytes.
+    #[doc(hidden)]
+    pub fn alloc_dims(&self) -> (u32, u32, u32) {
+        (self.w_size, self.hash_size, 1u32 << (self.hash_bits - 1))
+    }
+
     pub fn total_in(&self) -> u64 {
         self.total_in
     }

@@ -7,6 +7,7 @@ mod oracle_c;
 mod sha256;
 mod upstream;
 mod util;
+mod zlib_upstream;
 
 use std::process::ExitCode;
 use util::Result;
@@ -33,6 +34,11 @@ const COMMANDS: &[(&str, Cmd, &str)] = &[
         "upstream-tests",
         upstream::run_cmd,
         "libpng's own C tests vs the C original and the port (--help for flags)",
+    ),
+    (
+        "zlib-upstream-tests",
+        zlib_upstream::run_cmd,
+        "zlib's own C tests/examples vs the C original and zlib-capi (--help for flags)",
     ),
     (
         "ctest-list",

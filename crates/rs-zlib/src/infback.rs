@@ -7,6 +7,8 @@
 use crate::consts::*;
 use crate::inflate::{CodeRef, Inflater, Io, Mode};
 use crate::inftrees::{inflate_table, CodeType};
+use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::Arc;
 
 const ORDER: [usize; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 
@@ -72,12 +74,14 @@ struct Regs {
     put: usize, // index into the window
     left: u32,
     force_sync: bool, // test hook (see `force_sync_on_pull`)
+    poke: Arc<AtomicI32>, // see `mode_poke`
 }
 
 /// C: `z_stream` + `inflate_state` as used by inflateBack.
 pub struct InflateBack {
     st: Inflater,
     force_sync: bool,
+    poke: Arc<AtomicI32>,
 }
 
 impl InflateBack {
@@ -96,7 +100,7 @@ impl InflateBack {
         st.wnext = 0;
         st.whave = 0;
         st.sane = 1;
-        Ok(InflateBack { st, force_sync: false })
+        Ok(InflateBack { st, force_sync: false, poke: Arc::new(AtomicI32::new(0)) })
     }
 
     /// Test hook for infcover.c's `pull()`, which sets `state->mode = SYNC` on every call "to force an otherwise
@@ -104,6 +108,20 @@ impl InflateBack {
     #[doc(hidden)]
     pub fn force_sync_on_pull(&mut self, on: bool) {
         self.force_sync = on;
+    }
+
+    /// For the C ABI layer: a C program can write `state->mode` from inside its `in()` callback (infcover.c's
+    /// `pull()` does). The layer stores the new C `inflate_mode` value (see `Inflater::mode_code`) in this cell
+    /// from the callback; the next time the core resumes after the callback returns it takes the mode over.
+    #[doc(hidden)]
+    pub fn mode_poke(&self) -> Arc<AtomicI32> {
+        self.poke.clone()
+    }
+
+    /// C: the numeric value of `state->mode` after the last call.
+    #[doc(hidden)]
+    pub fn mode_code(&self) -> i32 {
+        self.st.mode_code()
     }
 
     /// The window / output buffer (2^windowBits bytes).
@@ -153,7 +171,7 @@ impl InflateBack {
         st.last = 0;
         st.whave = 0;
         let mut win = std::mem::take(&mut st.window);
-        let mut r = Regs { next: 0, have: src.chunk().len() as u32, next_null: false, put: 0, left: st.wsize, force_sync: self.force_sync };
+        let mut r = Regs { next: 0, have: src.chunk().len() as u32, next_null: false, put: 0, left: st.wsize, force_sync: self.force_sync, poke: self.poke.clone() };
         let ret = Self::core(st, src, &mut out_fn, &mut win, &mut r);
         let mut ret = ret;
         // write leftover output and return unused input (C: inf_leave)
@@ -184,6 +202,10 @@ impl InflateBack {
                     r.next = 0;
                     if r.force_sync {
                         st.mode = Mode::Sync;
+                    }
+                    let poked = r.poke.swap(0, Ordering::Relaxed);
+                    if poked != 0 {
+                        st.set_mode_code(poked);
                     }
                     if r.have == 0 {
                         r.next_null = true;
