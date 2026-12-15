@@ -3,3 +3,5 @@
 #![forbid(unsafe_code)]
 
 pub mod cutil;
+pub mod pngfix;
+mod pngfix_usage;
