@@ -14,11 +14,7 @@ pub fn default_read_closure() -> ReadFn {
             return Ok(());
         }
         // SAFETY: `io_ptr` is the application's `FILE*` (png_init_io); fread writes at most `data.len()` bytes.
-        let check = if fp.is_null() {
-            0
-        } else {
-            unsafe { libc::fread(data.as_mut_ptr() as *mut c_void, 1, data.len(), fp) }
-        };
+        let check = if fp.is_null() { 0 } else { unsafe { libc::fread(data.as_mut_ptr() as *mut c_void, 1, data.len(), fp) } };
         if check != data.len() {
             return Err(png.error("Read Error"));
         }
@@ -35,11 +31,7 @@ pub fn default_write_closure() -> WriteFn {
             return Ok(());
         }
         // SAFETY: `io_ptr` is the application's `FILE*`; fwrite reads `data.len()` bytes.
-        let check = if fp.is_null() {
-            0
-        } else {
-            unsafe { libc::fwrite(data.as_ptr() as *const c_void, 1, data.len(), fp) }
-        };
+        let check = if fp.is_null() { 0 } else { unsafe { libc::fwrite(data.as_ptr() as *const c_void, 1, data.len(), fp) } };
         if check != data.len() {
             return Err(png.error("Write Error"));
         }
@@ -71,12 +63,7 @@ pub unsafe extern "C" fn png_init_io(png_ptr: png_structp, fp: *mut FILE) {
 
 // C: pngwio.c:png_set_write_fn
 #[no_mangle]
-pub unsafe extern "C" fn png_set_write_fn(
-    png_ptr: png_structp,
-    io_ptr: *mut c_void,
-    write_data_fn: png_rw_ptr,
-    output_flush_fn: png_flush_ptr,
-) {
+pub unsafe extern "C" fn png_set_write_fn(png_ptr: png_structp, io_ptr: *mut c_void, write_data_fn: png_rw_ptr, output_flush_fn: png_flush_ptr) {
     if png_ptr.is_null() {
         return;
     }
@@ -96,11 +83,7 @@ pub unsafe extern "C" fn png_set_write_fn(
 
 // C: pngrio.c:png_set_read_fn
 #[no_mangle]
-pub unsafe extern "C" fn png_set_read_fn(
-    png_ptr: png_structp,
-    io_ptr: *mut c_void,
-    read_data_fn: png_rw_ptr,
-) {
+pub unsafe extern "C" fn png_set_read_fn(png_ptr: png_structp, io_ptr: *mut c_void, read_data_fn: png_rw_ptr) {
     if png_ptr.is_null() {
         return;
     }
@@ -129,76 +112,46 @@ pub unsafe extern "C" fn png_set_read_status_fn(png_ptr: png_structp, read_row_f
     if png_ptr.is_null() {
         return;
     }
-    (*png_ptr)
-        .png
-        .set_read_status_fn(read_row_fn.map(|f| status_closure(f, png_ptr)));
+    (*png_ptr).png.set_read_status_fn(read_row_fn.map(|f| status_closure(f, png_ptr)));
 }
 
 // C: pngwrite.c:png_set_write_status_fn
 #[no_mangle]
-pub unsafe extern "C" fn png_set_write_status_fn(
-    png_ptr: png_structp,
-    write_row_fn: png_status_ptr,
-) {
+pub unsafe extern "C" fn png_set_write_status_fn(png_ptr: png_structp, write_row_fn: png_status_ptr) {
     if png_ptr.is_null() {
         return;
     }
-    (*png_ptr)
-        .png
-        .set_write_status_fn(write_row_fn.map(|f| status_closure(f, png_ptr)));
+    (*png_ptr).png.set_write_status_fn(write_row_fn.map(|f| status_closure(f, png_ptr)));
 }
 
 // C: pngrtran.c:png_set_read_user_transform_fn
 #[no_mangle]
-pub unsafe extern "C" fn png_set_read_user_transform_fn(
-    png_ptr: png_structp,
-    read_user_transform_fn: png_user_transform_ptr,
-) {
+pub unsafe extern "C" fn png_set_read_user_transform_fn(png_ptr: png_structp, read_user_transform_fn: png_user_transform_ptr) {
     if png_ptr.is_null() {
         return;
     }
-    (*png_ptr)
-        .png
-        .set_read_user_transform_fn(read_user_transform_fn.map(|f| transform_closure(f, png_ptr)));
+    (*png_ptr).png.set_read_user_transform_fn(read_user_transform_fn.map(|f| transform_closure(f, png_ptr)));
 }
 
 // C: pngwrite.c:png_set_write_user_transform_fn
 #[no_mangle]
-pub unsafe extern "C" fn png_set_write_user_transform_fn(
-    png_ptr: png_structp,
-    write_user_transform_fn: png_user_transform_ptr,
-) {
+pub unsafe extern "C" fn png_set_write_user_transform_fn(png_ptr: png_structp, write_user_transform_fn: png_user_transform_ptr) {
     if png_ptr.is_null() {
         return;
     }
-    (*png_ptr).png.set_write_user_transform_fn(
-        write_user_transform_fn.map(|f| transform_closure(f, png_ptr)),
-    );
+    (*png_ptr).png.set_write_user_transform_fn(write_user_transform_fn.map(|f| transform_closure(f, png_ptr)));
 }
 
 // C: pngtrans.c:png_set_user_transform_info
 #[no_mangle]
-pub unsafe extern "C" fn png_set_user_transform_info(
-    png_ptr: png_structp,
-    user_transform_ptr: *mut c_void,
-    user_transform_depth: c_int,
-    user_transform_channels: c_int,
-) {
-    api(png_ptr, (), |s| {
-        s.png.set_user_transform_info(
-            user_transform_ptr as usize,
-            user_transform_depth,
-            user_transform_channels,
-        )
-    })
+pub unsafe extern "C" fn png_set_user_transform_info(png_ptr: png_structp, user_transform_ptr: *mut c_void, user_transform_depth: c_int, user_transform_channels: c_int) {
+    api(png_ptr, (), |s| s.png.set_user_transform_info(user_transform_ptr as usize, user_transform_depth, user_transform_channels))
 }
 
 // C: pngtrans.c:png_get_user_transform_ptr
 #[no_mangle]
 pub unsafe extern "C" fn png_get_user_transform_ptr(png_ptr: png_structp) -> *mut c_void {
-    get(png_ptr, std::ptr::null_mut(), |p| {
-        p.get_user_transform_ptr() as *mut c_void
-    })
+    get(png_ptr, std::ptr::null_mut(), |p| p.get_user_transform_ptr() as *mut c_void)
 }
 
 // C: pngtrans.c:png_get_current_row_number
@@ -215,24 +168,15 @@ pub unsafe extern "C" fn png_get_current_pass_number(png_ptr: png_structp) -> u8
 
 // C: pngset.c:png_set_read_user_chunk_fn
 #[no_mangle]
-pub unsafe extern "C" fn png_set_read_user_chunk_fn(
-    png_ptr: png_structp,
-    user_chunk_ptr: *mut c_void,
-    read_user_chunk_fn: png_user_chunk_ptr,
-) {
+pub unsafe extern "C" fn png_set_read_user_chunk_fn(png_ptr: png_structp, user_chunk_ptr: *mut c_void, read_user_chunk_fn: png_user_chunk_ptr) {
     if png_ptr.is_null() {
         return;
     }
-    (*png_ptr).png.set_read_user_chunk_fn(
-        user_chunk_ptr as usize,
-        read_user_chunk_fn.map(|f| user_chunk_closure(f, png_ptr)),
-    );
+    (*png_ptr).png.set_read_user_chunk_fn(user_chunk_ptr as usize, read_user_chunk_fn.map(|f| user_chunk_closure(f, png_ptr)));
 }
 
 // C: pngget.c:png_get_user_chunk_ptr
 #[no_mangle]
 pub unsafe extern "C" fn png_get_user_chunk_ptr(png_ptr: png_structp) -> *mut c_void {
-    get(png_ptr, std::ptr::null_mut(), |p| {
-        p.get_user_chunk_ptr() as *mut c_void
-    })
+    get(png_ptr, std::ptr::null_mut(), |p| p.get_user_chunk_ptr() as *mut c_void)
 }

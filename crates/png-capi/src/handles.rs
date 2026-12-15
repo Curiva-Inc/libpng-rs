@@ -82,38 +82,15 @@ impl InfoS {
 
 /// A throw-away `png_struct` standing in for C's `create_struct` / `dummy_struct`: carries the memory callbacks and
 /// `mem_ptr` so user malloc/free callbacks can call `png_get_mem_ptr()` on the pointer they receive.
-pub fn make_dummy(
-    is_read: bool,
-    mem_ptr: usize,
-    error_ptr: usize,
-    malloc_fn: png_malloc_ptr,
-    free_fn: png_free_ptr,
-) -> Box<PngS> {
+pub fn make_dummy(is_read: bool, mem_ptr: usize, error_ptr: usize, malloc_fn: png_malloc_ptr, free_fn: png_free_ptr) -> Box<PngS> {
     let mut png = Png::new_raw(is_read);
     png.mem_ptr = mem_ptr;
     png.error_ptr = error_ptr;
-    Box::new(PngS {
-        png,
-        c: new_cstate(is_read, malloc_fn, free_fn, true),
-    })
+    Box::new(PngS { png, c: new_cstate(is_read, malloc_fn, free_fn, true) })
 }
 
-pub fn new_cstate(
-    is_read: bool,
-    malloc_fn: png_malloc_ptr,
-    free_fn: png_free_ptr,
-    dummy: bool,
-) -> CState {
-    CState {
-        jmp_fn: None,
-        jmp_buf: Vec::new(),
-        jmp_size: 0,
-        malloc_fn,
-        free_fn,
-        time_buf: [0; 32],
-        is_read,
-        dummy,
-    }
+pub fn new_cstate(is_read: bool, malloc_fn: png_malloc_ptr, free_fn: png_free_ptr, dummy: bool) -> CState {
+    CState { jmp_fn: None, jmp_buf: Vec::new(), jmp_size: 0, malloc_fn, free_fn, time_buf: [0; 32], is_read, dummy }
 }
 
 /// `png_malloc_base(png_ptr, size)`: the user's malloc callback (called with `png`) or `malloc`. NULL on failure or
@@ -123,11 +100,7 @@ pub unsafe fn user_malloc(png: png_structp, size: usize, jump: &mut c_int) -> *m
     if size == 0 {
         return ptr::null_mut();
     }
-    let f = if png.is_null() {
-        None
-    } else {
-        (*png).c.malloc_fn
-    };
+    let f = if png.is_null() { None } else { (*png).c.malloc_fn };
     match f {
         Some(f) => {
             let mut ret: *mut c_void = ptr::null_mut();
@@ -146,11 +119,7 @@ pub unsafe fn user_free(png: png_structp, p: *mut c_void) -> c_int {
     if p.is_null() {
         return 0;
     }
-    let f = if png.is_null() {
-        None
-    } else {
-        (*png).c.free_fn
-    };
+    let f = if png.is_null() { None } else { (*png).c.free_fn };
     match f {
         Some(f) => {
             let mut jv: c_int = 0;
@@ -177,12 +146,5 @@ pub unsafe fn alloc_value<T>(png: png_structp, value: T) -> *mut T {
 }
 
 pub fn new_info_s() -> InfoS {
-    InfoS {
-        info: Info::new(),
-        gen: 0,
-        view_gen: u64::MAX,
-        view: None,
-        user_rows: ptr::null_mut(),
-        magic: INFO_MAGIC,
-    }
+    InfoS { info: Info::new(), gen: 0, view_gen: u64::MAX, view: None, user_rows: ptr::null_mut(), magic: INFO_MAGIC }
 }
