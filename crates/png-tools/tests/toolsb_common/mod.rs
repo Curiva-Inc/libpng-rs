@@ -163,7 +163,31 @@ pub fn run_in(exe: &Path, prog: &str, args: &[String], stdin: Option<&[u8]>, cwd
             let _ = si.write_all(&data);
         });
     }
-    let o = child.wait_with_output().unwrap();
+    let mut so = child.stdout.take().unwrap();
+    let mut se = child.stderr.take().unwrap();
+    let t1 = std::thread::spawn(move || {
+        let mut v = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut so, &mut v);
+        v
+    });
+    let t2 = std::thread::spawn(move || {
+        let mut v = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut se, &mut v);
+        v
+    });
+    // Our own child only: kill it when it runs unreasonably long.
+    let t0 = std::time::Instant::now();
+    let status = loop {
+        if let Some(st) = child.try_wait().unwrap() {
+            break st;
+        }
+        if t0.elapsed() > std::time::Duration::from_secs(90) {
+            let _ = child.kill();
+            break child.wait().unwrap();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    };
+    let o = std::process::Output { status, stdout: t1.join().unwrap(), stderr: t2.join().unwrap() };
     let mut files = BTreeMap::new();
     collect(cwd, cwd, &mut files);
     Out { stdout: o.stdout, stderr: o.stderr, status: o.status.code(), signal: o.status.signal(), files }
