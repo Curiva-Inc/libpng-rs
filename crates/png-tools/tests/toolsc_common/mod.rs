@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -191,6 +191,28 @@ pub fn run(exe: &Path, args: &[&str], stdin: Option<&[u8]>, cwd: &Path) -> Run {
     run_env(exe, args, stdin, cwd, &[])
 }
 
+/// Hard limits for every child the tests spawn: 3 GiB address space, 120 s CPU, 256 MiB per written file, no core
+/// dumps (a runaway child must not be able to fill the shared disk or hang the run).
+pub const LIMITS_SH: &str =
+    "ulimit -v 3145728; ulimit -t 120; ulimit -f 262144; ulimit -c 0; exec \"$0\" \"$@\"";
+
+/// Cap on captured stdout / stderr per child.
+pub const OUTPUT_CAP: u64 = 64 << 20;
+
+/// Reads at most [`OUTPUT_CAP`] bytes from `r`, then keeps draining (discarding) so the child is never blocked.
+pub fn read_capped<R: std::io::Read + Send + 'static>(
+    mut r: R,
+) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut v = Vec::new();
+        let _ = std::io::Read::by_ref(&mut r)
+            .take(OUTPUT_CAP)
+            .read_to_end(&mut v);
+        let _ = std::io::copy(&mut r, &mut std::io::sink());
+        v
+    })
+}
+
 pub fn run_env(
     exe: &Path,
     args: &[&str],
@@ -200,11 +222,7 @@ pub fn run_env(
 ) -> Run {
     // address-space limit so that absurd allocations fail (malloc -> NULL) instead of exhausting the shared box
     let mut cmd = Command::new("sh");
-    cmd.args([
-        "-c",
-        "ulimit -v 3145728; exec \"$0\" \"$@\"",
-        exe.to_str().unwrap(),
-    ]);
+    cmd.args(["-c", LIMITS_SH, exe.to_str().unwrap()]);
     cmd.args(args)
         .current_dir(cwd)
         .stdout(Stdio::piped())
@@ -227,11 +245,13 @@ pub fn run_env(
             let _ = si.write_all(&d);
         });
     }
-    let o = child.wait_with_output().unwrap();
+    let so = read_capped(child.stdout.take().unwrap());
+    let se = read_capped(child.stderr.take().unwrap());
+    let status = child.wait().unwrap();
     Run {
-        code: o.status.code(),
-        stdout: o.stdout,
-        stderr: o.stderr,
+        code: status.code(),
+        stdout: so.join().unwrap(),
+        stderr: se.join().unwrap(),
         files: snapshot(cwd),
     }
 }

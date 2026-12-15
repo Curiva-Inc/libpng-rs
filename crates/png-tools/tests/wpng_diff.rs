@@ -2,7 +2,7 @@
 //! `wpng.c` needs one parenthesis repair to compile at all) versus the Rust `wpng`.
 mod toolsc_common;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -390,7 +390,8 @@ fn usage_gamma_env() {
 /// stderr descriptor); returns what the program printed to stderr plus status/stdout/files.
 fn run_text(exe: &Path, args: &[&str], answers: &[u8], cwd: &Path, stdin: Option<&[u8]>) -> Run {
     let (child_end, mut parent_end) = UnixStream::pair().unwrap();
-    let mut cmd = Command::new(exe);
+    let mut cmd = Command::new("sh");
+    cmd.args(["-c", LIMITS_SH, exe.to_str().unwrap()]);
     cmd.args(args).current_dir(cwd).stdout(Stdio::piped());
     cmd.stderr(Stdio::from(std::os::fd::OwnedFd::from(child_end)));
     cmd.stdin(if stdin.is_some() {
@@ -410,20 +411,17 @@ fn run_text(exe: &Path, args: &[&str], answers: &[u8], cwd: &Path, stdin: Option
     }
     parent_end.write_all(answers).unwrap();
     parent_end.shutdown(std::net::Shutdown::Write).unwrap();
-    let mut err = Vec::new();
     let o = {
-        let h = std::thread::spawn(move || {
-            let _ = parent_end.read_to_end(&mut err);
-            err
-        });
-        let o = child.wait_with_output().unwrap();
+        let h = read_capped(parent_end);
+        let so = read_capped(child.stdout.take().unwrap());
+        let status = child.wait().unwrap();
         let err = h.join().unwrap();
-        (o, err)
+        (status, so.join().unwrap(), err)
     };
     Run {
-        code: o.0.status.code(),
-        stdout: o.0.stdout,
-        stderr: o.1,
+        code: o.0.code(),
+        stdout: o.1,
+        stderr: o.2,
         files: snapshot(cwd),
     }
 }
