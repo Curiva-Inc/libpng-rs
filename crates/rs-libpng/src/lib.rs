@@ -26,6 +26,7 @@ pub mod png;
 pub mod pread;
 pub mod read;
 pub mod rio;
+pub mod rrow;
 pub mod rtran;
 pub mod rutil;
 pub mod set;

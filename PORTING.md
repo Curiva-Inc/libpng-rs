@@ -31,7 +31,7 @@ crates/zlib-capi     C ABI over rs-zlib (z_stream API, gz* API); cdylib+staticli
 crates/rs-libpng     the port. Module paths mirror the C files:
                        png.c->png.rs  pngerror.c->error.rs  pngmem.c->mem.rs  pngget.c->get.rs  pngset.c->set.rs
                        pngrio.c->rio.rs  pngwio.c->wio.rs  pngread.c->read.rs (+simplified/read.rs)
-                       pngwrite.c->write.rs (+simplified/write.rs)  pngrutil.c->rutil.rs (+rrow.rs)
+                       pngwrite.c->write.rs (+simplified/write.rs)  pngrutil.c->rutil.rs (chunk side) + rrow.rs (row side)
                        pngrtran.c->rtran.rs  pngtrans.c->trans.rs  pngwutil.c->wutil.rs  pngwtran.c->wtran.rs
                        pngpread.c->pread.rs  arm/ intel/ mips/ ...->simd/
                        types.rs = pngstruct.h + pnginfo.h + png.h structs;  consts.rs = png.h/pngpriv.h numeric macros

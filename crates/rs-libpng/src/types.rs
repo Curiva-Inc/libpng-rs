@@ -452,6 +452,7 @@ pub struct Png {
 
     // --- worker sub-states (defined in the owning module) -----------------------------------------------------------
     pub rd: crate::rutil::ReadState,
+    pub rr: crate::rrow::RrowState,
     pub pr: crate::pread::ProgState,
     pub rt: crate::rtran::RtranState,
     pub wr: crate::wutil::WriteState,
@@ -593,6 +594,7 @@ impl Png {
             io_state: 0,
             alloc_limit: usize::MAX,
             rd: Default::default(),
+            rr: Default::default(),
             pr: Default::default(),
             rt: Default::default(),
             wr: Default::default(),
