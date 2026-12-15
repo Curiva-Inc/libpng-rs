@@ -792,6 +792,8 @@ fn unit_rust() -> String {
         let _ = writeln!(elog.borrow_mut(), "E {}", String::from_utf8_lossy(m));
         Some(1)
     }));
+    // dd also selects the special depths 9..12 beyond the `depths` table, so it is not a plain index loop
+    #[allow(clippy::needless_range_loop)]
     for dd in 0..12usize {
         let depth: u32 = if dd < 9 {
             depths[dd]

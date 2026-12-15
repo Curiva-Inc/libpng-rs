@@ -114,7 +114,7 @@ pub unsafe fn cstr_bytes<'a>(s: *const c_char) -> &'a [u8] {
     if s.is_null() {
         return &[];
     }
-    std::slice::from_raw_parts(s as *const u8, libc::strlen(s))
+    std::slice::from_raw_parts(s.cast::<u8>(), libc::strlen(s))
 }
 
 pub unsafe fn cstr_opt<'a>(s: *const c_char) -> Option<&'a [u8]> {

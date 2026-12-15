@@ -881,7 +881,7 @@ pub unsafe extern "C" fn png_get_tRNS(
     get_info(png_ptr, info_ptr, 0, |_p, i| {
         let mut retval = 0;
         if i.info.valid & PNG_INFO_tRNS != 0 {
-            if i.info.color_type == PNG_COLOR_TYPE_PALETTE as u8 {
+            if i.info.color_type == PNG_COLOR_TYPE_PALETTE {
                 if !trans_alpha.is_null() {
                     *trans_alpha = if i.info.trans_alpha.is_empty() {
                         ptr::null_mut()
@@ -1178,7 +1178,7 @@ pub unsafe extern "C" fn png_convert_to_rfc1123_buffer(
     let mut buf = [0u8; 29];
     let ok = rs_libpng::png::convert_to_rfc1123_buffer(&mut buf, &*ptime);
     if ok {
-        ptr::copy_nonoverlapping(buf.as_ptr(), out as *mut u8, 29);
+        ptr::copy_nonoverlapping(buf.as_ptr(), out.cast::<u8>(), 29);
     }
     ok as c_int
 }

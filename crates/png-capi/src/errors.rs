@@ -39,7 +39,7 @@ pub unsafe extern "C" fn png_error(png_ptr: png_structp, error_message: *const c
 // C: pngerror.c:png_err
 #[no_mangle]
 pub unsafe extern "C" fn png_err(png_ptr: png_structp) -> ! {
-    png_error(png_ptr, b"\0".as_ptr() as *const c_char)
+    png_error(png_ptr, c"".as_ptr())
 }
 
 // C: pngerror.c:png_chunk_error
@@ -141,7 +141,7 @@ pub unsafe extern "C" fn png_set_longjmp_fn(
     let size_ok = {
         let c = &mut (*png_ptr).c;
         if c.jmp_size == 0 {
-            let words = (jmp_buf_size.max(1) + 15) / 16;
+            let words = jmp_buf_size.max(1).div_ceil(16);
             c.jmp_buf = vec![0u128; words];
             c.jmp_size = jmp_buf_size.max(1);
             true
