@@ -318,7 +318,7 @@ impl Png {
         }
         // Discard all chunk data except the name and stash that
         let new_palette = SPlt { name: cstr(buffer).to_vec(), depth, entries };
-        self.set_splt(info, &[new_palette])?;
+        self.set_sPLT(info, &[new_palette])?;
         Ok(HandleResult::Ok)
     }
 

@@ -46,7 +46,7 @@ impl Png {
         self.rowbytes = png_rowbytes(usize::from(self.pixel_depth), self.width as usize);
 
         // Rely on png_set_IHDR to completely validate the data and call png_error if it's wrong.
-        self.set_ihdr(
+        self.set_IHDR(
             info,
             width,
             height,
@@ -104,7 +104,7 @@ impl Png {
             }
             // A valid PLTE chunk has been read
             self.mode |= PNG_HAVE_PLTE;
-            self.set_plte(info, &palette[..num as usize])?;
+            self.set_PLTE(info, &palette[..num as usize], num as i32)?;
             return Ok(HandleResult::Ok);
         }
 
@@ -143,7 +143,7 @@ impl Png {
             self.chunk_benign_error("invalid")?;
             return Ok(HandleResult::Error);
         }
-        self.set_gama_fixed(info, ugamma as i32)?;
+        self.set_gAMA_fixed(info, ugamma as i32);
         // PNGv3: chunk precedence for gamma is cICP, [iCCP], sRGB, gAMA.  gAMA is at the end of the chain so simply
         // check for an unset value. (PNG_READ_GAMMA_SUPPORTED)
         if self.chunk_gamma == 0 {
@@ -190,7 +190,7 @@ impl Png {
             self.sig_bit.alpha = buf[1];
         }
         let sig_bit = self.sig_bit;
-        self.set_sbit(info, &sig_bit)?;
+        self.set_sBIT(info, &sig_bit);
         Ok(HandleResult::Ok)
     }
 
@@ -219,9 +219,9 @@ impl Png {
         }
         // png_set_cHRM may complain about some of the values but this doesn't matter because it was a cHRM and it
         // did have vaguely (if, perhaps, ridiculous) values.
-        self.set_chrm_fixed(
+        self.set_cHRM_fixed(
             info, xy.whitex, xy.whitey, xy.redx, xy.redy, xy.greenx, xy.greeny, xy.bluex, xy.bluey,
-        )?;
+        );
         // We only use 'chromaticities' for RGB to gray (PNG_READ_RGB_TO_GRAY_SUPPORTED)
         if !self.file_has_chunk(PNG_INDEX_MDCV) {
             self.chromaticities = xy;
@@ -242,7 +242,7 @@ impl Png {
             self.chunk_benign_error("invalid")?;
             return Ok(HandleResult::Error);
         }
-        self.set_srgb(info, i32::from(intent[0]))?;
+        self.set_sRGB(info, i32::from(intent[0]));
         // PNGv3: chunk precedence for gamma is cICP, [iCCP], sRGB, gAMA. (PNG_READ_GAMMA_SUPPORTED)
         if !self.file_has_chunk(PNG_INDEX_CICP) || self.chunk_gamma == 0 {
             self.chunk_gamma = PNG_GAMMA_sRGB_INVERSE;
@@ -300,7 +300,7 @@ impl Png {
         }
         let trans_color = self.trans_color;
         let num_trans = i32::from(self.num_trans);
-        self.set_trns(info, Some(&readbuf[..]), num_trans, Some(&trans_color))?;
+        self.set_tRNS(info, Some(&readbuf[..]), num_trans, Some(&trans_color))?;
         Ok(HandleResult::Ok)
     }
 
@@ -374,7 +374,7 @@ impl Png {
             background.blue = get_uint_16(&buf[4..]);
             background.gray = 0;
         }
-        self.set_bkgd(info, &background)?;
+        self.set_bKGD(info, &background);
         Ok(HandleResult::Ok)
     }
 
@@ -386,7 +386,7 @@ impl Png {
         if self.crc_finish(0)? {
             return Ok(HandleResult::Error);
         }
-        self.set_cicp(info, buf[0], buf[1], buf[2], buf[3])?;
+        self.set_cICP(info, buf[0], buf[1], buf[2], buf[3]);
         // We only use 'chromaticities' for RGB to gray: `png_ptr->chromaticities = chromaticities` is a TODO in the
         // C, as is setting chunk_gamma.
         Ok(HandleResult::Ok)
@@ -401,7 +401,7 @@ impl Png {
             return Ok(HandleResult::Error);
         }
         // The error checking happens here, this puts it in just one place:
-        self.set_clli_fixed(info, get_uint_32(&buf), get_uint_32(&buf[4..]))?;
+        self.set_cLLI_fixed(info, get_uint_32(&buf), get_uint_32(&buf[4..]))?;
         Ok(HandleResult::Ok)
     }
 
@@ -425,7 +425,7 @@ impl Png {
             whitex: i32::from(get_uint_16(&buf[12..])) << 1,
             whitey: i32::from(get_uint_16(&buf[14..])) << 1,
         };
-        self.set_mdcv_fixed(
+        self.set_mDCV_fixed(
             info,
             chromaticities.whitex,
             chromaticities.whitey,
@@ -470,7 +470,7 @@ impl Png {
             self.chunk_benign_error("invalid")?;
             return Ok(HandleResult::Error);
         }
-        self.set_exif_1(info, length, &buffer[..length as usize])?;
+        self.set_eXIf_1(info, &buffer[..length as usize]);
         Ok(HandleResult::Ok)
     }
 
@@ -493,7 +493,7 @@ impl Png {
         if self.crc_finish(0)? {
             return Ok(HandleResult::Error);
         }
-        self.set_hist(info, &readbuf)?;
+        self.set_hIST(info, &readbuf);
         Ok(HandleResult::Ok)
     }
 
@@ -508,7 +508,7 @@ impl Png {
         let res_x = get_uint_32(&buf);
         let res_y = get_uint_32(&buf[4..]);
         let unit_type = i32::from(buf[8]);
-        self.set_phys(info, res_x, res_y, unit_type)?;
+        self.set_pHYs(info, res_x, res_y, unit_type);
         Ok(HandleResult::Ok)
     }
 
@@ -523,7 +523,7 @@ impl Png {
         let offset_x = get_int_32(&buf);
         let offset_y = get_int_32(&buf[4..]);
         let unit_type = i32::from(buf[8]);
-        self.set_offs(info, offset_x, offset_y, unit_type)?;
+        self.set_oFFs(info, offset_x, offset_y, unit_type);
         Ok(HandleResult::Ok)
     }
 
@@ -604,7 +604,7 @@ impl Png {
             params.push(&buffer[start..buf]);
         }
 
-        self.set_pcal(
+        self.set_pCAL(
             info,
             cstr(buffer),
             x0,
@@ -666,7 +666,7 @@ impl Png {
                 self.chunk_benign_error("non-positive height")?;
             } else {
                 // This is the (only) success case.
-                self.set_scal_s(info, i32::from(buffer[0]), cstr(&buffer[1..]), cstr(&buffer[heighti..]))?;
+                self.set_sCAL_s(info, i32::from(buffer[0]), cstr(&buffer[1..]), cstr(&buffer[heighti..]))?;
                 return Ok(HandleResult::Ok);
             }
         }
@@ -693,7 +693,7 @@ impl Png {
             month: buf[2],
             year: get_uint_16(&buf),
         };
-        self.set_time(info, &mod_time)?;
+        self.set_tIME(info, &mod_time);
         Ok(HandleResult::Ok)
     }
 }
