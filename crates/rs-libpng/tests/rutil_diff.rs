@@ -175,7 +175,8 @@ macro_rules! outp {
 }
 
 fn s(b: &[u8]) -> String {
-    // like printf("%s") of a C string; the bytes are only ever ASCII/Latin-1 in these tests
+    // like printf("%s") of a C string: one char per byte (Latin-1); `rust_dump` maps the chars back to raw bytes so a
+    // byte >= 0x80 (e.g. a mutated pCAL purpose) is compared as the single byte C prints, not as its UTF-8 encoding
     b.iter().map(|&c| c as char).collect()
 }
 
@@ -449,11 +450,11 @@ fn rust_dump(file: &Path, data: &[u8], o: &Opts) -> Vec<u8> {
     let o2 = Out(out.0.clone());
     let o3 = Out(out.0.clone());
     let err_fn: ErrorFn = Box::new(move |_p, m| {
-        o1.p(format!("ERROR: {}\n", String::from_utf8_lossy(m)));
+        o1.p(format!("ERROR: {}\n", s(m)));
         Some(1)
     });
     let warn_fn: WarnFn = Box::new(move |_p, m| {
-        o2.p(format!("WARN: {}\n", String::from_utf8_lossy(m)));
+        o2.p(format!("WARN: {}\n", s(m)));
         None
     });
     let mut png = Png::create_read_struct(png::PNG_LIBPNG_VER_STRING, 0, Some(err_fn), Some(warn_fn)).unwrap();
@@ -509,7 +510,8 @@ fn rust_dump(file: &Path, data: &[u8], o: &Opts) -> Vec<u8> {
         outp!(out, "user chunks seen: {}\n", nuser.borrow());
     }
     dump(&out, &png, &info);
-    let v = out.0.borrow().clone();
+    // every char written is either ASCII or a Latin-1 char produced by `s()` (paths and numbers are ASCII)
+    let v = String::from_utf8(out.0.borrow().clone()).unwrap().chars().map(|c| c as u32 as u8).collect();
     v
 }
 
