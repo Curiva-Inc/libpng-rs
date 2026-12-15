@@ -132,7 +132,7 @@ impl Report {
              simplified API: {}),\n  \
              low-level round trips {} (not applicable: {}), simplified round trips {} (not applicable: {})\n  \
              C transcripts: {} DONE, {} ABORT (error longjmp), {} warning lines\n  \
-             C original unstable under heap perturbation (uninitialised reads in C; unstable lines excluded): {} sessions\n  \
+             C original unstable under heap perturbation or handing out uninitialised tRNS alpha bytes (unstable lines excluded): {} sessions\n  \
              FAILURES: {} ({} panics, {} timeouts)",
             self.seed,
             self.mutants,
@@ -263,10 +263,9 @@ const READ_TRANSFORMS: [i32; 15] = [
     PNG_TRANSFORM_STRIP_FILLER_BEFORE,
 ];
 
-// (no STRIP_FILLER_*: on an image without a filler channel the C library reads past the end of the caller's rows,
+// (no PACKING either: it expects 8-bit input rows for images of 1/2/4 bits. And no STRIP_FILLER_*: on an image without a filler channel the C library reads past the end of the caller's rows,
 // which the safe Rust API reports as "row buffer too short" instead; that is API misuse, not a divergence.)
-const WRITE_TRANSFORMS: [i32; 7] = [
-    PNG_TRANSFORM_PACKING,
+const WRITE_TRANSFORMS: [i32; 6] = [
     PNG_TRANSFORM_PACKSWAP,
     PNG_TRANSFORM_INVERT_MONO,
     PNG_TRANSFORM_SHIFT,
@@ -400,12 +399,21 @@ impl Sessions<'_> {
             if rs == cs {
                 return Ok(());
             }
+            // `png_get_tRNS` returns an alpha pointer for every image type, but for gray/RGB images (colour field not
+            // all zero) the array behind it is never filled: C hands out uninitialised bytes (stable per run, so heap
+            // perturbation does not show it), the port zeroes them. Ignore the alpha hash of such lines.
+            let (nc, nr) = (mask_trns_alpha(&cs), mask_trns_alpha(&rs));
+            if nc == nr {
+                self.c.c_unstable.fetch_add(1, Ordering::Relaxed);
+                return Ok(());
+            }
             // A mismatch. The C original reads uninitialised memory on a few paths (found: palette compositing with a
             // background when tRNS has fewer entries than PLTE), so its output then depends on the heap state. Rerun C
             // under different heap states: lines on which C disagrees with itself cannot be compared and are dropped;
             // every other line must still match exactly.
-            let runs: Vec<String> = (1..=6)
-                .map(|k| {
+            let runs: Vec<String> = [3usize, 9, 17, 25, 33, 40]
+                .iter()
+                .map(|&k| {
                     scramble_heap(k);
                     read_session(v, case)
                 })
@@ -509,13 +517,40 @@ impl Sessions<'_> {
     }
 }
 
+/// Replaces the `alpha=` hash of `I <tag> tRNS ... color=<non-zero>` lines (see the use above) by `-`.
+fn mask_trns_alpha(t: &str) -> String {
+    let mut out = String::with_capacity(t.len());
+    for l in t.lines() {
+        let masked = l.split(' ').nth(2) == Some("tRNS")
+            && l.contains(" alpha=")
+            && !l.ends_with(" color=0,0,0,0,0");
+        if masked {
+            let words: Vec<String> = l
+                .split(' ')
+                .map(|w| {
+                    if w.starts_with("alpha=") {
+                        "alpha=-".to_string()
+                    } else {
+                        w.to_string()
+                    }
+                })
+                .collect();
+            out.push_str(&words.join(" "));
+        } else {
+            out.push_str(l);
+        }
+        out.push('\n');
+    }
+    out
+}
+
 /// Fills and frees heap blocks of assorted sizes with a pattern depending on `k`, so that a later uninitialised
 /// `malloc` in the C original sees different garbage.
 fn scramble_heap(k: usize) {
-    let junk: Vec<Vec<u8>> = (0..k * 11)
+    let junk: Vec<Vec<u8>> = (0..k * 7)
         .map(|i| {
-            let mut v = Vec::with_capacity(1 + (i * 37 + k * 101) % 3000);
-            v.resize(v.capacity(), (k * 29 + i) as u8 | 1);
+            let mut v = Vec::with_capacity(1 + (i * 37 + k) % 3000);
+            v.resize(v.capacity(), (k * 13 + i) as u8);
             v
         })
         .collect();
