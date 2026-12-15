@@ -12,7 +12,10 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub fn workspace_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap()
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
 }
 
 /// `$LIBPNG_RS_ORACLE`, else `<root>/oracle`, else the main checkout's `oracle/` (git common dir's parent).
@@ -71,11 +74,23 @@ fn oracle_c_default() -> PathBuf {
 
 fn ensure_oracle_c() {
     let d = oracle_c_default();
-    if d.join("lib/libpng.a").exists() && d.join("lib/libz.a").exists() && d.join("include/png.h").exists() {
+    if d.join("lib/libpng.a").exists()
+        && d.join("lib/libz.a").exists()
+        && d.join("include/png.h").exists()
+    {
         return;
     }
     let st = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
-        .args(["run", "-q", "-j4", "-p", "xtask", "--", "build-oracle-c", "default"])
+        .args([
+            "run",
+            "-q",
+            "-j4",
+            "-p",
+            "xtask",
+            "--",
+            "build-oracle-c",
+            "default",
+        ])
         .current_dir(workspace_root())
         .status()
         .expect("cargo xtask build-oracle-c");
@@ -132,7 +147,10 @@ fn collect(dir: &Path, base: &Path, into: &mut BTreeMap<String, Vec<u8>>) {
             if p.is_dir() {
                 collect(&p, base, into);
             } else {
-                into.insert(p.strip_prefix(base).unwrap().display().to_string(), fs::read(&p).unwrap_or_default());
+                into.insert(
+                    p.strip_prefix(base).unwrap().display().to_string(),
+                    fs::read(&p).unwrap_or_default(),
+                );
             }
         }
     }
@@ -153,9 +171,15 @@ pub fn run_in(exe: &Path, prog: &str, args: &[String], stdin: Option<&[u8]>, cwd
     use std::os::unix::process::ExitStatusExt;
     let mut cmd = Command::new(exe);
     cmd.arg0(prog).args(args).current_dir(cwd);
-    cmd.stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() });
+    cmd.stdin(if stdin.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    });
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = cmd.spawn().unwrap_or_else(|e| panic!("spawn {}: {e}", exe.display()));
+    let mut child = cmd
+        .spawn()
+        .unwrap_or_else(|e| panic!("spawn {}: {e}", exe.display()));
     if let Some(data) = stdin {
         let mut si = child.stdin.take().unwrap();
         let data = data.to_vec();
@@ -187,10 +211,20 @@ pub fn run_in(exe: &Path, prog: &str, args: &[String], stdin: Option<&[u8]>, cwd
         }
         std::thread::sleep(std::time::Duration::from_millis(2));
     };
-    let o = std::process::Output { status, stdout: t1.join().unwrap(), stderr: t2.join().unwrap() };
+    let o = std::process::Output {
+        status,
+        stdout: t1.join().unwrap(),
+        stderr: t2.join().unwrap(),
+    };
     let mut files = BTreeMap::new();
     collect(cwd, cwd, &mut files);
-    Out { stdout: o.stdout, stderr: o.stderr, status: o.status.code(), signal: o.status.signal(), files }
+    Out {
+        stdout: o.stdout,
+        stderr: o.stderr,
+        status: o.status.code(),
+        signal: o.status.signal(),
+        files,
+    }
 }
 
 /// A test case: arguments, optional stdin, and a setup closure that prepares the working directory (identically
@@ -203,12 +237,21 @@ pub struct Case<'a> {
 }
 
 pub fn case<'a>(tool: &'a str, args: &[&str]) -> Case<'a> {
-    Case { tool, args: args.iter().map(|s| s.to_string()).collect(), stdin: None, setup: None }
+    Case {
+        tool,
+        args: args.iter().map(|s| s.to_string()).collect(),
+        stdin: None,
+        setup: None,
+    }
 }
 
 pub fn rust_bin(tool: &str) -> PathBuf {
     // The integration tests of a package are built together with its binaries in the same profile.
-    let profile = if cfg!(debug_assertions) { "debug" } else { "release" };
+    let profile = if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "release"
+    };
     let bin = target_dir().join(profile).join(tool);
     assert!(bin.exists(), "{} not built", bin.display());
     bin
@@ -243,13 +286,24 @@ fn show(b: &[u8]) -> String {
 /// Compare; returns a description of the first difference or None.
 pub fn diff(c: &Out, r: &Out) -> Option<String> {
     if c.stdout != r.stdout {
-        return Some(format!("stdout differs\n C: {}\n R: {}", show(&c.stdout), show(&r.stdout)));
+        return Some(format!(
+            "stdout differs\n C: {}\n R: {}",
+            show(&c.stdout),
+            show(&r.stdout)
+        ));
     }
     if c.stderr != r.stderr {
-        return Some(format!("stderr differs\n C: {}\n R: {}", show(&c.stderr), show(&r.stderr)));
+        return Some(format!(
+            "stderr differs\n C: {}\n R: {}",
+            show(&c.stderr),
+            show(&r.stderr)
+        ));
     }
     if c.status != r.status || c.signal != r.signal {
-        return Some(format!("status differs: C {:?}/{:?} R {:?}/{:?}", c.status, c.signal, r.status, r.signal));
+        return Some(format!(
+            "status differs: C {:?}/{:?} R {:?}/{:?}",
+            c.status, c.signal, r.status, r.signal
+        ));
     }
     if c.files.keys().ne(r.files.keys()) {
         return Some(format!(
@@ -260,7 +314,11 @@ pub fn diff(c: &Out, r: &Out) -> Option<String> {
     }
     for (k, v) in &c.files {
         if v != &r.files[k] {
-            return Some(format!("file {k} differs: C {} bytes, R {} bytes", v.len(), r.files[k].len()));
+            return Some(format!(
+                "file {k} differs: C {} bytes, R {} bytes",
+                v.len(),
+                r.files[k].len()
+            ));
         }
     }
     None
@@ -278,7 +336,13 @@ pub fn check_all(cases: Vec<Case>) {
     }
     if !fails.is_empty() {
         let shown = fails.len().min(10);
-        panic!("{} of {} cases differ; first {}:\n{}", fails.len(), n, shown, fails[..shown].join("\n---\n"));
+        panic!(
+            "{} of {} cases differ; first {}:\n{}",
+            fails.len(),
+            n,
+            shown,
+            fails[..shown].join("\n---\n")
+        );
     }
     eprintln!("{n} cases identical");
 }

@@ -113,7 +113,10 @@ pub fn strtol0(s: &[u8]) -> (i64, usize) {
     }
     let mut base = 10u32;
     if i < s.len() && s[i] == b'0' {
-        if i + 2 < s.len() + 0 && (s[i + 1] == b'x' || s[i + 1] == b'X') && (s[i + 2] as char).is_ascii_hexdigit() {
+        if i + 2 < s.len()
+            && (s[i + 1] == b'x' || s[i + 1] == b'X')
+            && (s[i + 2] as char).is_ascii_hexdigit()
+        {
             base = 16;
             i += 2;
         } else {
@@ -190,14 +193,30 @@ pub fn strtod(s: &[u8]) -> (f64, usize) {
     if i < s.len() && (s[i] == b'+' || s[i] == b'-') {
         i += 1;
     }
-    let lower: Vec<u8> = s[i..].iter().take(8).map(|c| c.to_ascii_lowercase()).collect();
+    let lower: Vec<u8> = s[i..]
+        .iter()
+        .take(8)
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
     if lower.starts_with(b"infinity") {
         let t = std::str::from_utf8(&s[start..i + 8]).unwrap();
-        return (t.to_ascii_lowercase().parse::<f64>().unwrap_or(f64::INFINITY), i + 8);
+        return (
+            t.to_ascii_lowercase()
+                .parse::<f64>()
+                .unwrap_or(f64::INFINITY),
+            i + 8,
+        );
     }
     if lower.starts_with(b"inf") {
         let neg = start < i && s[start] == b'-';
-        return (if neg { f64::NEG_INFINITY } else { f64::INFINITY }, i + 3);
+        return (
+            if neg {
+                f64::NEG_INFINITY
+            } else {
+                f64::INFINITY
+            },
+            i + 3,
+        );
     }
     if lower.starts_with(b"nan") {
         // glibc also consumes an optional "(n-char-sequence)"
@@ -262,7 +281,11 @@ pub fn fmt_g(v: f64, prec: usize) -> String {
 /// `%g` (or `%#g` when `alt`): shortest of `%e`/`%f` after rounding to `prec` significant digits.
 pub fn fmt_g_flags(v: f64, prec: usize, alt: bool) -> String {
     if v.is_nan() {
-        return if v.is_sign_negative() { "-nan".into() } else { "nan".into() };
+        return if v.is_sign_negative() {
+            "-nan".into()
+        } else {
+            "nan".into()
+        };
     }
     if v.is_infinite() {
         return if v < 0.0 { "-inf".into() } else { "inf".into() };

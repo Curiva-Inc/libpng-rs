@@ -16,18 +16,78 @@ struct Color {
 }
 
 const COLORS: [Color; 12] = [
-    Color { name: b"black", red: 0.0, green: 0.0, blue: 0.0 },
-    Color { name: b"white", red: 1.0, green: 1.0, blue: 1.0 },
-    Color { name: b"red", red: 1.0, green: 0.0, blue: 0.0 },
-    Color { name: b"green", red: 0.0, green: 1.0, blue: 0.0 },
-    Color { name: b"yellow", red: 1.0, green: 1.0, blue: 0.0 },
-    Color { name: b"blue", red: 0.0, green: 0.0, blue: 1.0 },
-    Color { name: b"brown", red: 0.5, green: 0.125, blue: 0.0 },
-    Color { name: b"purple", red: 1.0, green: 0.0, blue: 1.0 },
-    Color { name: b"pink", red: 1.0, green: 0.5, blue: 0.5 },
-    Color { name: b"orange", red: 1.0, green: 0.5, blue: 0.0 },
-    Color { name: b"gray", red: 0.0, green: 0.5, blue: 0.5 },
-    Color { name: b"cyan", red: 0.0, green: 1.0, blue: 1.0 },
+    Color {
+        name: b"black",
+        red: 0.0,
+        green: 0.0,
+        blue: 0.0,
+    },
+    Color {
+        name: b"white",
+        red: 1.0,
+        green: 1.0,
+        blue: 1.0,
+    },
+    Color {
+        name: b"red",
+        red: 1.0,
+        green: 0.0,
+        blue: 0.0,
+    },
+    Color {
+        name: b"green",
+        red: 0.0,
+        green: 1.0,
+        blue: 0.0,
+    },
+    Color {
+        name: b"yellow",
+        red: 1.0,
+        green: 1.0,
+        blue: 0.0,
+    },
+    Color {
+        name: b"blue",
+        red: 0.0,
+        green: 0.0,
+        blue: 1.0,
+    },
+    Color {
+        name: b"brown",
+        red: 0.5,
+        green: 0.125,
+        blue: 0.0,
+    },
+    Color {
+        name: b"purple",
+        red: 1.0,
+        green: 0.0,
+        blue: 1.0,
+    },
+    Color {
+        name: b"pink",
+        red: 1.0,
+        green: 0.5,
+        blue: 0.5,
+    },
+    Color {
+        name: b"orange",
+        red: 1.0,
+        green: 0.5,
+        blue: 0.0,
+    },
+    Color {
+        name: b"gray",
+        red: 0.0,
+        green: 0.5,
+        blue: 0.5,
+    },
+    Color {
+        name: b"cyan",
+        red: 0.0,
+        green: 1.0,
+        blue: 1.0,
+    },
 ];
 
 fn lossy(b: &[u8]) -> String {
@@ -158,7 +218,8 @@ fn alpha_calc(arg: &Arg, x: f64, y: f64) -> f64 {
                     for dx in -filter_d..=filter_d {
                         let wx = BICUBIC[dx.unsigned_abs() as usize][0];
                         // NOTE: `dx/16` is integer division in the C (always 0 here); kept as is.
-                        if wx != 0.0 && arg.inside(x + (dx / 16) as f64, y + (dy / 16) as f64) != 0 {
+                        if wx != 0.0 && arg.inside(x + (dx / 16) as f64, y + (dy / 16) as f64) != 0
+                        {
                             alphay += wx;
                         }
                     }
@@ -172,7 +233,7 @@ fn alpha_calc(arg: &Arg, x: f64, y: f64) -> f64 {
 
 // C: genpng.c:square_check
 fn square_check(x: f64, y: f64, x1: f64, y1: f64, x2: f64, y2: f64) -> i32 {
-    ((((x < x1) ^ (x < x2)) as i32) & (((y < y1) ^ (y < y2)) as i32)) as i32
+    (((x < x1) ^ (x < x2)) as i32) & (((y < y1) ^ (y < y2)) as i32)
 }
 
 fn inside_square_filled(a: &Arg, x: f64, y: f64) -> i32 {
@@ -439,7 +500,11 @@ fn main() {
         let nshapes = arg_list.len();
 
         if 3 + 7 * nshapes != argc {
-            fail(&[b"genpng: ", &argv[3 + 7 * nshapes], b": too many arguments\n"]);
+            fail(&[
+                b"genpng: ",
+                &argv[3 + 7 * nshapes],
+                b": too many arguments\n",
+            ]);
         }
 
         // Guard against overflow: `image.height > ((size_t)(-1))/(8*image.width)` with `8*image.width` evaluated in
@@ -454,11 +519,12 @@ fn main() {
         // Create the buffer.
         let size = image_size(&image) as usize;
         let mut buffer: Vec<u16> = Vec::new();
-        if buffer.try_reserve_exact(size / 2).is_ok() && size > 0 {
-            buffer.resize(size / 2, 0);
+        if size > 0 && buffer.try_reserve_exact(size / 2).is_ok() {
+            buffer.extend(std::iter::repeat_n(0u16, size / 2));
             for y in 0..image.height {
                 for x in 0..image.width {
-                    let idx = 4u32.wrapping_mul(x.wrapping_add(y.wrapping_mul(image.width))) as usize;
+                    let idx =
+                        4u32.wrapping_mul(x.wrapping_add(y.wrapping_mul(image.width))) as usize;
                     if let Some(p) = buffer.get_mut(idx..idx + 4) {
                         pixel(p, &arg_list, x as f64, y as f64);
                     }

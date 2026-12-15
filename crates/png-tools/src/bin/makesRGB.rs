@@ -18,7 +18,7 @@ struct Tables {
 impl Tables {
     /// `PNG_sRGB_FROM_LINEAR` of pngpriv.h applied to the local tables.
     // C: pngpriv.h:PNG_sRGB_FROM_LINEAR
-    fn from_linear(&self, linear: u32) -> u32 {
+    fn encode(&self, linear: u32) -> u32 {
         let idx = (linear >> 15) as usize;
         let v = self.base[idx] as u32 + (((linear & 0x7fff) * self.delta[idx] as u32) >> 12);
         0xff & (v >> 8)
@@ -69,7 +69,11 @@ fn main() {
     if argv.len() > 1 {
         test_only = argv[1] == b"--test";
     }
-    let mut t = Tables { table: [0; 256], base: [0; 512], delta: [0; 512] };
+    let mut t = Tables {
+        table: [0; 256],
+        base: [0; 512],
+        delta: [0; 512],
+    };
 
     let mut adjust: f64;
     let (mut adjust_lo, mut adjust_hi, mut adjust_mid) = (0.4f64, 0.6f64, 0.5f64);
@@ -104,13 +108,19 @@ fn main() {
 
             let calc = nearbyint_u((lo + adjust) * 256.0);
             if calc > 65535 {
-                die(format!("table[{i}][0]: overflow {calc:08x} ({})\n", calc as i32));
+                die(format!(
+                    "table[{i}][0]: overflow {calc:08x} ({})\n",
+                    calc as i32
+                ));
             }
             t.base[i as usize] = calc as u16;
 
             let calc = nearbyint_u((hi - lo) * 32.0);
             if calc > 255 {
-                die(format!("table[{i}][1]: overflow {calc:08x} ({})\n", calc as i32));
+                die(format!(
+                    "table[{i}][1]: overflow {calc:08x} ({})\n",
+                    calc as i32
+                ));
             }
             t.delta[i as usize] = calc as u8;
         }
@@ -120,7 +130,7 @@ fn main() {
         for i16 in 0..=65535u32 {
             let i = 255 * i16;
             let iexact = nearbyint_u(255.0 * srgb(i));
-            let icalc = t.from_linear(i);
+            let icalc = t.encode(i);
             if icalc != iexact {
                 error_count16 += 1;
             }
@@ -133,17 +143,28 @@ fn main() {
             ec_hi = error_count16;
         } else if ec_mid == 0 {
             ec_mid = error_count16;
-            out(&format!("/* initial error counts: {ec_lo} .. {ec_mid} .. {ec_hi} */\n"));
+            out(&format!(
+                "/* initial error counts: {ec_lo} .. {ec_mid} .. {ec_hi} */\n"
+            ));
         } else if error_count16 < ec_mid {
-            out(&format!("/* adjust (mid ): {:.6}: {ec_mid} -> {error_count16} */\n", adjust));
+            out(&format!(
+                "/* adjust (mid ): {:.6}: {ec_mid} -> {error_count16} */\n",
+                adjust
+            ));
             ec_mid = error_count16;
             adjust_mid = adjust;
         } else if adjust < adjust_mid && error_count16 < ec_lo {
-            out(&format!("/* adjust (low ): {:.6}: {ec_lo} -> {error_count16} */\n", adjust));
+            out(&format!(
+                "/* adjust (low ): {:.6}: {ec_lo} -> {error_count16} */\n",
+                adjust
+            ));
             ec_lo = error_count16;
             adjust_lo = adjust;
         } else if adjust > adjust_mid && error_count16 < ec_hi {
-            out(&format!("/* adjust (high): {:.6}: {ec_hi} -> {error_count16} */\n", adjust));
+            out(&format!(
+                "/* adjust (high): {:.6}: {ec_hi} -> {error_count16} */\n",
+                adjust
+            ));
             ec_hi = error_count16;
             adjust_hi = adjust;
         } else {
@@ -175,7 +196,7 @@ fn main() {
             for i16 in ibase..ibase + 128 {
                 let i = 255 * i16;
                 let iexact = nearbyint_u(255.0 * srgb(i));
-                let icalc = t.from_linear(i);
+                let icalc = t.encode(i);
                 if icalc != iexact {
                     error_count16 += 1;
                 }
@@ -235,7 +256,7 @@ fn main() {
 
     for i in 0..=MAX_INPUT {
         let iexact = nearbyint_u(255.0 * srgb(i));
-        let icalc = t.from_linear(i);
+        let icalc = t.encode(i);
         if icalc != iexact {
             let err = 255.0 * srgb(i) - icalc as f64;
             if err > (max_error + 0.001) || err < (min_error - 0.001) {
@@ -261,7 +282,7 @@ fn main() {
     for i16 in 0..=65535u32 {
         let i = 255 * i16;
         let iexact = nearbyint_u(255.0 * srgb(i));
-        let icalc = t.from_linear(i);
+        let icalc = t.encode(i);
         if icalc != iexact {
             let err = 255.0 * srgb(i) - icalc as f64;
             error_count16 += 1;
@@ -284,7 +305,7 @@ fn main() {
     for i16 in 0..=255u32 {
         let i = 255 * t.table[i16 as usize] as u32;
         let iexact = nearbyint_u(255.0 * srgb(i));
-        let icalc = t.from_linear(i);
+        let icalc = t.encode(i);
 
         if i16 != iexact {
             die(format!("8-bit rounding error: {i16} -> {iexact}\n"));

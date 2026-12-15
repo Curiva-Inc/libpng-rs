@@ -19,9 +19,23 @@ fn makesrgb_matches_libpng_tables() {
     assert_eq!(c.stdout, r.stdout);
     let text = String::from_utf8(r.stdout).unwrap();
     let png_c = std::fs::read_to_string(libpng_src().join("png.c")).unwrap();
-    for name in ["png_sRGB_table[256]", "png_sRGB_base[512]", "png_sRGB_delta[512]"] {
-        let from_tool = text.split(name).nth(1).and_then(|s| s.split("};").next()).unwrap().replace([' ', '\n'], "");
-        let from_png = png_c.split(name).nth(1).and_then(|s| s.split("};").next()).unwrap().replace([' ', '\n'], "");
+    for name in [
+        "png_sRGB_table[256]",
+        "png_sRGB_base[512]",
+        "png_sRGB_delta[512]",
+    ] {
+        let from_tool = text
+            .split(name)
+            .nth(1)
+            .and_then(|s| s.split("};").next())
+            .unwrap()
+            .replace([' ', '\n'], "");
+        let from_png = png_c
+            .split(name)
+            .nth(1)
+            .and_then(|s| s.split("};").next())
+            .unwrap()
+            .replace([' ', '\n'], "");
         assert_eq!(from_tool, from_png, "{name}");
     }
 }
