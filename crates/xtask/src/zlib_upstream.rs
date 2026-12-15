@@ -1242,6 +1242,10 @@ fn run_case(c: &Case, b: &Built, timeout: Duration) -> Result<Outcome> {
             continue;
         }
         let n = e.file_name().expect("file name").to_string_lossy().into_owned();
+        // the step logs are compared (normalised) through `logs`
+        if n.starts_with("step") && (n.ends_with(".err") || n.ends_with(".out")) {
+            continue;
+        }
         if c.volatile.contains(&n) {
             continue;
         }

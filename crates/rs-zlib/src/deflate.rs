@@ -1081,6 +1081,16 @@ impl Deflater {
         (self.w_size, self.hash_size, 1u32 << (self.hash_bits - 1))
     }
 
+    /// For the C ABI layer: C programs own the `z_stream` counters (`strm->adler`, `strm->total_in`, `strm->total_out`
+    /// are plain fields that gzappend.c, for one, assigns after `deflateInit2`); this takes the caller's values over
+    /// before a call.
+    #[doc(hidden)]
+    pub fn set_stream_counters(&mut self, total_in: u64, total_out: u64, adler: u64) {
+        self.total_in = total_in;
+        self.total_out = total_out;
+        self.adler = adler as u32;
+    }
+
     pub fn total_in(&self) -> u64 {
         self.total_in
     }

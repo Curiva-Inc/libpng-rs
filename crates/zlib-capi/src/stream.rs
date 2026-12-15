@@ -44,7 +44,10 @@ pub(crate) struct IState {
 // C: deflate.c:deflateStateCheck
 unsafe fn dstate<'a>(strm: *mut z_stream) -> Option<&'a mut DState> {
     let h = head_of(strm, DEFLATE_MAGIC)?;
-    Some(&mut *((*h).rs as *mut DState))
+    let st = &mut *((*h).rs as *mut DState);
+    // the counters are plain fields of the caller's z_stream in C (gzappend.c assigns adler and total_in)
+    st.d.set_stream_counters((*strm).total_in as u64, (*strm).total_out as u64, (*strm).adler as u64);
+    Some(st)
 }
 
 /// Access to the Rust state of an inflate stream. Before the call the `mode` of the C-visible block is taken
@@ -93,6 +96,7 @@ unsafe fn istate<'a>(strm: *mut z_stream) -> Option<IGuard<'a>> {
         // a C program wrote `state->mode`
         st.i.set_mode_code((*h).mode);
     }
+    st.i.set_stream_counters((*strm).total_in as u64, (*strm).total_out as u64, (*strm).adler as u64);
     Some(IGuard { st, blk: h })
 }
 

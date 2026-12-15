@@ -1370,6 +1370,14 @@ impl Inflater {
         }
     }
 
+    /// For the C ABI layer: takes over the caller's `z_stream` counters (plain fields in C) before a call.
+    #[doc(hidden)]
+    pub fn set_stream_counters(&mut self, total_in: u64, total_out: u64, adler: u64) {
+        self.total_in = total_in;
+        self.total_out = total_out;
+        self.adler = adler;
+    }
+
     /// C: `state->window != Z_NULL`.
     #[doc(hidden)]
     pub fn window_allocated(&self) -> bool {
