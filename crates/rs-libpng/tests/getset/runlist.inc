@@ -1,0 +1,53 @@
+#define RUN(n) run(#n, 0, (size_t)-1, n)
+#define RUNW(n, lim) run(#n, 0, lim, n)
+#define RUNR(n) run(#n, 1, (size_t)-1, n)
+#define RUNRL(n, lim) run(#n, 1, lim, n)
+RUN(s_ihdr_ok); RUN(s_ihdr_bad_depth); RUN(s_ihdr_bad_zero); RUN(s_ihdr_wide); RUN(s_ihdr_filter);
+RUNR(s_ihdr_bad_depth);
+RUN(s_plte_ok); RUN(s_plte_replace); RUN(s_plte_too_long_palette_type); RUN(s_plte_too_long_rgb);
+RUN(s_plte_zero); RUN(s_plte_zero_mng); RUN(s_plte_null); RUN(s_hist_bad); RUNW(s_hist_failalloc, 100);
+RUN(s_hist_failalloc);
+RUN(s_trns_gray_range); RUN(s_trns_rgb_range); RUN(s_trns_alpha_too_many); RUN(s_trns_replace);
+RUNW(s_trns_failalloc, 100); RUNW(s_trns_failalloc, 255);
+RUN(s_text_basic); RUNR(s_text_basic); RUN(s_text_bad_comp_low); RUNR(s_text_bad_comp_low);
+RUN(s_text_bad_comp_high); RUN(s_text_many); RUNR(s_text_many); RUN(s_text_none);
+RUNW(s_text_failalloc_array, 100); RUNRL(s_text_failalloc_array, 100); RUNW(s_text_failalloc_array, 600);
+RUNW(s_text_failalloc_item, 500); RUNRL(s_text_failalloc_item, 500);
+RUN(s_splt); RUN(s_splt_invalid_name); RUNR(s_splt_invalid_name); RUN(s_splt_invalid_entries);
+RUN(s_splt_zero_entries); RUNW(s_splt_failalloc, 40); RUNW(s_splt_failalloc, 70); RUNRL(s_splt_failalloc, 70);
+RUNW(s_splt_failalloc_entries, 70); RUNRL(s_splt_failalloc_entries, 70);
+RUN(s_unknown_locations); RUNR(s_unknown_locations); RUN(s_unknown_zero_loc); RUNR(s_unknown_zero_loc);
+RUN(s_unknown_zero_loc_benign); RUN(s_unknown_zero_loc_mode);
+RUNW(s_unknown_failalloc, 100); RUNRL(s_unknown_failalloc, 100); RUNW(s_unknown_failalloc_array, 64);
+RUNRL(s_unknown_failalloc_array, 64);
+RUN(s_unknown_chunk_location); RUN(s_unknown_chunk_location_bad); RUN(s_unknown_chunk_location_bad_err);
+RUNR(s_unknown_chunk_location_bad_err);
+RUN(s_keep_unknown); RUNR(s_keep_unknown); RUN(s_keep_unknown_default_only); RUN(s_keep_unknown_all);
+RUN(s_keep_unknown_bad); RUN(s_keep_unknown_bad_benign); RUNW(s_keep_unknown_failalloc, 9);
+RUN(s_limits); RUN(s_benign); RUN(s_invalid_mask);
+RUN(s_srgb); RUN(s_chrm_fixed); RUN(s_chrm_float); RUN(s_chrm_float_overflow); RUN(s_chrm_xyz_fixed);
+RUN(s_chrm_xyz_float); RUN(s_chrm_xyz_bad); RUN(s_chrm_xyz_bad_benign); RUN(s_gama); RUN(s_gama_overflow);
+RUN(s_cicp); RUN(s_cicp_bad); RUN(s_clli); RUN(s_clli_over); RUNR(s_clli_over); RUN(s_clli_over_float);
+RUN(s_mdcv); RUN(s_mdcv_bad_chrm); RUN(s_mdcv_bad_chrm_big); RUNR(s_mdcv_bad_chrm); RUN(s_mdcv_bad_light);
+RUN(s_mdcv_overflow_float);
+RUN(s_exif); RUN(s_exif_wrote); RUNW(s_exif_failalloc, 3); RUN(s_get_exif_warn);
+RUN(s_iccp); RUN(s_iccp_bad_comp); RUN(s_iccp_bad_comp_benign); RUNW(s_iccp_failalloc_name, 10);
+RUNW(s_iccp_failalloc_profile, 10); RUNR(s_iccp_failalloc_profile);
+RUN(s_pcal); RUN(s_pcal_bad_type); RUNR(s_pcal_bad_type); RUN(s_pcal_bad_type_neg); RUN(s_pcal_bad_nparams);
+RUN(s_pcal_bad_nparams_neg); RUN(s_pcal_bad_param); RUN(s_pcal_null_param); RUN(s_pcal_null_params_array);
+RUNW(s_pcal_failalloc_purpose, 5); RUNW(s_pcal_failalloc_units, 5); RUNW(s_pcal_failalloc_params, 20);
+RUNW(s_pcal_failalloc_param, 30);
+RUN(s_scal_s); RUN(s_scal_bad_unit); RUN(s_scal_bad_unit0); RUN(s_scal_neg_width); RUN(s_scal_empty_width);
+RUN(s_scal_null_width); RUN(s_scal_bad_width); RUN(s_scal_bad_height); RUN(s_scal_null_height);
+RUN(s_scal_neg_height); RUN(s_scal_double); RUN(s_scal_double_bad); RUN(s_scal_fixed); RUN(s_scal_fixed_bad);
+RUNW(s_scal_failalloc_w, 5); RUNW(s_scal_failalloc_h, 5);
+RUN(s_phys_offs_time); RUN(s_phys_dpi); RUN(s_phys_unknown_unit); RUN(s_phys_overflow); RUN(s_time_bad);
+RUN(s_time_wrote);
+RUN(s_rows);
+RUN(s_cbs); RUNR(s_cbs); RUN(s_cbs_zero); RUN(s_cbs_huge); RUN(s_cbs_small); RUN(s_cbs_owner);
+RUN(s_keyword);
+RUN(s_mem_internal); RUN(s_mem_internal2); RUN(s_mem_realloc_internal); RUN(s_mem_realloc_internal2);
+RUN(s_mem_realloc_internal3); RUNW(s_mem_malloc_fail, 50); RUNW(s_mem_calloc_fail, 50); RUNW(s_mem_warn_fail, 50);
+RUNW(s_mem_array_limits, 40); RUN(s_mem_mem_ptr);
+RUNR(s_rio_custom); RUNR(s_rio_null_fn); RUN(s_rio_write_fn_set); RUNR(s_rio_default_file);
+RUNR(s_rio_default_short);
