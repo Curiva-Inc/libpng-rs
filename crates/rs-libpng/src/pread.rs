@@ -768,9 +768,10 @@ impl Png {
 
         if self.interlaced != 0 {
             self.row_number = 0;
-            let n = (self.rowbytes + 1).min(self.big_prev_row.len().saturating_sub(ROW_OFF));
-            if !self.big_prev_row.is_empty() {
-                self.big_prev_row[ROW_OFF..ROW_OFF + n].fill(0);
+            let want = self.rowbytes.wrapping_add(1);
+            if let Some(prev) = self.big_prev_row.get_mut(ROW_OFF..) {
+                let n = want.min(prev.len());
+                prev[..n].fill(0);
             }
 
             loop {
@@ -908,18 +909,13 @@ impl Png {
         self.end_fn = end_fn;
         self.pr.cb_gen = self.pr.cb_gen.wrapping_add(1);
 
-        // png_set_read_fn(png_ptr, progressive_ptr, png_push_fill_buffer)
-        self.io_ptr = progressive_ptr;
-        self.read_data_fn = Some(Box::new(|png: &mut Png, buf: &mut [u8]| {
-            png.push_fill_buffer(buf);
-            Ok(())
-        }));
-        // It is an error to write to a read device
-        if self.write_data_fn.is_some() {
-            self.write_data_fn = None;
-            self.warning("Can't set both read_data_fn and write_data_fn in the same structure");
-        }
-        self.output_flush_fn = None;
+        self.set_read_fn(
+            progressive_ptr,
+            Some(Box::new(|png: &mut Png, buf: &mut [u8]| {
+                png.push_fill_buffer(buf);
+                Ok(())
+            })),
+        );
     }
 
     // C: pngpread.c:png_get_progressive_ptr
