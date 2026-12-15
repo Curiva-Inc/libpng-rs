@@ -11,7 +11,12 @@ use std::os::raw::{c_int, c_void};
 
 // C: pngpread.c:png_process_data
 #[no_mangle]
-pub unsafe extern "C" fn png_process_data(png_ptr: png_structp, info_ptr: png_infop, buffer: *mut u8, buffer_size: usize) {
+pub unsafe extern "C" fn png_process_data(
+    png_ptr: png_structp,
+    info_ptr: png_infop,
+    buffer: *mut u8,
+    buffer_size: usize,
+) {
     api_info(png_ptr, info_ptr, (), |png, i| {
         let r = png.process_data(&mut i.info, unsafe { slice_of(buffer, buffer_size) });
         i.touch();
@@ -33,7 +38,11 @@ pub unsafe extern "C" fn png_process_data_skip(png_ptr: png_structp) -> u32 {
 
 // C: pngpread.c:png_progressive_combine_row
 #[no_mangle]
-pub unsafe extern "C" fn png_progressive_combine_row(png_ptr: png_structp, old_row: *mut u8, new_row: *const u8) {
+pub unsafe extern "C" fn png_progressive_combine_row(
+    png_ptr: png_structp,
+    old_row: *mut u8,
+    new_row: *const u8,
+) {
     api(png_ptr, (), |s| {
         let png = &mut s.png;
         let len = out_rowbytes(png);
@@ -60,18 +69,28 @@ pub unsafe extern "C" fn png_progressive_combine_row(png_ptr: png_structp, old_r
 
 // C: pngpread.c:png_set_progressive_read_fn
 #[no_mangle]
-pub unsafe extern "C" fn png_set_progressive_read_fn(png_ptr: png_structp, progressive_ptr: *mut c_void, info_fn: png_progressive_info_ptr, row_fn: png_progressive_row_ptr, end_fn: png_progressive_info_ptr) {
+pub unsafe extern "C" fn png_set_progressive_read_fn(
+    png_ptr: png_structp,
+    progressive_ptr: *mut c_void,
+    info_fn: png_progressive_info_ptr,
+    row_fn: png_progressive_row_ptr,
+    end_fn: png_progressive_info_ptr,
+) {
     if png_ptr.is_null() {
         return;
     }
     let i = info_fn.map(|f| info_closure(f, png_ptr));
     let r = row_fn.map(|f| row_closure(f, png_ptr));
     let e = end_fn.map(|f| info_closure(f, png_ptr));
-    (*png_ptr).png.set_progressive_read_fn(progressive_ptr as usize, i, r, e);
+    (*png_ptr)
+        .png
+        .set_progressive_read_fn(progressive_ptr as usize, i, r, e);
 }
 
 // C: pngpread.c:png_get_progressive_ptr
 #[no_mangle]
 pub unsafe extern "C" fn png_get_progressive_ptr(png_ptr: png_structp) -> *mut c_void {
-    get(png_ptr, std::ptr::null_mut(), |p| p.get_progressive_ptr() as *mut c_void)
+    get(png_ptr, std::ptr::null_mut(), |p| {
+        p.get_progressive_ptr() as *mut c_void
+    })
 }

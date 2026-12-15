@@ -12,7 +12,7 @@ use std::os::raw::c_char;
 /// pointer derived from the live `&mut Png` so the optimiser must assume the callback can read and modify the core
 /// through it (applications call `png_get_*`/`png_set_*` from callbacks). `PngS` is `repr(C)` with `png` first.
 fn derive(png: &mut Png, p: png_structp) -> png_structp {
-    if png as *mut Png as usize == p as usize {
+    if std::ptr::eq(png as *mut Png as *const u8, p as *const u8) {
         png as *mut Png as png_structp
     } else {
         p
