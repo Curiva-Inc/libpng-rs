@@ -24,7 +24,10 @@ pub struct PngError {
 
 impl PngError {
     pub fn new(message: impl AsRef<[u8]>) -> PngError {
-        PngError { message: message.as_ref().to_vec(), longjmp_val: 1 }
+        PngError {
+            message: message.as_ref().to_vec(),
+            longjmp_val: 1,
+        }
     }
 }
 
@@ -449,7 +452,6 @@ pub struct Png {
     /// Largest single allocation the "allocator" accepts (`png_malloc` failing above it); `usize::MAX` = no limit.
     pub alloc_limit: usize,
     /// Sum of all live "png allocations" is not tracked; `png_malloc_max` style limits use this per-call limit only.
-
     // --- worker sub-states (defined in the owning module) -----------------------------------------------------------
     pub rd: crate::rutil::ReadState,
     pub rr: crate::rrow::RrowState,

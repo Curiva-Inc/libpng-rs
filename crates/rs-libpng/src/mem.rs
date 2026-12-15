@@ -85,7 +85,11 @@ impl Png {
         add_elements: i32,
         element_size: usize,
     ) -> Result<Option<Vec<u8>>> {
-        if add_elements <= 0 || element_size == 0 || old_elements < 0 || (old_array.is_none() && old_elements > 0) {
+        if add_elements <= 0
+            || element_size == 0
+            || old_elements < 0
+            || (old_array.is_none() && old_elements > 0)
+        {
             return Err(self.error("internal error: array realloc"));
         }
         if add_elements <= i32::MAX - old_elements {
@@ -116,7 +120,11 @@ impl Png {
         add_elements: i32,
         element_size: usize,
     ) -> Result<bool> {
-        if add_elements <= 0 || element_size == 0 || old_elements < 0 || (!has_old && old_elements > 0) {
+        if add_elements <= 0
+            || element_size == 0
+            || old_elements < 0
+            || (!has_old && old_elements > 0)
+        {
             return Err(self.error("internal error: array realloc"));
         }
         if add_elements <= i32::MAX - old_elements {
@@ -228,7 +236,12 @@ impl Png {
 
     /// `png_ascii_from_fp(png_ptr, ascii, size, fp, precision)`: the produced string (no NUL).
     // C: png.c:png_ascii_from_fp
-    pub(crate) fn br_ascii_from_fp(&mut self, size: usize, fp: f64, precision: i32) -> Result<Vec<u8>> {
+    pub(crate) fn br_ascii_from_fp(
+        &mut self,
+        size: usize,
+        fp: f64,
+        precision: i32,
+    ) -> Result<Vec<u8>> {
         let _ = (size, fp, precision);
         todo!("BRIDGE-TODO Png::ascii_from_fp")
     }
@@ -259,7 +272,15 @@ impl Png {
         compression_type: i32,
         filter_type: i32,
     ) -> Result<()> {
-        let _ = (width, height, bit_depth, color_type, interlace_type, compression_type, filter_type);
+        let _ = (
+            width,
+            height,
+            bit_depth,
+            color_type,
+            interlace_type,
+            compression_type,
+            filter_type,
+        );
         todo!("BRIDGE-TODO Png::check_IHDR")
     }
 }
