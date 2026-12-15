@@ -24,11 +24,11 @@ fn oracle_dir() -> PathBuf {
     PathBuf::from(home).join("curiva/libpng-rs/oracle")
 }
 
-fn build_harness(oracle: &Path) -> PathBuf {
+fn build_harness(oracle: &Path, name: &str) -> PathBuf {
     let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("read-harness");
     std::fs::create_dir_all(&out).unwrap();
-    let exe = out.join("read_harness");
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/read_harness/read_harness.c");
+    let exe = out.join(name);
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/read_harness/{name}.c"));
     if let (Ok(e), Ok(s)) = (std::fs::metadata(&exe), std::fs::metadata(&src)) {
         if e.modified().unwrap() > s.modified().unwrap() {
             return exe;
@@ -405,7 +405,7 @@ fn read_path_matches_c_original() {
             oracle.display()
         );
     }
-    let harness = build_harness(&oracle);
+    let harness = build_harness(&oracle, "read_harness");
     let work = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("read-diff-cases");
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).unwrap();
@@ -693,4 +693,191 @@ fn trunc(s: &str) -> String {
         o.push('\n');
     }
     o
+}
+
+// ------------------------------------------------------------------------------------------------------------
+// Unit level: png_read_filter_row, png_do_read_interlace, png_combine_row (tests/read_harness/unit_harness.c)
+// ------------------------------------------------------------------------------------------------------------
+
+struct Lcg(u32);
+impl Lcg {
+    fn rnd(&mut self) -> u32 {
+        self.0 = self.0.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.0 >> 8
+    }
+    fn fill(&mut self, b: &mut [u8]) {
+        for x in b.iter_mut() {
+            *x = self.rnd() as u8;
+        }
+    }
+}
+
+fn unit_rust() -> String {
+    use rs_libpng::rrow::{do_read_interlace, read_filter_row};
+    let depths: [u32; 9] = [1, 2, 4, 8, 16, 24, 32, 48, 64];
+    let mut r = Lcg(12345);
+    let mut o = String::new();
+    let mut png = Png::new_raw(true);
+    let (mut row, mut prev, mut dp, mut sp) = (
+        vec![0u8; 1024],
+        vec![0u8; 1024],
+        vec![0u8; 1024],
+        vec![0u8; 1024],
+    );
+    for &d in &depths {
+        let mut w = 1u32;
+        while w <= 40 {
+            for f in 1..=4u8 {
+                for k in 0..3 {
+                    let ri = RowInfo {
+                        width: w,
+                        rowbytes: png_rowbytes(d as usize, w as usize),
+                        color_type: 0,
+                        bit_depth: 0,
+                        channels: 0,
+                        pixel_depth: d as u8,
+                    };
+                    png.pixel_depth = d as u8;
+                    png.rr.read_filter[0] = None;
+                    r.fill(&mut row);
+                    r.fill(&mut prev);
+                    read_filter_row(&mut png, &ri, &mut row, &prev, f);
+                    let _ = writeln!(o, "F d={} w={} f={} k={} {:016x}", d, w, f, k, fnv(&row));
+                }
+            }
+            w += if w < 20 { 1 } else { 7 };
+        }
+    }
+    for &d in &depths {
+        for pass in 0..6u32 {
+            for w in 1..=40u32 {
+                for tr in 0..2u32 {
+                    let pw = png_pass_cols(w, pass);
+                    if pw == 0 {
+                        continue;
+                    }
+                    let mut ri = RowInfo {
+                        width: pw,
+                        rowbytes: png_rowbytes(d as usize, pw as usize),
+                        color_type: 0,
+                        bit_depth: 0,
+                        channels: 0,
+                        pixel_depth: d as u8,
+                    };
+                    r.fill(&mut row);
+                    do_read_interlace(
+                        &mut ri,
+                        &mut row,
+                        pass as i32,
+                        if tr != 0 { PNG_PACKSWAP } else { 0 },
+                    );
+                    let _ = writeln!(
+                        o,
+                        "L d={} pass={} w={} tr={} rw={} rb={} {:016x}",
+                        d,
+                        pass,
+                        w,
+                        tr,
+                        ri.width,
+                        ri.rowbytes,
+                        fnv(&row)
+                    );
+                }
+            }
+        }
+    }
+    let log: Log = Rc::new(RefCell::new(String::new()));
+    let elog = log.clone();
+    png.error_fn = Some(Box::new(move |_p, m| {
+        let _ = writeln!(elog.borrow_mut(), "E {}", String::from_utf8_lossy(m));
+        Some(1)
+    }));
+    for dd in 0..12usize {
+        let depth: u32 = if dd < 9 {
+            depths[dd]
+        } else if dd == 9 {
+            12
+        } else if dd == 10 {
+            20
+        } else {
+            8
+        };
+        for pass in 0..7u32 {
+            for w in 1..=30u32 {
+                for il in 0..2u32 {
+                    for tr in 0..4u32 {
+                        for disp in 0..3u32 {
+                            let mut trf = 0u32;
+                            let rb = png_rowbytes(depth as usize, w as usize);
+                            let display = disp as i32 - 1;
+                            if tr & 1 != 0 {
+                                trf |= PNG_INTERLACE;
+                            }
+                            if tr & 2 != 0 {
+                                trf |= PNG_PACKSWAP;
+                            }
+                            if dd == 11 && (w & 1) != 0 {
+                                continue;
+                            }
+                            r.fill(&mut sp);
+                            r.fill(&mut dp);
+                            png.big_row_buf = vec![0u8; ROW_OFF + 1];
+                            png.big_row_buf.extend_from_slice(&sp);
+                            png.transformed_pixel_depth = depth as u8;
+                            png.width = w;
+                            png.pass = pass as u8;
+                            png.interlaced = il as u8;
+                            png.transformations = trf;
+                            png.info_rowbytes = if dd == 11 { rb + 1 } else { 0 };
+                            match png.combine_row(&mut dp, display) {
+                                Ok(()) => {
+                                    let mut l = log.borrow_mut();
+                                    let _ = writeln!(
+                                        l,
+                                        "C d={} pass={} w={} il={} tr={} disp={} {:016x}",
+                                        depth,
+                                        pass,
+                                        w,
+                                        il,
+                                        tr,
+                                        display,
+                                        fnv(&dp)
+                                    );
+                                }
+                                Err(_) => log.borrow_mut().push_str("X\n"),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    o.push_str(&log.borrow());
+    o
+}
+
+#[test]
+fn read_unit_matches_c_original() {
+    let oracle = oracle_dir();
+    let harness = build_harness(&oracle, "unit_harness");
+    let out = Command::new(&harness).output().expect("run unit harness");
+    assert!(out.status.success());
+    let want = String::from_utf8_lossy(&out.stdout).to_string();
+    let got = unit_rust();
+    let (wl, gl): (Vec<&str>, Vec<&str>) = (want.lines().collect(), got.lines().collect());
+    let mut bad = 0;
+    for i in 0..wl.len().max(gl.len()) {
+        let (a, b) = (
+            wl.get(i).copied().unwrap_or("<none>"),
+            gl.get(i).copied().unwrap_or("<none>"),
+        );
+        if a != b {
+            bad += 1;
+            if bad <= 20 {
+                eprintln!("line {i}: C   {a}\n         Rust {b}");
+            }
+        }
+    }
+    assert_eq!(bad, 0, "{bad} of {} lines differ", wl.len());
+    eprintln!("read_unit: {} lines identical", wl.len());
 }

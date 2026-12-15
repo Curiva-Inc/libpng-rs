@@ -117,10 +117,14 @@ fn combine_row_inner(
                 mask = m.rotate_right(8);
                 m &= 0xff;
                 if m != 0 {
-                    if m != 0xff {
-                        dp[di] = (dp[di] & !(m as u8)) | (sget(si) & (m as u8));
-                    } else {
-                        dp[di] = sget(si);
+                    // (a pixel depth that does not divide 8, from a user transform, can run past the row in the
+                    // C; the Rust drops those writes)
+                    if let Some(d) = dp.get_mut(di) {
+                        if m != 0xff {
+                            *d = (*d & !(m as u8)) | (sget(si) & (m as u8));
+                        } else {
+                            *d = sget(si);
+                        }
                     }
                 }
                 if row_width <= pixels_per_byte {
@@ -152,7 +156,9 @@ fn combine_row_inner(
             loop {
                 let n = bytes_to_copy.min(row_width);
                 for k in 0..n {
-                    dp[di + k] = sget(si + k);
+                    if let Some(d) = dp.get_mut(di + k) {
+                        *d = sget(si + k);
+                    }
                 }
                 if row_width <= bytes_to_jump {
                     return Ok(());
