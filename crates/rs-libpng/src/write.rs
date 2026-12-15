@@ -908,8 +908,20 @@ impl Png {
     /// `info.row_pointers` (see `png_set_rows`) and the end of the file. (`params` of C is unused.)
     // C: pngwrite.c:png_write_png
     pub fn write_png(&mut self, info: &mut Info, transforms: i32) -> Result<()> {
+        if !self.write_png_begin(info, transforms)? {
+            return Ok(());
+        }
+        self.write_png_rows_and_end(info)
+    }
+
+    /// First half of `png_write_png`: the IDAT check, `png_write_info` and the `PNG_TRANSFORM_*` selection (split out
+    /// so the C-ABI crate can supply the row data from application memory in between; see `png-capi`). Returns
+    /// `Ok(false)` when C returns early (no rows set and the app error was only a warning).
+    // C: pngwrite.c:png_write_png
+    pub fn write_png_begin(&mut self, info: &mut Info, transforms: i32) -> Result<bool> {
         if info.valid & PNG_INFO_IDAT == 0 {
-            return self.app_error("no rows for png_write_image to write");
+            self.app_error("no rows for png_write_image to write")?;
+            return Ok(false);
         }
 
         // Write the file header information.
@@ -974,7 +986,12 @@ impl Png {
         }
 
         // ----------------------- end of transformations -------------------
+        Ok(true)
+    }
 
+    /// Second half of `png_write_png`: `png_write_image(info->row_pointers)` and `png_write_end`.
+    // C: pngwrite.c:png_write_png
+    pub fn write_png_rows_and_end(&mut self, info: &mut Info) -> Result<()> {
         // Write the bits (png_write_image(png_ptr, info_ptr->row_pointers))
         let rows_owned = match info.row_pointers.take() {
             Some(r) => r,

@@ -80,7 +80,16 @@ fn build_view(info: &Info) -> View {
 pub unsafe fn view<'a>(ip: png_infop) -> &'a mut View {
     let i = &mut *ip;
     if i.view.is_none() || i.view_gen != i.gen {
-        i.view = Some(Box::new(build_view(&i.info)));
+        let old_rows = i.view.take().map(|v| v.rows);
+        let mut nv = build_view(&i.info);
+        // Keep the row pointer table at the same address while the rows themselves did not move: applications cache
+        // the `png_get_rows()` result (pngtest hands it to `png_set_rows`) across unrelated info modifications.
+        if let Some(o) = old_rows {
+            if o == nv.rows {
+                nv.rows = o;
+            }
+        }
+        i.view = Some(Box::new(nv));
         i.view_gen = i.gen;
     }
     i.view.as_mut().unwrap()
