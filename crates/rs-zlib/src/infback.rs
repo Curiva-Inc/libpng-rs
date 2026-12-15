@@ -71,11 +71,13 @@ struct Regs {
     next_null: bool,
     put: usize, // index into the window
     left: u32,
+    force_sync: bool, // test hook (see `force_sync_on_pull`)
 }
 
 /// C: `z_stream` + `inflate_state` as used by inflateBack.
 pub struct InflateBack {
     st: Inflater,
+    force_sync: bool,
 }
 
 impl InflateBack {
@@ -94,7 +96,14 @@ impl InflateBack {
         st.wnext = 0;
         st.whave = 0;
         st.sane = 1;
-        Ok(InflateBack { st })
+        Ok(InflateBack { st, force_sync: false })
+    }
+
+    /// Test hook for infcover.c's `pull()`, which sets `state->mode = SYNC` on every call "to force an otherwise
+    /// impossible situation": makes every `in` callback invocation do the same.
+    #[doc(hidden)]
+    pub fn force_sync_on_pull(&mut self, on: bool) {
+        self.force_sync = on;
     }
 
     /// The window / output buffer (2^windowBits bytes).
@@ -125,6 +134,16 @@ impl InflateBack {
         self.run(&mut src, out_fn)
     }
 
+    /// C: `strm->msg` after a Z_DATA_ERROR
+    pub fn msg(&self) -> Option<String> {
+        self.st.msg.map(|m| m.to_string())
+    }
+
+    /// C: infback.c:inflateBackEnd
+    pub fn end(self) -> i32 {
+        Z_OK
+    }
+
     // C: infback.c:inflateBack (body)
     fn run<S: BackIn, O: FnMut(&[u8]) -> i32>(&mut self, src: &mut S, mut out_fn: O) -> BackResult {
         let st = &mut self.st;
@@ -134,7 +153,7 @@ impl InflateBack {
         st.last = 0;
         st.whave = 0;
         let mut win = std::mem::take(&mut st.window);
-        let mut r = Regs { next: 0, have: src.chunk().len() as u32, next_null: false, put: 0, left: st.wsize };
+        let mut r = Regs { next: 0, have: src.chunk().len() as u32, next_null: false, put: 0, left: st.wsize, force_sync: self.force_sync };
         let ret = Self::core(st, src, &mut out_fn, &mut win, &mut r);
         let mut ret = ret;
         // write leftover output and return unused input (C: inf_leave)
@@ -163,6 +182,9 @@ impl InflateBack {
                 if r.have == 0 {
                     r.have = src.refill();
                     r.next = 0;
+                    if r.force_sync {
+                        st.mode = Mode::Sync;
+                    }
                     if r.have == 0 {
                         r.next_null = true;
                         return Z_BUF_ERROR;

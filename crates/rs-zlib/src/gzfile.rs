@@ -287,6 +287,14 @@ impl GzFile {
         Self::from_io(io, &path, mode)
     }
 
+    /// C: gzlib.c:gzdopen for a (dup of a) real descriptor: the descriptor itself serves as the `GzIo`, so seeks,
+    /// `ESPIPE` on pipes, `strerror` texts and `gzoffset` behave as in C. `fd_name` is the number shown in the
+    /// `<fd:N>` path.
+    #[cfg(unix)]
+    pub fn dopen_fd(fd: std::os::fd::OwnedFd, fd_name: i32, mode: &str) -> Option<GzFile> {
+        Self::dopen(Box::new(std::fs::File::from(fd)), fd_name, mode)
+    }
+
     /// C: gzlib.c:gz_open for an arbitrary stream with an explicit path name for error messages.
     pub fn from_io(io: Box<dyn GzIo>, path: &str, mode: &str) -> Option<GzFile> {
         let (m, level, strategy, direct, _c, _x) = Self::parse_mode(mode)?;

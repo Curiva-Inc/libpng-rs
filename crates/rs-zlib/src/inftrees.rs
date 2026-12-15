@@ -1,15 +1,20 @@
 // Port of zlib 1.3.1 inftrees.c / inftrees.h (Copyright (C) 1995-2024 Mark Adler; zlib licence, see LICENSE.zlib)
 // plus the fixed tables of inffixed.h.
 
-pub(crate) const MAXBITS: usize = 15;
-pub(crate) const ENOUGH_LENS: u32 = 852;
-pub(crate) const ENOUGH_DISTS: u32 = 592;
-pub(crate) const ENOUGH: usize = (ENOUGH_LENS + ENOUGH_DISTS) as usize;
+#[doc(hidden)]
+pub const MAXBITS: usize = 15;
+#[doc(hidden)]
+pub const ENOUGH_LENS: u32 = 852;
+#[doc(hidden)]
+pub const ENOUGH_DISTS: u32 = 592;
+#[doc(hidden)]
+pub const ENOUGH: usize = (ENOUGH_LENS + ENOUGH_DISTS) as usize;
 
 /// C: inftrees.h:code. `op`: operation, extra bits, table bits; `bits`: bits in this part of the code;
 /// `val`: offset in table or code value.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Code {
+#[doc(hidden)]
+pub struct Code {
     pub op: u8,
     pub bits: u8,
     pub val: u16,
@@ -17,7 +22,8 @@ pub(crate) struct Code {
 
 /// C: inftrees.h:codetype
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CodeType {
+#[doc(hidden)]
+pub enum CodeType {
     Codes,
     Lens,
     Dists,
@@ -43,7 +49,8 @@ const DEXT: [u16; 32] = [
 /// C: inftrees.c:inflate_table. `lens[..codes]` are the code lengths (each 0..=15, the caller guarantees it);
 /// the table is written into `table` starting at `*next` (C: `*table`), which is advanced past it on success.
 /// Returns 0 on success, -1 for an invalid code, +1 when ENOUGH isn't enough.
-pub(crate) fn inflate_table(
+#[doc(hidden)]
+pub fn inflate_table(
     ty: CodeType,
     lens: &[u16],
     codes: usize,
