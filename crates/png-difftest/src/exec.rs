@@ -26,6 +26,7 @@ pub struct Shared {
     pub row_rb: usize,
     pub row_w: u32,
     pub row_pdepth: u32,
+    pub il: u8,
 }
 pub type Sh = Rc<RefCell<Shared>>;
 
@@ -663,27 +664,31 @@ pub fn apply_ops(
 
 /// Mirror of `dump_info` (drv_dump.inc).
 pub fn dump_info(log: &Log, png: &mut Png, info: &Info, tag: &str) -> Result<()> {
-    let ih = png.get_IHDR(info)?;
-    tp!(
-        log,
-        "I {} IHDR ret=1 {} {} bd={} ct={} il={} cm={} ft={}\n",
-        tag,
-        ih.width,
-        ih.height,
-        ih.bit_depth,
-        ih.color_type,
-        ih.interlace_type,
-        ih.compression_type,
-        ih.filter_type
-    );
-    tp!(
-        log,
-        "I {} chan={} rowbytes={} valid={:x}\n",
-        tag,
-        png.get_channels(info),
-        png.get_rowbytes(info),
-        png.get_valid(info, 0xffff_ffff)
-    );
+    if tag != "endinfo" {
+        let ih = png.get_IHDR(info)?;
+        tp!(
+            log,
+            "I {} IHDR ret=1 {} {} bd={} ct={} il={} cm={} ft={}\n",
+            tag,
+            ih.width,
+            ih.height,
+            ih.bit_depth,
+            ih.color_type,
+            ih.interlace_type,
+            ih.compression_type,
+            ih.filter_type
+        );
+        tp!(
+            log,
+            "I {} chan={} rowbytes={} valid={:x}\n",
+            tag,
+            png.get_channels(info),
+            png.get_rowbytes(info),
+            png.get_valid(info, 0xffff_ffff)
+        );
+    } else {
+        tp!(log, "I {} valid={:x}\n", tag, png.get_valid(info, 0xffff_ffff));
+    }
     // gAMA
     tp!(log, "I {} gAMA", tag);
     match png.get_gAMA_fixed(info) {
@@ -835,7 +840,13 @@ pub fn dump_info(log: &Log, png: &mut Png, info: &Info, tag: &str) -> Result<()>
             for c in pal.iter().take(n.max(0) as usize) {
                 flat.extend_from_slice(&[c.red, c.green, c.blue]);
             }
-            tp!(log, " ent={:016x}\n", fnv(&flat));
+            tp!(log, " ent={:016x}", fnv(&flat));
+            if std::env::var_os("DIFFTEST_PAL").is_some() {
+                let mut h = String::new();
+                hex(&mut h, &flat);
+                tp!(log, " {}", h);
+            }
+            tp!(log, "\n");
         }
         None => {
             np = 0;
@@ -1279,6 +1290,15 @@ fn read_body(
         png.set_sig_bytes(c.sig_skip)?;
     }
     if c.mode == RM_IMAGE {
+        // Mirror of the preset 0xaa rows of drv_read.inc.
+        if c.data.len() >= 24 && c.data[..8] == [0x89, b'P', b'N', b'G', 13, 10, 26, 10] {
+            let be = |o: usize| u32::from_be_bytes([c.data[o], c.data[o + 1], c.data[o + 2], c.data[o + 3]]);
+            let (w, h) = (be(16), be(20));
+            if (1..=65536).contains(&w) && (1..=65536).contains(&h) {
+                let bs = row_bufsize(0, w);
+                png.set_rows(info, Some((0..h).map(|_| vec![0xaa; bs]).collect()));
+            }
+        }
         png.read_png(info, c.arg as i32)?;
         dump_info(log, png, info, "png")?;
         let rb = png.get_rowbytes(info);
@@ -1334,6 +1354,7 @@ fn prog_body(log: &Log, sh: &Sh, png: &mut Png, info: &mut Info, c: &ReadCase) -
         let pd = u32::from(png.get_channels(info)) * u32::from(png.get_bit_depth(info));
         let mut s = s1.borrow_mut();
         s.row_rb = rb;
+        s.il = info.interlace_type;
         s.row_w = w;
         s.row_pdepth = pd;
         s.img_rb = row_bufsize(rb, w);
@@ -1342,8 +1363,6 @@ fn prog_body(log: &Log, sh: &Sh, png: &mut Png, info: &mut Info, c: &ReadCase) -
         Ok(())
     });
     let (l2, s2) = (log.clone(), sh.clone());
-    let il_cell: Rc<RefCell<u8>> = Rc::new(RefCell::new(0));
-    let il2 = il_cell.clone();
     let row_fn: ProgRowFn = Box::new(
         move |png: &mut Png, new_row: Option<&mut [u8]>, row_num: u32, pass: i32| {
             tp!(l2, "PR row={} pass={} ", row_num, pass);
@@ -1366,7 +1385,7 @@ fn prog_body(log: &Log, sh: &Sh, png: &mut Png, info: &mut Info, c: &ReadCase) -
                     let mut n = rb;
                     if !handled
                         && have_img
-                        && *il2.borrow() == PNG_INTERLACE_ADAM7 as u8
+                        && s2.borrow().il == PNG_INTERLACE_ADAM7 as u8
                         && (0..7).contains(&pass)
                     {
                         n = adam7_pass_rowbytes(w, pass as usize, pd);
@@ -1374,7 +1393,13 @@ fn prog_body(log: &Log, sh: &Sh, png: &mut Png, info: &mut Info, c: &ReadCase) -
                     if n > rb {
                         n = rb;
                     }
-                    tp!(l2, "{:016x}\n", fnv(&nr[..n.min(nr.len())]));
+                    tp!(l2, "{:016x}", fnv(&nr[..n.min(nr.len())]));
+                if verbose {
+                    let mut h = String::new();
+                    hex(&mut h, &nr[..n.min(nr.len())]);
+                    tp!(l2, " {}", h);
+                }
+                tp!(l2, "\n");
                     if have_img && !rows_null && row_num < img_h {
                         let mut s = s2.borrow_mut();
                         let off = row_num as usize * img_rb;
@@ -1413,10 +1438,7 @@ fn prog_body(log: &Log, sh: &Sh, png: &mut Png, info: &mut Info, c: &ReadCase) -
     }
     while pos < len {
         let n = (len - pos).min(chunk);
-        // The interlace type is only known after the header: refresh the shared copy from the info chunk seen so far.
-        *il_cell.borrow_mut() = info.interlace_type;
         png.process_data(info, &c.data[pos..pos + n])?;
-        *il_cell.borrow_mut() = info.interlace_type;
         pos += n;
     }
     tp!(

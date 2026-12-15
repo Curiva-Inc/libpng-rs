@@ -40,7 +40,7 @@ static void read_rows_loop(S *s, const DReadCase *c, png_infop info)
    size_t bufsz = row_bufsize(rb, w);
    unsigned long total = 0, i;
    int variant = (int)c->arg;
-   uint8_t *row = (uint8_t *)malloc(bufsz), *dsp = (uint8_t *)malloc(bufsz);
+   uint8_t *row = (uint8_t *)calloc(1, bufsz), *dsp = (uint8_t *)calloc(1, bufsz);
    if (s->handled) total = (unsigned long)h * (unsigned long)s->passes;
    else if (il == PNG_INTERLACE_ADAM7) { int p; for (p = 0; p < 7; ++p) total += adam7_pass_rows(w, h, p); }
    else total = h;
@@ -62,7 +62,7 @@ static void read_rows_loop(S *s, const DReadCase *c, png_infop info)
       if (batch == 0) batch = 1;
       rows = (uint8_t **)malloc(batch * sizeof *rows);
       dsps = (uint8_t **)malloc(batch * sizeof *dsps);
-      for (k = 0; k < batch; ++k) { rows[k] = (uint8_t *)malloc(bufsz); dsps[k] = (uint8_t *)malloc(bufsz); }
+      for (k = 0; k < batch; ++k) { rows[k] = (uint8_t *)calloc(1, bufsz); dsps[k] = (uint8_t *)calloc(1, bufsz); }
       for (i = 0; i < total; i += batch) {
          unsigned long n = total - i < batch ? total - i : batch;
          for (k = 0; k < n; ++k) { memset(rows[k], 0xaa, bufsz); memset(dsps[k], 0x55, bufsz); }
@@ -114,6 +114,24 @@ static void read_body(S *s, const DReadCase *c)
       png_set_sig_bytes(png, c->sig_skip);
    }
    if (c->mode == RM_IMAGE) {
+      /* libpng's own png_malloc'd rows keep their (uninitialised) padding bits: preset 0xaa-filled rows when the
+       * IHDR of the data can be parsed (png_read_png then uses them as they are). */
+      uint8_t **pre_rows = NULL;
+      unsigned pre_h = 0;
+      if (s->len >= 24 && memcmp(s->data, "\x89PNG\r\n\x1a\n", 8) == 0) {
+         unsigned w = ((unsigned)s->data[16] << 24) | ((unsigned)s->data[17] << 16) | ((unsigned)s->data[18] << 8) | s->data[19];
+         unsigned h = ((unsigned)s->data[20] << 24) | ((unsigned)s->data[21] << 16) | ((unsigned)s->data[22] << 8) | s->data[23];
+         if (w >= 1 && w <= 65536 && h >= 1 && h <= 65536) {
+            unsigned k;
+            size_t bs = row_bufsize(0, w);
+            pre_h = h;
+            pre_rows = (uint8_t **)malloc((size_t)h * sizeof *pre_rows);
+            for (k = 0; k < h; ++k) { pre_rows[k] = (uint8_t *)malloc(bs); memset(pre_rows[k], 0xaa, bs); }
+            png_set_rows(png, s->info, pre_rows);
+         }
+      }
+      s->cs = pre_rows;   /* the row buffers are leaked on purpose when an error longjmps; they are tiny */
+      (void)pre_h;
       png_read_png(png, s->info, (int)c->arg, NULL);
       dump_info(s, s->info, "png");
       {
@@ -170,7 +188,9 @@ static void prog_row_cb(png_structp png, png_bytep new_row, png_uint_32 row_num,
       if (!s->handled && s->img && png_get_interlace_type(png, s->info) == PNG_INTERLACE_ADAM7 && pass >= 0 && pass < 7)
          n = adam7_pass_rowbytes(s->row_w, pass, (unsigned)s->row_pdepth);
       if (n > s->row_rb) n = s->row_rb;
-      TP("%016llx\n", (unsigned long long)fnv(new_row, n));
+      TP("%016llx", (unsigned long long)fnv(new_row, n));
+      if (s->verbose) { TP(" "); bhex(&s->t, new_row, n); }
+      TP("\n");
       if (s->img && !s->prog_rows_null && row_num < s->img_h)
          png_progressive_combine_row(png, s->img + (size_t)row_num * s->img_rb, new_row);
    }
