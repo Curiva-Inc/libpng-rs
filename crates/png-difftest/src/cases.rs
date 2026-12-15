@@ -312,7 +312,7 @@ pub fn single_transforms() -> Vec<(String, Vec<Op>)> {
     );
     let mut pal = Vec::new();
     for k in 0..40u8 {
-        pal.extend_from_slice(&[k * 6, 255 - k * 5, (k * 37) & 255]);
+        pal.extend_from_slice(&[k * 6, 255 - k * 5, k.wrapping_mul(37)]);
     }
     add(
         "quantize-given-full",

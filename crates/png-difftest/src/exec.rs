@@ -687,7 +687,12 @@ pub fn dump_info(log: &Log, png: &mut Png, info: &Info, tag: &str) -> Result<()>
             png.get_valid(info, 0xffff_ffff)
         );
     } else {
-        tp!(log, "I {} valid={:x}\n", tag, png.get_valid(info, 0xffff_ffff));
+        tp!(
+            log,
+            "I {} valid={:x}\n",
+            tag,
+            png.get_valid(info, 0xffff_ffff)
+        );
     }
     // gAMA
     tp!(log, "I {} gAMA", tag);
@@ -1292,7 +1297,9 @@ fn read_body(
     if c.mode == RM_IMAGE {
         // Mirror of the preset 0xaa rows of drv_read.inc.
         if c.data.len() >= 24 && c.data[..8] == [0x89, b'P', b'N', b'G', 13, 10, 26, 10] {
-            let be = |o: usize| u32::from_be_bytes([c.data[o], c.data[o + 1], c.data[o + 2], c.data[o + 3]]);
+            let be = |o: usize| {
+                u32::from_be_bytes([c.data[o], c.data[o + 1], c.data[o + 2], c.data[o + 3]])
+            };
             let (w, h) = (be(16), be(20));
             if (1..=65536).contains(&w) && (1..=65536).contains(&h) {
                 let bs = row_bufsize(0, w);
@@ -1394,12 +1401,12 @@ fn prog_body(log: &Log, sh: &Sh, png: &mut Png, info: &mut Info, c: &ReadCase) -
                         n = rb;
                     }
                     tp!(l2, "{:016x}", fnv(&nr[..n.min(nr.len())]));
-                if verbose {
-                    let mut h = String::new();
-                    hex(&mut h, &nr[..n.min(nr.len())]);
-                    tp!(l2, " {}", h);
-                }
-                tp!(l2, "\n");
+                    if verbose {
+                        let mut h = String::new();
+                        hex(&mut h, &nr[..n.min(nr.len())]);
+                        tp!(l2, " {}", h);
+                    }
+                    tp!(l2, "\n");
                     if have_img && !rows_null && row_num < img_h {
                         let mut s = s2.borrow_mut();
                         let off = row_num as usize * img_rb;

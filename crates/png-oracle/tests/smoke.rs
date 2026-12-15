@@ -17,19 +17,40 @@ fn read_all_variants() {
             data: data.clone(),
             mode: RM_ROWS,
             arg: RV_ROW,
+            // without interlace handling libpng hands out rows whose tail is uninitialised heap memory
+            post: vec![Op::new(png_oracle::ops::OP_INTERLACE_HANDLING)],
             ..Default::default()
         };
         read_session(Variant::Default, &c)
     };
     assert!(base.contains("\nDONE\n"), "{base}");
+    let full = read_session(
+        Variant::Full,
+        &ReadCase {
+            data: data.clone(),
+            mode: RM_ROWS,
+            arg: RV_ROW,
+            // without interlace handling libpng hands out rows whose tail is uninitialised heap memory
+            post: vec![Op::new(png_oracle::ops::OP_INTERLACE_HANDLING)],
+            ..Default::default()
+        },
+    );
     for v in Variant::ALL {
         let c = ReadCase {
             data: data.clone(),
             mode: RM_ROWS,
             arg: RV_ROW,
+            // without interlace handling libpng hands out rows whose tail is uninitialised heap memory
+            post: vec![Op::new(png_oracle::ops::OP_INTERLACE_HANDLING)],
             ..Default::default()
         };
-        assert_eq!(read_session(v, &c), base, "variant {}", v.name());
+        // scalar and SIMD builds of one configuration must agree; Default and Full legitimately differ
+        let reference = if v.is_full() {
+            full.as_str()
+        } else {
+            base.as_str()
+        };
+        assert_eq!(read_session(v, &c), reference, "variant {}", v.name());
     }
     let prog = read_session(
         Variant::Default,

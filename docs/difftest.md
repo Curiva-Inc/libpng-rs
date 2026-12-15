@@ -60,3 +60,14 @@ Ops are shared by read and write sessions (`png_ops`, `pre`, `post`, ... lists).
 `png_ops` -> `png_set_IHDR` (unless `WF_NO_IHDR`) -> `info_ops` -> `png_write_info` -> `after_ops` -> rows (`WM_ROWS`,
 `WM_ROWS_BULK`, `WM_IMAGE`; `INTERLACE_HANDLING` in `png_ops`/`after_ops` sets the number of passes; `row_ops` run after
 `i[0]` rows) -> `end_ops` on end_info -> `png_write_end`. `WM_PNG` uses `png_set_rows` + `png_write_png(transforms)`.
+
+## Read-side difftest status and caveats
+
+- `cargo test -p png-difftest --release -j4 [--features full-config]` runs `tests/read.rs` (sequential and progressive
+  read, every transform, combinations, options, damaged inputs, scalar-vs-SIMD oracle consistency) over the whole
+  corpus. `DIFFTEST_FILTER=<substr>` selects cases, `DIFFTEST_DUMP=<dir>` writes both transcripts of each mismatch,
+  `DIFFTEST_VERBOSE=1` adds row hex, `DIFFTEST_PAL=1` adds palette hex.
+- Not comparable by construction (libpng hands out uninitialised heap bytes): rows read without
+  `png_set_interlace_handling` on Adam7 images, user transforms that declare more depth/channels than the data
+  has, and a palette background above 255 with background gamma "file" (out-of-bounds table read). The cases avoid them.
+- The simplified API exists only on the C side (`simple_read`, `simple_write`); there is no Rust executor yet.
