@@ -27,6 +27,28 @@ static unsigned char *slurp(const char *name, size_t *len)
    return b;
 }
 
+/* decode <png> <format|native> <raw-out> <cmap-out>: decode with the C simplified read API (test input generator).
+ * Prints: ok <width> <height> <format> <colormap_entries>   or   fail <message> */
+static int decode(char **argv)
+{
+   png_image image;
+   void *buf, *cmap = NULL;
+   FILE *f;
+   memset(&image, 0, sizeof image);
+   image.version = PNG_IMAGE_VERSION;
+   if (!png_image_begin_read_from_file(&image, argv[2])) { printf("fail %s\n", image.message); return 0; }
+   if (strcmp(argv[3], "native") != 0)
+      image.format = (png_uint_32)strtoul(argv[3], 0, 0);
+   if (image.format & PNG_FORMAT_FLAG_COLORMAP)
+      cmap = malloc(PNG_IMAGE_COLORMAP_SIZE(image) ? PNG_IMAGE_COLORMAP_SIZE(image) : 1);
+   buf = malloc(PNG_IMAGE_SIZE(image));
+   if (!png_image_finish_read(&image, NULL, buf, 0, cmap)) { printf("fail %s\n", image.message); return 0; }
+   f = fopen(argv[4], "wb"); fwrite(buf, 1, PNG_IMAGE_SIZE(image), f); fclose(f);
+   f = fopen(argv[5], "wb"); if (cmap) fwrite(cmap, 1, PNG_IMAGE_COLORMAP_SIZE(image), f); fclose(f);
+   printf("ok %u %u %u %u\n", image.width, image.height, image.format, image.colormap_entries);
+   return 0;
+}
+
 int main(int argc, char **argv)
 {
    png_image image;
@@ -39,6 +61,7 @@ int main(int argc, char **argv)
    png_alloc_size_t mb = 0;
    unsigned char *mem = NULL;
 
+   if (argc >= 2 && strcmp(argv[1], "decode") == 0) return decode(argv);
    if (argc < 13) { fprintf(stderr, "usage\n"); return 2; }
    op = argv[1];
    memset(&image, 0, sizeof image);
@@ -54,7 +77,11 @@ int main(int argc, char **argv)
    buf = slurp(argv[10], &blen);
    cmap = slurp(argv[11], &clen);
    if (argc > 13) image.version = (png_uint_32)strtoul(argv[13], 0, 0);
-   /* Pre-set a message/state so that "warning preserved" semantics are exercised only via the library. */
+   if (getenv("PRESET_WOE"))
+   {
+      image.warning_or_error = (png_uint_32)strtoul(getenv("PRESET_WOE"), 0, 0);
+      strcpy(image.message, "preset message");
+   }
 
    if (strcmp(op, "mem") == 0 || strcmp(op, "mem_nullmem") == 0)
    {
@@ -67,8 +94,8 @@ int main(int argc, char **argv)
       else
          mb = 12345; /* must be reset to 0 */
       ret = png_image_write_to_memory(&image, mem, &mb, convert, buf, stride, cmap);
-      printf("ret=%d memory_bytes=%lu woe=%u msg=%s\n", ret, (unsigned long)mb,
-             (unsigned)image.warning_or_error, image.message);
+      printf("ret=%d memory_bytes=%lu woe=%u ce=%u msg=%s\n", ret, (unsigned long)mb,
+             (unsigned)image.warning_or_error, (unsigned)image.colormap_entries, image.message);
       if (argv[12][0] != '-')
       {
          FILE *f = fopen(argv[12], "wb");
@@ -80,12 +107,12 @@ int main(int argc, char **argv)
    {
       /* invalid-argument paths: buffer NULL or memory_bytes NULL */
       ret = png_image_write_to_memory(&image, NULL, NULL, convert, buf, stride, cmap);
-      printf("ret=%d woe=%u msg=%s\n", ret, (unsigned)image.warning_or_error, image.message);
+      printf("ret=%d woe=%u ce=%u msg=%s\n", ret, (unsigned)image.warning_or_error, (unsigned)image.colormap_entries, image.message);
       memset(&image, 0, sizeof image); image.version = PNG_IMAGE_VERSION;
       image.format = 0; image.width = image.height = 1;
       mb = 7;
       ret = png_image_write_to_memory(&image, NULL, &mb, convert, NULL, stride, cmap);
-      printf("ret=%d mb=%lu woe=%u msg=%s\n", ret, (unsigned long)mb, (unsigned)image.warning_or_error, image.message);
+      printf("ret=%d mb=%lu woe=%u ce=%u msg=%s\n", ret, (unsigned long)mb, (unsigned)image.warning_or_error, (unsigned)image.colormap_entries, image.message);
    }
    else if (strcmp(op, "stdio") == 0 || strcmp(op, "file") == 0)
    {
@@ -97,22 +124,22 @@ int main(int argc, char **argv)
       }
       else
          ret = png_image_write_to_file(&image, argv[12], convert, buf, stride, cmap);
-      printf("ret=%d woe=%u msg=%s\n", ret, (unsigned)image.warning_or_error, image.message);
+      printf("ret=%d woe=%u ce=%u msg=%s\n", ret, (unsigned)image.warning_or_error, (unsigned)image.colormap_entries, image.message);
    }
    else if (strcmp(op, "stdio_nullfile") == 0)
    {
       ret = png_image_write_to_stdio(&image, NULL, convert, buf, stride, cmap);
-      printf("ret=%d woe=%u msg=%s\n", ret, (unsigned)image.warning_or_error, image.message);
+      printf("ret=%d woe=%u ce=%u msg=%s\n", ret, (unsigned)image.warning_or_error, (unsigned)image.colormap_entries, image.message);
    }
    else if (strcmp(op, "file_nullname") == 0)
    {
       ret = png_image_write_to_file(&image, NULL, convert, buf, stride, cmap);
-      printf("ret=%d woe=%u msg=%s\n", ret, (unsigned)image.warning_or_error, image.message);
+      printf("ret=%d woe=%u ce=%u msg=%s\n", ret, (unsigned)image.warning_or_error, (unsigned)image.colormap_entries, image.message);
    }
    else if (strcmp(op, "file_baddir") == 0)
    {
       ret = png_image_write_to_file(&image, "/nonexistent-dir/x.png", convert, buf, stride, cmap);
-      printf("ret=%d woe=%u msg=%s\n", ret, (unsigned)image.warning_or_error, image.message);
+      printf("ret=%d woe=%u ce=%u msg=%s\n", ret, (unsigned)image.warning_or_error, (unsigned)image.colormap_entries, image.message);
    }
    else return 2;
    return 0;
