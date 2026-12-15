@@ -96,8 +96,12 @@ fn write_filters() {
         // adaptive filtering with png_set_filter_heuristics (unsupported in libpng 1.6: ignored)
         for hm in [0i64, 1, 2, 3, 9] {
             let mut c = s.case();
-            c.png_ops
-                .push(op(OP_FILTER_HEURISTICS).ints(&[hm, 3]).blob(vec![0u8; 24]).blob(vec![0u8; 48]));
+            c.png_ops.push(
+                op(OP_FILTER_HEURISTICS)
+                    .ints(&[hm, 3])
+                    .blob(vec![0u8; 24])
+                    .blob(vec![0u8; 48]),
+            );
             c.png_ops.push(filter_op(F_ALL));
             cases.push((format!("filter-heur{hm} {}", s.name), c));
             let mut c = s.case();
@@ -163,16 +167,39 @@ fn write_compression_random() {
         let mut c = s.case();
         // mostly valid values, an invalid one now and then (the error text then has to match too)
         let bad = |rng: &mut Rng| rng.below(10) == 0;
-        let level = if bad(&mut rng) { [-2, 10, 11][rng.below(3) as usize] } else { rng.below(11) as i64 - 1 };
-        let strat = if bad(&mut rng) { [-1, 5, 6][rng.below(3) as usize] } else { rng.below(5) as i64 };
-        let wb = if bad(&mut rng) { [6, 7, 16, 0][rng.below(4) as usize] } else { rng.below(8) as i64 + 8 };
-        let ml = if bad(&mut rng) { [-1, 0, 10][rng.below(3) as usize] } else { rng.below(9) as i64 + 1 };
-        let mut ops = vec![complevel(level), compstrategy(strat), compwindow(wb), compmem(ml)];
+        let level = if bad(&mut rng) {
+            [-2, 10, 11][rng.below(3) as usize]
+        } else {
+            rng.below(11) as i64 - 1
+        };
+        let strat = if bad(&mut rng) {
+            [-1, 5, 6][rng.below(3) as usize]
+        } else {
+            rng.below(5) as i64
+        };
+        let wb = if bad(&mut rng) {
+            [6, 7, 16, 0][rng.below(4) as usize]
+        } else {
+            rng.below(8) as i64 + 8
+        };
+        let ml = if bad(&mut rng) {
+            [-1, 0, 10][rng.below(3) as usize]
+        } else {
+            rng.below(9) as i64 + 1
+        };
+        let mut ops = vec![
+            complevel(level),
+            compstrategy(strat),
+            compwindow(wb),
+            compmem(ml),
+        ];
         if rng.below(4) == 0 {
             ops.push(op(OP_COMPRESSION_METHOD).ints(&[8 - rng.below(2) as i64 * 3]));
         }
         if rng.below(3) == 0 {
-            ops.push(filter_op([F_ALL, F_SUB, F_PAETH, F_UP | F_AVG, 0][rng.below(5) as usize]));
+            ops.push(filter_op(
+                [F_ALL, F_SUB, F_PAETH, F_UP | F_AVG, 0][rng.below(5) as usize],
+            ));
         }
         // random order
         for i in (1..ops.len()).rev() {
@@ -182,7 +209,10 @@ fn write_compression_random() {
         c.interlace = rng.below(2) as i32;
         il_ops(&mut c, &mut rng);
         set_mode(&mut c, rng.next());
-        cases.push((format!("zrand{k} {} l{level} s{strat} w{wb} m{ml}", s.name), c));
+        cases.push((
+            format!("zrand{k} {} l{level} s{strat} w{wb} m{ml}", s.name),
+            c,
+        ));
     }
     run_write("write_compression_random", cases, 50);
 }
@@ -197,7 +227,25 @@ fn write_buffer_sizes() {
         synth(64, 64, 0, 2, 3, 0x5004),
     ];
     for s in &srcs {
-        for bs in [0i64, 1, 2, 3, 5, 8, 15, 16, 64, 100, 255, 1000, 4096, 8192, 65536, 1 << 20, i64::MAX] {
+        for bs in [
+            0i64,
+            1,
+            2,
+            3,
+            5,
+            8,
+            15,
+            16,
+            64,
+            100,
+            255,
+            1000,
+            4096,
+            8192,
+            65536,
+            1 << 20,
+            i64::MAX,
+        ] {
             for level in [1i64, 9] {
                 let mut c = s.case();
                 c.png_ops.push(bufsize(bs));
@@ -211,9 +259,22 @@ fn write_buffer_sizes() {
             // with text chunks (the buffer is also used for compressed text and iCCP)
             let mut c = s.case();
             c.png_ops.push(bufsize(bs));
-            c.info_ops.push(text_op(0, "Title", &"abcdefghij ".repeat(300), "", ""));
-            c.info_ops.push(text_op(-1, "Comment", &"zzzzzzzzzzzzzzz ".repeat(100), "", ""));
-            c.info_ops.push(text_op(1, "Description", &"zlib compressed text ".repeat(50), "", ""));
+            c.info_ops
+                .push(text_op(0, "Title", &"abcdefghij ".repeat(300), "", ""));
+            c.info_ops.push(text_op(
+                -1,
+                "Comment",
+                &"zzzzzzzzzzzzzzz ".repeat(100),
+                "",
+                "",
+            ));
+            c.info_ops.push(text_op(
+                1,
+                "Description",
+                &"zlib compressed text ".repeat(50),
+                "",
+                "",
+            ));
             cases.push((format!("bufsize-text{bs} {}", s.name), c));
         }
     }
@@ -224,7 +285,17 @@ fn write_buffer_sizes() {
 fn write_interlace_and_modes() {
     let mut cases: NamedW = Vec::new();
     let mut rng = Rng(0x1234_9876_aaaa);
-    let sizes = [(1, 1), (1, 9), (9, 1), (2, 2), (3, 5), (8, 8), (17, 13), (33, 10), (64, 5)];
+    let sizes = [
+        (1, 1),
+        (1, 9),
+        (9, 1),
+        (2, 2),
+        (3, 5),
+        (8, 8),
+        (17, 13),
+        (33, 10),
+        (64, 5),
+    ];
     for s in synth_sources(&sizes, &[0, 1], 0x6000) {
         for il in [0i32, 1, 2] {
             for (mn, mode, arg) in [
@@ -262,17 +333,42 @@ fn write_interlace_and_modes() {
 #[test]
 fn write_corpus_images() {
     let mut cases: NamedW = Vec::new();
-    let mut rng = Rng(0xabcdef_0123);
+    let mut rng = Rng(0x00ab_cdef_0123);
     for s in corpus_sources() {
         let variants: Vec<(&str, Vec<Op>, i32, i32)> = vec![
             ("default", vec![], 0, WM_ROWS),
             ("best", vec![complevel(9), filter_op(F_ALL)], 0, WM_ROWS),
             ("level0", vec![complevel(0)], 0, WM_IMAGE),
-            ("fast-none", vec![complevel(1), filter_op(F_NONE)], 0, WM_ROWS),
-            ("huffman-paeth", vec![compstrategy(2), filter_op(F_PAETH)], 1, WM_ROWS),
-            ("rle-sub", vec![compstrategy(3), filter_op(F_SUB)], 1, WM_IMAGE),
-            ("filtered-all", vec![compstrategy(1), filter_op(F_ALL), complevel(6)], 1, WM_ROWS),
-            ("small-window", vec![compwindow(9), compmem(1), complevel(9)], 0, WM_ROWS_BULK),
+            (
+                "fast-none",
+                vec![complevel(1), filter_op(F_NONE)],
+                0,
+                WM_ROWS,
+            ),
+            (
+                "huffman-paeth",
+                vec![compstrategy(2), filter_op(F_PAETH)],
+                1,
+                WM_ROWS,
+            ),
+            (
+                "rle-sub",
+                vec![compstrategy(3), filter_op(F_SUB)],
+                1,
+                WM_IMAGE,
+            ),
+            (
+                "filtered-all",
+                vec![compstrategy(1), filter_op(F_ALL), complevel(6)],
+                1,
+                WM_ROWS,
+            ),
+            (
+                "small-window",
+                vec![compwindow(9), compmem(1), complevel(9)],
+                0,
+                WM_ROWS_BULK,
+            ),
         ];
         for (vn, ops, il, mode) in variants {
             let mut c = s.case_meta();
@@ -305,7 +401,14 @@ fn write_all_formats_dimensions() {
                 if (w * 7 + h * 3) % 4 != 0 && w > 9 {
                     continue;
                 }
-                let s = synth(w, h, ct, bd, rng.below(6) as usize, 0x7000 + u64::from(w * 100 + h));
+                let s = synth(
+                    w,
+                    h,
+                    ct,
+                    bd,
+                    rng.below(6) as usize,
+                    0x7000 + u64::from(w * 100 + h),
+                );
                 for il in [0, 1] {
                     let mut c = s.case();
                     c.interlace = il;
@@ -327,7 +430,16 @@ fn write_larger_images() {
     // multi-row-buffer and multi-IDAT sized images (more than 8192 compressed bytes => several IDAT chunks)
     let mut cases: NamedW = Vec::new();
     let mut rng = Rng(0x5151_5151);
-    for (ct, bd) in [(2, 8), (6, 8), (0, 8), (3, 8), (2, 16), (4, 16), (0, 1), (3, 4)] {
+    for (ct, bd) in [
+        (2, 8),
+        (6, 8),
+        (0, 8),
+        (3, 8),
+        (2, 16),
+        (4, 16),
+        (0, 1),
+        (3, 4),
+    ] {
         for kind in [0usize, 5] {
             let s = synth(300, 200, ct, bd, kind, 0x8000);
             for il in [0, 1] {
@@ -346,4 +458,33 @@ fn write_larger_images() {
         }
     }
     run_write("write_larger_images", cases, 100);
+}
+
+#[test]
+fn write_against_simd_oracle() {
+    // The C original built with its NEON/SSE2 filter code must write the same bytes as the scalar port.
+    let v = if cfg!(feature = "full-config") {
+        Variant::FullSimd
+    } else {
+        Variant::DefaultSimd
+    };
+    let mut cases: NamedW = Vec::new();
+    let mut rng = Rng(0x51d0_0001);
+    for s in synth_sources(&[(1, 1), (3, 3), (17, 9), (64, 40)], &[0, 1, 5], 0xa100) {
+        for m in [F_SUB, F_UP, F_AVG, F_PAETH, F_ALL, 0] {
+            let mut c = s.case();
+            c.interlace = rng.below(2) as i32;
+            il_ops(&mut c, &mut rng);
+            if m != 0 {
+                c.png_ops.push(filter_op(m));
+            }
+            cases.push((format!("simd {} f{m}", s.name), c));
+        }
+    }
+    for s in corpus_sources() {
+        let mut c = s.case_meta();
+        c.png_ops.push(filter_op(F_ALL));
+        cases.push((format!("simd corpus {}", s.name), c));
+    }
+    run_write_with("write_against_simd_oracle", cases, 95, v);
 }

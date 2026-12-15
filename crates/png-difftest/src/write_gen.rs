@@ -183,13 +183,19 @@ fn meta_from_file(data: &[u8], ct: i32, plte: &mut Vec<u8>) -> Vec<Op> {
                 meta.push(op(OP_CHRM_FIXED).ints(&v));
             }
             b"sRGB" if d.len() == 1 => meta.push(op(OP_SRGB).ints(&[i64::from(d[0])])),
-            b"hIST" => meta.push(op(OP_HIST).blob(
-                d.chunks_exact(2)
-                    .flat_map(|c| [c[1], c[0]])
-                    .collect::<Vec<u8>>(),
-            )),
+            b"hIST" => meta.push(
+                op(OP_HIST).blob(
+                    (0..d.len() / 2)
+                        .flat_map(|k| [d[2 * k + 1], d[2 * k]])
+                        .collect::<Vec<u8>>(),
+                ),
+            ),
             b"pHYs" if d.len() == 9 => {
-                meta.push(op(OP_PHYS).ints(&[be32(d, 0), be32(d, 1) & 0xffff_ffff, i64::from(d[8])]));
+                meta.push(op(OP_PHYS).ints(&[
+                    be32(d, 0),
+                    be32(d, 1) & 0xffff_ffff,
+                    i64::from(d[8]),
+                ]));
             }
             b"tIME" if d.len() == 7 => meta.push(op(OP_TIME).ints(&[
                 be16(d, 0),
@@ -234,7 +240,7 @@ fn decode_c(data: &[u8]) -> Option<(u32, u32, i32, i32, Vec<u8>, usize)> {
     }
     let mut hdr = None;
     let mut rows: Vec<(usize, Vec<u8>)> = Vec::new();
-    for l in lines.iter().copied() {
+    for &l in lines {
         if let Some(r) = l
             .strip_prefix("I ")
             .and_then(|x| x.split_once(" IHDR ret=1 "))
@@ -288,7 +294,11 @@ pub fn corpus_sources() -> &'static Vec<Src> {
             }
             let mut plte = Vec::new();
             let meta = meta_from_file(&data, ct, &mut plte);
-            let plte_ops = if ct == 3 { vec![plte_op(&plte)] } else { vec![] };
+            let plte_ops = if ct == 3 {
+                vec![plte_op(&plte)]
+            } else {
+                vec![]
+            };
             if ct == 3 && plte.is_empty() {
                 continue;
             }
@@ -309,9 +319,24 @@ pub fn corpus_sources() -> &'static Vec<Src> {
 }
 
 /// Pixel content classes of the synthetic generator.
-pub const KINDS: [&str; 6] = ["noise", "gradient", "flat", "pattern", "sparse", "smooth-noise"];
+pub const KINDS: [&str; 6] = [
+    "noise",
+    "gradient",
+    "flat",
+    "pattern",
+    "sparse",
+    "smooth-noise",
+];
 
-pub fn synth_pixels(w: u32, h: u32, ct: i32, bd: i32, kind: usize, rng: &mut Rng, pal_n: usize) -> Vec<u8> {
+pub fn synth_pixels(
+    w: u32,
+    h: u32,
+    ct: i32,
+    bd: i32,
+    kind: usize,
+    rng: &mut Rng,
+    pal_n: usize,
+) -> Vec<u8> {
     let stride = rowbytes(w, ct, bd);
     let mut pix = vec![0u8; stride * h as usize];
     for y in 0..h as usize {
@@ -360,12 +385,21 @@ pub fn synth_palette(n: usize, rng: &mut Rng) -> Vec<u8> {
 
 /// A seeded synthetic source image of the given format and content class.
 pub fn synth(w: u32, h: u32, ct: i32, bd: i32, kind: usize, seed: u64) -> Src {
-    let mut rng = Rng(seed ^ 0x9e37_79b9_7f4a_7c15 ^ ((w as u64) << 40) ^ ((h as u64) << 20) ^ (ct as u64) << 8 ^ bd as u64);
+    let mut rng = Rng(seed
+        ^ 0x9e37_79b9_7f4a_7c15
+        ^ ((w as u64) << 40)
+        ^ ((h as u64) << 20)
+        ^ (ct as u64) << 8
+        ^ bd as u64);
     for _ in 0..4 {
         rng.next();
     }
     let pal_n = if ct == 3 { 1usize << bd.min(8) } else { 0 };
-    let pal_n = if ct == 3 && bd == 8 { 37 + rng.below(200) as usize } else { pal_n };
+    let pal_n = if ct == 3 && bd == 8 {
+        37 + rng.below(200) as usize
+    } else {
+        pal_n
+    };
     let pix = synth_pixels(w, h, ct, bd, kind, &mut rng, pal_n);
     let plte_ops = if ct == 3 {
         vec![plte_op(&synth_palette(pal_n, &mut rng))]
@@ -373,7 +407,15 @@ pub fn synth(w: u32, h: u32, ct: i32, bd: i32, kind: usize, seed: u64) -> Src {
         vec![]
     };
     Src {
-        name: format!("syn-{}x{}-ct{}bd{}-{}-{:x}", w, h, ct, bd, KINDS[kind], seed & 0xffff),
+        name: format!(
+            "syn-{}x{}-ct{}bd{}-{}-{:x}",
+            w,
+            h,
+            ct,
+            bd,
+            KINDS[kind],
+            seed & 0xffff
+        ),
         w,
         h,
         ct,
@@ -391,7 +433,14 @@ pub fn synth_sources(sizes: &[(u32, u32)], kinds: &[usize], seed: u64) -> Vec<Sr
     for (k, &(ct, bd)) in VALID_COMBOS.iter().enumerate() {
         for (j, &(w, h)) in sizes.iter().enumerate() {
             for &kind in kinds {
-                v.push(synth(w, h, ct, bd, kind, seed + (k * 131 + j * 17 + kind) as u64));
+                v.push(synth(
+                    w,
+                    h,
+                    ct,
+                    bd,
+                    kind,
+                    seed + (k * 131 + j * 17 + kind) as u64,
+                ));
             }
         }
     }
@@ -413,7 +462,11 @@ pub struct Stats {
 
 /// C vs Rust for one write case: trace and bytes must be identical.
 pub fn compare_write_stats(c: &WriteCase, st: &Stats) -> Result<(), String> {
-    let v = oracle_variant();
+    compare_write_with(oracle_variant(), c, st)
+}
+
+/// Like [`compare_write_stats`] against an explicit oracle variant (e.g. the SIMD builds).
+pub fn compare_write_with(v: Variant, c: &WriteCase, st: &Stats) -> Result<(), String> {
     let cr = write_session(v, c);
     let rr = exec::write_session(c);
     if cr.trace.contains("\nDONE\n") {
@@ -440,7 +493,12 @@ pub fn compare_write_stats(c: &WriteCase, st: &Stats) -> Result<(), String> {
         let mut p = 8usize;
         let mut chunk = String::from("?");
         while p + 8 <= cr.bytes.len() {
-            let len = u32::from_be_bytes([cr.bytes[p], cr.bytes[p + 1], cr.bytes[p + 2], cr.bytes[p + 3]]) as usize;
+            let len = u32::from_be_bytes([
+                cr.bytes[p],
+                cr.bytes[p + 1],
+                cr.bytes[p + 2],
+                cr.bytes[p + 3],
+            ]) as usize;
             if at < p + 12 + len {
                 chunk = format!(
                     "{} (starts at {p}, length {len})",
@@ -468,9 +526,13 @@ pub fn compare_write_stats(c: &WriteCase, st: &Stats) -> Result<(), String> {
 /// Runs all cases; asserts no mismatch and that at least `min_done_pct` percent of the cases ran to `DONE` in C
 /// (so the tests cannot silently degrade to comparing error paths only).
 pub fn run_write(what: &str, cases: NamedW, min_done_pct: usize) {
+    run_write_with(what, cases, min_done_pct, oracle_variant());
+}
+
+pub fn run_write_with(what: &str, cases: NamedW, min_done_pct: usize, v: Variant) {
     let total = cases.len();
     let st = Stats::default();
-    let fails = crate::cases::run_parallel(&cases, |c| compare_write_stats(c, &st));
+    let fails = crate::cases::run_parallel(&cases, |c| compare_write_with(v, c, &st));
     let (d, a) = (
         st.done.load(Ordering::Relaxed),
         st.abort.load(Ordering::Relaxed),

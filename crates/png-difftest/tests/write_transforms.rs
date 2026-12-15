@@ -37,8 +37,9 @@ fn raw_case(ct: i32, bd: i32, w: u32, h: u32, seed: u64) -> WriteCase {
     };
     if ct == 3 {
         let n = 1usize << bd.min(8);
-        c.info_ops
-            .push(plte_op(&(0..n * 3).map(|k| (k * 5 + 1) as u8).collect::<Vec<u8>>()));
+        c.info_ops.push(plte_op(
+            &(0..n * 3).map(|k| (k * 5 + 1) as u8).collect::<Vec<u8>>(),
+        ));
     }
     c
 }
@@ -66,36 +67,97 @@ fn transforms() -> Vec<(String, Vec<Op>)> {
     add("bgr", vec![op(OP_BGR)]);
     add("swap_alpha", vec![op(OP_SWAP_ALPHA)]);
     add("invert_alpha", vec![op(OP_INVERT_ALPHA)]);
-    add("invert_alpha+swap_alpha", vec![op(OP_INVERT_ALPHA), op(OP_SWAP_ALPHA)]);
+    add(
+        "invert_alpha+swap_alpha",
+        vec![op(OP_INVERT_ALPHA), op(OP_SWAP_ALPHA)],
+    );
     for val in [0i64, 0xab, 0xffff, 0x1_0000, -1] {
         for loc in [0i64, 1, 2, -1] {
-            add(&format!("filler{val}@{loc}"), vec![op(OP_FILLER).ints(&[val, loc])]);
+            add(
+                &format!("filler{val}@{loc}"),
+                vec![op(OP_FILLER).ints(&[val, loc])],
+            );
         }
     }
     for val in [0i64, 0x7f7f] {
         for loc in [0i64, 1] {
-            add(&format!("add_alpha{val}@{loc}"), vec![op(OP_ADD_ALPHA).ints(&[val, loc])]);
+            add(
+                &format!("add_alpha{val}@{loc}"),
+                vec![op(OP_ADD_ALPHA).ints(&[val, loc])],
+            );
         }
     }
     add("shift-1", vec![op(OP_SHIFT).ints(&[1, 1, 1, 1, 1])]);
     add("shift-3", vec![op(OP_SHIFT).ints(&[3, 3, 3, 3, 3])]);
     add("shift-5-4-3-2-1", vec![op(OP_SHIFT).ints(&[5, 4, 3, 2, 1])]);
     add("shift-0", vec![op(OP_SHIFT).ints(&[0, 0, 0, 0, 0])]);
-    add("shift-big", vec![op(OP_SHIFT).ints(&[200, 200, 200, 200, 200])]);
+    add(
+        "shift-big",
+        vec![op(OP_SHIFT).ints(&[200, 200, 200, 200, 200])],
+    );
     add("shift-sbit", vec![op(OP_SHIFT).ints(&[0, 0, 0, 0, 0, 1])]);
     add("user-log", vec![op(OP_USER_TRANSFORM).ints(&[0, 0, 0, 0])]);
-    add("user-xor-5a", vec![op(OP_USER_TRANSFORM).ints(&[1, 0x5a, 0, 0])]);
-    add("user-xor-info", vec![op(OP_USER_TRANSFORM).ints(&[1, 0xff, 16, 4])]);
-    add("user-info-8-3", vec![op(OP_USER_TRANSFORM).ints(&[0, 0, 8, 3])]);
+    add(
+        "user-xor-5a",
+        vec![op(OP_USER_TRANSFORM).ints(&[1, 0x5a, 0, 0])],
+    );
+    add(
+        "user-xor-info",
+        vec![op(OP_USER_TRANSFORM).ints(&[1, 0xff, 16, 4])],
+    );
+    add(
+        "user-info-8-3",
+        vec![op(OP_USER_TRANSFORM).ints(&[0, 0, 8, 3])],
+    );
     add("status", vec![op(OP_STATUS_FN)]);
-    add("status+user", vec![op(OP_STATUS_FN), op(OP_USER_TRANSFORM).ints(&[1, 0x0f, 0, 0])]);
-    add("bgr+swap_alpha+invert_alpha", vec![op(OP_BGR), op(OP_SWAP_ALPHA), op(OP_INVERT_ALPHA)]);
-    add("filler+bgr", vec![op(OP_FILLER).ints(&[0x55, 1]), op(OP_BGR)]);
-    add("filler+swap", vec![op(OP_FILLER).ints(&[0x1234, 0]), op(OP_SWAP)]);
+    add(
+        "status+user",
+        vec![
+            op(OP_STATUS_FN),
+            op(OP_USER_TRANSFORM).ints(&[1, 0x0f, 0, 0]),
+        ],
+    );
+    add(
+        "bgr+swap_alpha+invert_alpha",
+        vec![op(OP_BGR), op(OP_SWAP_ALPHA), op(OP_INVERT_ALPHA)],
+    );
+    add(
+        "filler+bgr",
+        vec![op(OP_FILLER).ints(&[0x55, 1]), op(OP_BGR)],
+    );
+    add(
+        "filler+swap",
+        vec![op(OP_FILLER).ints(&[0x1234, 0]), op(OP_SWAP)],
+    );
     add("pack+invert_mono", vec![op(OP_PACKING), op(OP_INVERT_MONO)]);
-    add("pack+shift", vec![op(OP_PACKING), op(OP_SHIFT).ints(&[1, 1, 1, 1, 1])]);
-    add("shift+invert_mono+swap", vec![op(OP_SHIFT).ints(&[2, 2, 2, 2, 2]), op(OP_INVERT_MONO), op(OP_SWAP)]);
-    add("everything", vec![op(OP_PACKING), op(OP_PACKSWAP), op(OP_SWAP), op(OP_BGR), op(OP_INVERT_MONO), op(OP_INVERT_ALPHA), op(OP_SWAP_ALPHA), op(OP_SHIFT).ints(&[1, 1, 1, 1, 1]), op(OP_FILLER).ints(&[7, 1]), op(OP_STATUS_FN), op(OP_USER_TRANSFORM).ints(&[1, 3, 0, 0])]);
+    add(
+        "pack+shift",
+        vec![op(OP_PACKING), op(OP_SHIFT).ints(&[1, 1, 1, 1, 1])],
+    );
+    add(
+        "shift+invert_mono+swap",
+        vec![
+            op(OP_SHIFT).ints(&[2, 2, 2, 2, 2]),
+            op(OP_INVERT_MONO),
+            op(OP_SWAP),
+        ],
+    );
+    add(
+        "everything",
+        vec![
+            op(OP_PACKING),
+            op(OP_PACKSWAP),
+            op(OP_SWAP),
+            op(OP_BGR),
+            op(OP_INVERT_MONO),
+            op(OP_INVERT_ALPHA),
+            op(OP_SWAP_ALPHA),
+            op(OP_SHIFT).ints(&[1, 1, 1, 1, 1]),
+            op(OP_FILLER).ints(&[7, 1]),
+            op(OP_STATUS_FN),
+            op(OP_USER_TRANSFORM).ints(&[1, 3, 0, 0]),
+        ],
+    );
     v
 }
 
@@ -137,7 +199,13 @@ fn write_transforms_random_combos() {
     let tr = transforms();
     for n in 0..1500usize {
         let (ct, bd) = VALID_COMBOS[rng.below(15) as usize];
-        let mut c = raw_case(ct, bd, 1 + rng.below(20) as u32, 1 + rng.below(12) as u32, rng.next());
+        let mut c = raw_case(
+            ct,
+            bd,
+            1 + rng.below(20) as u32,
+            1 + rng.below(12) as u32,
+            rng.next(),
+        );
         let mut names = vec![];
         let cnt = 1 + rng.below(4);
         for _ in 0..cnt {
@@ -185,7 +253,12 @@ fn write_png_transform_masks() {
         masks.extend(flags);
         masks.push(flags.iter().fold(0, |a, b| a | b));
         for _ in 0..24 {
-            masks.push(flags.iter().filter(|_| rng.below(3) == 0).fold(0, |a, b| a | b));
+            masks.push(
+                flags
+                    .iter()
+                    .filter(|_| rng.below(3) == 0)
+                    .fold(0, |a, b| a | b),
+            );
         }
         for m in masks {
             for il in [0, 1] {
@@ -194,7 +267,8 @@ fn write_png_transform_masks() {
                 c.mode = WM_PNG;
                 c.arg = m as i64;
                 if rng.below(2) == 0 {
-                    c.info_ops.push(op(OP_SBIT).ints(&[(bd / 2).max(1) as i64; 5]));
+                    c.info_ops
+                        .push(op(OP_SBIT).ints(&[(bd / 2).max(1) as i64; 5]));
                 }
                 cases.push((format!("write_png ct{ct}bd{bd} il{il} t={m:x}"), c));
             }
@@ -232,7 +306,10 @@ fn write_flush_and_status() {
                     if rng.below(2) == 0 {
                         c.after_ops.push(op(OP_STATUS_FN));
                     }
-                    cases.push((format!("set_flush{flush} ct{ct}bd{bd} il{il} after={after}"), c));
+                    cases.push((
+                        format!("set_flush{flush} ct{ct}bd{bd} il{il} after={after}"),
+                        c,
+                    ));
                 }
             }
         }
@@ -258,7 +335,12 @@ fn write_flush_and_status() {
         let mut c = s.case();
         c.png_ops.push(op(OP_WRITE_FLUSH));
         cases.push((format!("write_flush-before-info ct{ct}bd{bd}"), c));
-        for flags in [WF_NO_END, WF_END_NULL, WF_INFO_AS_END, WF_NO_END | WF_END_NULL] {
+        for flags in [
+            WF_NO_END,
+            WF_END_NULL,
+            WF_INFO_AS_END,
+            WF_NO_END | WF_END_NULL,
+        ] {
             let mut c = s.case();
             c.flags = flags;
             c.after_ops.push(op(OP_STATUS_FN));
@@ -282,7 +364,9 @@ fn write_chunk_api() {
         ("mid", (0..3000u32).map(|k| k as u8).collect()),
         ("big", big),
     ];
-    let names: [&[u8]; 8] = [b"teSt", b"TEST", b"tEXt", b"IDAT", b"IEND", b"abc", b"abcde", b"1234"];
+    let names: [&[u8]; 8] = [
+        b"teSt", b"TEST", b"tEXt", b"IDAT", b"IEND", b"abc", b"abcde", b"1234",
+    ];
     let s = synth(11, 7, 2, 8, 1, 0xd000);
     for (dn, data) in &datas {
         for name in names {
@@ -299,13 +383,22 @@ fn write_chunk_api() {
                     }),
                     _ => c.end_ops.push(o),
                 }
-                cases.push((format!("write_chunk {} {dn} phase{phase}", String::from_utf8_lossy(name)), c));
+                cases.push((
+                    format!(
+                        "write_chunk {} {dn} phase{phase}",
+                        String::from_utf8_lossy(name)
+                    ),
+                    c,
+                ));
             }
         }
         for piece in [1i64, 2, 7, 100, 4096, 100_000, 0, -1] {
             for phase in 0..3 {
                 let mut c = s.case();
-                let o = op(OP_WRITE_CHUNK_PIECES).ints(&[piece]).blob(b"piEc".to_vec()).blob(data.clone());
+                let o = op(OP_WRITE_CHUNK_PIECES)
+                    .ints(&[piece])
+                    .blob(b"piEc".to_vec())
+                    .blob(data.clone());
                 match phase {
                     0 => c.after_ops.push(o),
                     1 => c.end_ops.push(o),
@@ -320,7 +413,11 @@ fn write_chunk_api() {
         let mut c = s.case();
         for j in 0..(1 + rng.below(5)) {
             let (_, d) = &datas[rng.below(4) as usize];
-            c.after_ops.push(op(OP_WRITE_CHUNK).blob(format!("zz{}{}", (b'a' + (k % 26) as u8) as char, j).into_bytes()).blob(d.clone()));
+            c.after_ops.push(
+                op(OP_WRITE_CHUNK)
+                    .blob(format!("zz{}{}", (b'a' + (k % 26) as u8) as char, j).into_bytes())
+                    .blob(d.clone()),
+            );
         }
         if rng.below(2) == 0 {
             c.png_ops.push(bufsize(1 + rng.below(40) as i64));
@@ -357,7 +454,15 @@ fn write_struct_options() {
             c.after_ops.push(op(OP_SIG_BYTES).ints(&[sig]));
             cases.push((format!("sig_bytes-late {sig} {sn}"), c));
         }
-        for (wl, hl) in [(0i64, 0i64), (1, 1), (8, 5), (9, 6), (10, 100), (100, 5), (4294967295, 4294967295)] {
+        for (wl, hl) in [
+            (0i64, 0i64),
+            (1, 1),
+            (8, 5),
+            (9, 6),
+            (10, 100),
+            (100, 5),
+            (4294967295, 4294967295),
+        ] {
             let mut c = src.case();
             c.png_ops.push(op(OP_USER_LIMITS).ints(&[wl, hl]));
             cases.push((format!("user_limits {wl}x{hl} {sn}"), c));
@@ -395,10 +500,24 @@ fn write_struct_options() {
     // text compression parameter calls after png_write_info / during the image
     for _ in 0..200 {
         let mut c = s.case();
-        c.png_ops.push(op(OP_TEXT_COMPRESSION_LEVEL).ints(&[rng.below(10) as i64]));
-        c.png_ops.push(op(OP_TEXT_COMPRESSION_STRATEGY).ints(&[rng.below(5) as i64]));
-        c.info_ops.push(text_op(1, "k", "some text to compress for the chunk", "", ""));
-        c.end_ops.push(text_op(1, "k2", &"more text to compress for the chunk".repeat(10), "", ""));
+        c.png_ops
+            .push(op(OP_TEXT_COMPRESSION_LEVEL).ints(&[rng.below(10) as i64]));
+        c.png_ops
+            .push(op(OP_TEXT_COMPRESSION_STRATEGY).ints(&[rng.below(5) as i64]));
+        c.info_ops.push(text_op(
+            1,
+            "k",
+            "some text to compress for the chunk",
+            "",
+            "",
+        ));
+        c.end_ops.push(text_op(
+            1,
+            "k2",
+            &"more text to compress for the chunk".repeat(10),
+            "",
+            "",
+        ));
         cases.push((format!("textopts{}", cases.len()), c));
     }
     run_write("write_struct_options", cases, 60);
@@ -425,7 +544,13 @@ fn write_transforms_valid_combos() {
             })
             .collect();
         for n in 0..150usize {
-            let mut c = raw_case(ct, bd, 1 + rng.below(24) as u32, 1 + rng.below(13) as u32, rng.next());
+            let mut c = raw_case(
+                ct,
+                bd,
+                1 + rng.below(24) as u32,
+                1 + rng.below(13) as u32,
+                rng.next(),
+            );
             let mut names = vec![];
             for _ in 0..(2 + rng.below(4)) {
                 let (tn, ops) = ok[rng.below(ok.len() as u64) as usize];
