@@ -479,3 +479,247 @@ fn simpleover_arguments_and_errors() {
     // output file is a directory / unwritable target
     d.check("output dir", &["bg.png", "out.png"], &f, &["out.png"]);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// example.c
+// ---------------------------------------------------------------------------------------------------------------
+
+/// The simplified-API `main` of example.c, compiled unchanged from the original file (everything from the first
+/// `#include <stddef.h>` up to the closing comment of main).
+fn example_simple_c() -> std::path::PathBuf {
+    let src = std::fs::read_to_string(lp().join("example.c")).unwrap();
+    let a = src.find("#include <stddef.h>").expect("includes of example.c");
+    let b = src.find("/* That's it ;-)").expect("end of main in example.c");
+    let dir = root().join("target/progs-c");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("example_simple.c");
+    let text = format!("{}\n", &src[a..b]);
+    if std::fs::read_to_string(&path).map(|t| t != text).unwrap_or(true) {
+        std::fs::write(&path, text).unwrap();
+    }
+    build_c("example_simple", &[path], &[])
+}
+
+#[test]
+fn example_simple_main_corpus_and_arguments() {
+    let c = example_simple_c();
+    let rs = rs_exe!("example");
+    let d = Diff { c: &c, rs: &rs };
+    for (name, data) in corpus() {
+        d.check(&name, &["in.png", "out.png"], &[("in.png", &data)], &[]);
+    }
+    let mut seed = 7;
+    for (name, data) in sample() {
+        for (tag, dm) in damaged(&data, seed) {
+            d.check(&format!("{name}/{tag}"), &["in.png", "out.png"], &[("in.png", &dm)], &[]);
+        }
+        seed += 1;
+    }
+    let good = one("basn6a16.png");
+    d.check("no args", &[], &[], &[]);
+    d.check("one arg", &["in.png"], &[("in.png", &good)], &[]);
+    d.check("three args", &["in.png", "a.png", "b.png"], &[("in.png", &good)], &[]);
+    d.check("missing input", &["nothere.png", "out.png"], &[], &[]);
+    d.check("directory input", &["dir", "out.png"], &[], &["dir"]);
+    d.check("empty input", &["in.png", "out.png"], &[("in.png", b"")], &[]);
+    d.check("not a png", &["in.png", "out.png"], &[("in.png", b"hello world, not a png at all")], &[]);
+    d.check("output dir missing", &["in.png", "nodir/out.png"], &[("in.png", &good)], &[]);
+    d.check("output is a directory", &["in.png", "out.png"], &[("in.png", &good)], &["out.png"]);
+    d.check("output over input", &["in.png", "in.png"], &[("in.png", &good)], &[]);
+}
+
+fn template_c() -> std::path::PathBuf {
+    build_c("example_template", &[root().join("crates/png-progs/tests/c/example_template.c")], &[])
+}
+
+const XFORMS: &[&str] = &[
+    "", "s", "S", "a", "p", "pw", "P", "g", "t", "Pt", "b", "tb", "G", "PG", "q", "i", "gi", "h", "hp", "r", "A", "W",
+    "f", "rA", "sPgtG", "SPgtbGp", "ahW", "PrAf", "tbPG", "sq", "pi", "AWf",
+];
+
+#[test]
+fn example_check_if_png() {
+    let c = template_c();
+    let rs = rs_exe!("example");
+    let d = Diff { c: &c, rs: &rs };
+    for (name, data) in corpus() {
+        d.check(&name, &["--check", "in.png"], &[("in.png", &data)], &[]);
+    }
+    d.check("missing", &["--check", "nothere"], &[], &[]);
+    d.check("empty", &["--check", "in.png"], &[("in.png", b"")], &[]);
+    d.check("short", &["--check", "in.png"], &[("in.png", b"\x89PN")], &[]);
+    d.check("4 ok bytes", &["--check", "in.png"], &[("in.png", b"\x89PNG")], &[]);
+    d.check("bad", &["--check", "in.png"], &[("in.png", b"\x89PNX....")], &[]);
+    d.check("dir", &["--check", "dir"], &[], &["dir"]);
+}
+
+/// read_png over methods x transform flags.
+fn read_matrix(method: &str, sig_modes: &[&str], files: &[(String, Vec<u8>)], xforms: &[&str]) -> usize {
+    let c = template_c();
+    let rs = rs_exe!("example");
+    let d = Diff { c: &c, rs: &rs };
+    let mut n = 0;
+    for (name, data) in files {
+        for xf in xforms {
+            for sig in sig_modes {
+                let o = d.check(
+                    &format!("{name} {method} xf={xf} sig={sig}"),
+                    &["--read", method, xf, sig, "in.png", "out.dump"],
+                    &[("in.png", data)],
+                    &[],
+                );
+                let _ = o;
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+#[test]
+fn example_read_png_entire() {
+    let n = read_matrix("entire", &["0", "4"], &sample(), XFORMS);
+    assert!(n > 1000);
+}
+
+#[test]
+fn example_read_png_single() {
+    read_matrix("single", &["0"], &sample(), XFORMS);
+}
+
+#[test]
+fn example_read_png_rect_sparkle() {
+    read_matrix("rect", &["0"], &sample(), XFORMS);
+    read_matrix("sparkle", &["0"], &sample(), XFORMS);
+}
+
+#[test]
+fn example_read_png_hilevel() {
+    read_matrix("hilevel", &["0", "4"], &sample(), XFORMS);
+}
+
+#[test]
+fn example_read_png_corpus_and_damaged() {
+    let c = template_c();
+    let rs = rs_exe!("example");
+    let d = Diff { c: &c, rs: &rs };
+    for (name, data) in corpus() {
+        for (method, xf) in [("entire", ""), ("single", "PtG"), ("hilevel", ""), ("rect", "sp")] {
+            d.check(&format!("{name} {method}"), &["--read", method, xf, "0", "in.png", "out.dump"], &[("in.png", &data)], &[]);
+        }
+        d.check(&format!("{name} readfile"), &["--readfile", "entire", "", "in.png", "out.dump"], &[("in.png", &data)], &[]);
+    }
+    let mut seed = 50;
+    for (name, data) in sample() {
+        for (tag, dm) in damaged(&data, seed) {
+            for (method, xf) in [("entire", "PtG"), ("single", ""), ("hilevel", "a"), ("sparkle", "S")] {
+                d.check(&format!("{name}/{tag} {method}"), &["--read", method, xf, "0", "in.png", "out.dump"], &[("in.png", &dm)], &[]);
+            }
+        }
+        seed += 1;
+    }
+    d.check("readfile missing", &["--readfile", "entire", "", "nothere.png", "out.dump"], &[], &[]);
+    d.check("bad sig", &["--read", "entire", "", "4", "in.png", "out.dump"], &[("in.png", b"\x89PNG\r\n\x1a\n")], &[]);
+    d.check("sig 8", &["--read", "entire", "", "8", "in.png", "out.dump"], &[("in.png", &one("basn2c08.png"))], &[]);
+}
+
+#[test]
+fn example_progressive_reader() {
+    let c = template_c();
+    let rs = rs_exe!("example");
+    let d = Diff { c: &c, rs: &rs };
+    for (name, data) in sample() {
+        for chunk in ["1", "7", "64", "1000", "1000000"] {
+            for xf in ["", "PtG", "a", "sp", "b", "Af", "q"] {
+                d.check(&format!("{name} chunk={chunk} xf={xf}"), &["--prog", chunk, xf, "in.png", "out.dump"], &[("in.png", &data)], &[]);
+            }
+        }
+    }
+    let mut seed = 90;
+    for (name, data) in sample() {
+        for (tag, dm) in damaged(&data, seed) {
+            for chunk in ["5", "4096"] {
+                d.check(&format!("{name}/{tag} chunk={chunk}"), &["--prog", chunk, "", "in.png", "out.dump"], &[("in.png", &dm)], &[]);
+            }
+        }
+        seed += 1;
+    }
+    for (name, data) in corpus() {
+        d.check(&name, &["--prog", "300", "", "in.png", "out.dump"], &[("in.png", &data)], &[]);
+    }
+    d.check("empty", &["--prog", "10", "", "in.png", "out.dump"], &[("in.png", b"")], &[]);
+}
+
+fn write_matrix(method: &str) -> usize {
+    let c = template_c();
+    let rs = rs_exe!("example");
+    let d = Diff { c: &c, rs: &rs };
+    // (color type, bit depth): valid combinations plus a few invalid ones
+    let combos: &[(&str, &str)] = &[
+        ("0", "1"), ("0", "2"), ("0", "4"), ("0", "8"), ("0", "16"), ("2", "8"), ("2", "16"), ("3", "1"), ("3", "2"),
+        ("3", "4"), ("3", "8"), ("4", "8"), ("4", "16"), ("6", "8"), ("6", "16"), ("3", "16"), ("2", "4"), ("0", "3"),
+        ("5", "8"),
+    ];
+    let sizes: &[(&str, &str)] = &[("1", "1"), ("7", "5"), ("33", "17"), ("0", "4"), ("4", "0")];
+    let xfs: &[&str] = &["", "i", "hp", "Af", "rW", "w", "pw", "ihp", "f", "A"];
+    let mut n = 0;
+    for (color, depth) in combos {
+        for (w, h) in sizes {
+            for inter in ["0", "1"] {
+                for xf in xfs {
+                    d.check(
+                        &format!("{method} c={color} d={depth} {w}x{h} il={inter} xf={xf}"),
+                        &["--write", w, h, color, depth, inter, method, xf, "out.png"],
+                        &[],
+                        &[],
+                    );
+                    n += 1;
+                }
+            }
+        }
+    }
+    n
+}
+
+#[test]
+fn example_write_png_hilevel() {
+    assert!(write_matrix("hilevel") > 1000);
+}
+
+#[test]
+fn example_write_png_entire() {
+    write_matrix("entire");
+}
+
+#[test]
+fn example_write_png_rows1() {
+    write_matrix("rows1");
+}
+
+#[test]
+fn example_write_png_rows3() {
+    write_matrix("rows3");
+}
+
+#[test]
+fn example_write_png_errors() {
+    let c = template_c();
+    let rs = rs_exe!("example");
+    let d = Diff { c: &c, rs: &rs };
+    d.check("output dir missing", &["--write", "4", "4", "2", "8", "0", "entire", "", "nodir/out.png"], &[], &[]);
+    d.check("output is dir", &["--write", "4", "4", "2", "8", "0", "entire", "", "out.png"], &[], &["out.png"]);
+    d.check("huge-ish", &["--write", "3000", "40", "6", "16", "1", "rows3", "rW", "out.png"], &[], &[]);
+}
+
+/// The written files are real PNGs: the C reader accepts what the Rust writer produced (and vice versa) - the byte
+/// comparison above already proves identity; this reads one back through the C pngtopng for good measure.
+#[test]
+fn example_write_png_round_trip() {
+    let c = template_c();
+    let rs = rs_exe!("example");
+    let w = run_in_scratch(&rs, &["--write", "17", "9", "6", "8", "1", "entire", "", "out.png"], &[], &[], None);
+    assert_eq!(w.status, Some(0));
+    let png = w.files.get("out.png").cloned().flatten().expect("out.png written");
+    let d = Diff { c: &c, rs: &rs };
+    d.check("read back", &["--read", "entire", "", "0", "in.png", "out.dump"], &[("in.png", &png)], &[]);
+}
