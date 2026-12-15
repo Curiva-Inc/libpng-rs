@@ -108,7 +108,9 @@ impl ReadPpm {
     pub fn get_image(&mut self, _display_exponent: f64) -> Option<(Vec<u8>, i32, u64)> {
         let rowbytes = self.channels as u64 * self.width;
         let channels = self.channels;
-        if rowbytes == 0 || self.height > u64::MAX / rowbytes {
+        // C: `height > (size_t)(-1)/rowbytes`, which gcc turns into a multiplication-overflow test (no division by
+        // zero when rowbytes == 0)
+        if rowbytes.checked_mul(self.height).is_none() {
             // (PROGNAME is supplied by the including main program in the C)
             eprint(&format!("{}:  image_data buffer would be too large\n", self.progname));
             return None;

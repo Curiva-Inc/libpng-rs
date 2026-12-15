@@ -105,7 +105,7 @@ impl MainProgCallbacks for Cb {
 }
 
 /// `driver_b`: `readpng2 <chunk_size> <file>`: feeds the file to the progressive reader in chunks.
-pub fn run_progressive(args: &[Vec<u8>]) -> i32 {
+pub fn run_progressive(args: &[Vec<u8>], intended: bool) -> i32 {
     if args.len() < 3 {
         return 99;
     }
@@ -121,7 +121,7 @@ pub fn run_progressive(args: &[Vec<u8>]) -> i32 {
     let done = Rc::new(RefCell::new(false));
     let main = Rc::new(RefCell::new(MainProg { display_exponent: 2.2, need_bgcolor: true, ..Default::default() }));
     let cb: Rc<RefCell<dyn MainProgCallbacks>> = Rc::new(RefCell::new(Cb { done: done.clone() }));
-    let (mut rp, rc) = Readpng2::init(main.clone(), cb);
+    let (mut rp, rc) = if intended { Readpng2::init_intended(main.clone(), cb) } else { Readpng2::init(main.clone(), cb) };
     stdout_str(&format!("init rc={rc}\n"));
     if rc != 0 {
         return rc;
@@ -174,7 +174,8 @@ pub fn run() -> ! {
     let code = match mode.as_slice() {
         b"readpng" => run_basic(false, &rest),
         b"readppm" => run_basic(true, &rest),
-        b"readpng2" => run_progressive(&rest),
+        b"readpng2" => run_progressive(&rest, false),
+        b"readpng2-intended" => run_progressive(&rest, true),
         _ => 97,
     };
     cutil::exit(code)

@@ -39,11 +39,18 @@ fn c_readppm() -> PathBuf {
     )
 }
 
-fn c_readpng2() -> PathBuf {
+/// `intended`: `png_set_keep_unknown_chunks (png_ptr, -1 /* PNG_HANDLE_CHUNK_NEVER */, ...)` repaired to pass 1
+/// (as shipped the call raises "invalid keep" and `readpng2_init` always fails).
+fn c_readpng2(intended: bool) -> PathBuf {
+    let s = if intended {
+        src_patched("readpng2.c", vec![("png_set_keep_unknown_chunks(png_ptr, -1 /* PNG_HANDLE_CHUNK_NEVER */,", "png_set_keep_unknown_chunks(png_ptr, 1 /* PNG_HANDLE_CHUNK_NEVER */,")])
+    } else {
+        src("readpng2.c")
+    };
     build_c(
-        "gb_readpng2",
+        if intended { "gb_readpng2i" } else { "gb_readpng2" },
         "contrib/gregbook",
-        &[src("readpng2.c")],
+        &[s],
         &[],
         &[tests_dir().join("gregbook_driver_b.c")],
         &[],
@@ -108,14 +115,24 @@ fn readpng_corpus() {
 }
 
 #[test]
-fn readpng2_corpus() {
-    let c = c_readpng2();
+fn readpng2_corpus_as_shipped() {
+    readpng2_corpus_impl(false);
+}
+
+#[test]
+fn readpng2_corpus_intended() {
+    readpng2_corpus_impl(true);
+}
+
+fn readpng2_corpus_impl(intended: bool) {
+    let c = c_readpng2(intended);
+    let mode = if intended { "readpng2-intended" } else { "readpng2" };
     let mut fails = vec![];
     let (mut ok, mut bad) = (0, 0);
     for p in corpus() {
         let name = p.strip_prefix(oracle_libpng()).unwrap().display().to_string();
         for chunk in ["1", "7", "100", "4096", "1048576"] {
-            let (rc, rr) = pair("readpng2", &c, "readpng2", chunk, &p);
+            let (rc, rr) = pair(&format!("readpng2-{intended}"), &c, mode, chunk, &p);
             if rc.code == Some(0) && String::from_utf8_lossy(&rc.stdout).contains("done=1") {
                 ok += 1;
             } else {
@@ -126,8 +143,12 @@ fn readpng2_corpus() {
             }
         }
     }
-    println!("readpng2: {ok} decoded to the end, {bad} rejected/failed");
-    assert!(ok > 400 && bad > 30);
+    println!("readpng2 (intended={intended}): {ok} decoded to the end, {bad} rejected/failed");
+    if intended {
+        assert!(ok > 400 && bad > 30);
+    } else {
+        assert!(ok == 0, "the shipped readpng2_init is expected to fail for every input");
+    }
     report(&fails);
 }
 

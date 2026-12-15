@@ -58,8 +58,26 @@ pub fn readpng2_check_sig(sig: &[u8]) -> bool {
 
 impl Readpng2 {
     /// `readpng2_init`: returns the state and rc (0 for success, 2 for libpng problem, 4 for out of memory).
+    ///
+    /// NOTE: as shipped, readpng2.c calls `png_set_keep_unknown_chunks (png_ptr, -1 /* PNG_HANDLE_CHUNK_NEVER */,
+    /// NULL, -1)`: `-1` is not a valid `keep` value (`PNG_HANDLE_CHUNK_NEVER` is 1), libpng raises the application
+    /// error "png_set_keep_unknown_chunks: invalid keep" and this function therefore *always* returns 2 (exactly like
+    /// the C). [`Readpng2::init_intended`] passes the intended value so that the decoder itself can be exercised.
     // C: readpng2.c:readpng2_init
     pub fn init(main: Rc<RefCell<MainProg>>, cb: Rc<RefCell<dyn MainProgCallbacks>>) -> (Readpng2, i32) {
+        Readpng2::init_with_keep(main, cb, -1)
+    }
+
+    /// [`Readpng2::init`] with the evidently intended `PNG_HANDLE_CHUNK_NEVER` (1) instead of `-1`.
+    pub fn init_intended(main: Rc<RefCell<MainProg>>, cb: Rc<RefCell<dyn MainProgCallbacks>>) -> (Readpng2, i32) {
+        Readpng2::init_with_keep(main, cb, PNG_HANDLE_CHUNK_NEVER)
+    }
+
+    fn init_with_keep(
+        main: Rc<RefCell<MainProg>>,
+        cb: Rc<RefCell<dyn MainProgCallbacks>>,
+        never_keep: i32,
+    ) -> (Readpng2, i32) {
         let mut this = Readpng2 { png_ptr: None, info_ptr: None, main: main.clone() };
 
         let error_fn: ErrorFn = Box::new(|_png, msg| {
@@ -88,7 +106,7 @@ impl Readpng2 {
             115, 82, 71, 66, 0, // sRGB
         ];
         let r = (|| -> Result<()> {
-            png.set_keep_unknown_chunks(-1, None, -1)?; // PNG_HANDLE_CHUNK_NEVER ... (the C passes -1 == "all")
+            png.set_keep_unknown_chunks(never_keep, None, -1)?;
             png.set_keep_unknown_chunks(0, Some(&chunks_to_process), (chunks_to_process.len() / 5) as i32)?;
             Ok(())
         })();
