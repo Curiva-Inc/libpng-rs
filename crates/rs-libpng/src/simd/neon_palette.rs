@@ -6,7 +6,9 @@ use crate::types::*;
 use core::arch::aarch64::*;
 
 fn pal(png: &Png, i: usize) -> [u8; 3] {
-    png.palette.get(i).map_or([0, 0, 0], |c| [c.red, c.green, c.blue])
+    png.palette
+        .get(i)
+        .map_or([0, 0, 0], |c| [c.red, c.green, c.blue])
 }
 
 /// C: palette_neon_intrinsics.c:png_riffle_palette_neon
@@ -22,7 +24,12 @@ pub fn png_riffle_palette_neon(png: &mut Png) {
     // Initially black, opaque.
     // SAFETY: register-only intrinsics.
     let mut w = unsafe {
-        uint8x16x4_t(vdupq_n_u8(0x00), vdupq_n_u8(0x00), vdupq_n_u8(0x00), vdupq_n_u8(0xff))
+        uint8x16x4_t(
+            vdupq_n_u8(0x00),
+            vdupq_n_u8(0x00),
+            vdupq_n_u8(0x00),
+            vdupq_n_u8(0xff),
+        )
     };
 
     // First, riffle the RGB colours into an RGBA8 palette.

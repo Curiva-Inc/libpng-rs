@@ -313,7 +313,11 @@ impl Png {
         r
     }
 
-    fn do_write_transformations_row(&mut self, row_info: &mut RowInfo, row: &mut [u8]) -> Result<()> {
+    fn do_write_transformations_row(
+        &mut self,
+        row_info: &mut RowInfo,
+        row: &mut [u8],
+    ) -> Result<()> {
         if (self.transformations as i32 & PNG_USER_TRANSFORM) != 0 {
             if let Some(mut f) = self.write_user_transform_fn.take() {
                 // User write transform function
@@ -326,7 +330,11 @@ impl Png {
         }
 
         if (self.transformations & PNG_FILLER) != 0 {
-            crate::trans::do_strip_channel(row_info, row, ((self.flags & PNG_FLAG_FILLER_AFTER) == 0) as i32);
+            crate::trans::do_strip_channel(
+                row_info,
+                row,
+                ((self.flags & PNG_FLAG_FILLER_AFTER) == 0) as i32,
+            );
         }
 
         if (self.transformations & PNG_PACKSWAP) != 0 {

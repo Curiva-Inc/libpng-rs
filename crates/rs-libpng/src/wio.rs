@@ -58,12 +58,19 @@ impl Png {
     /// `png_set_write_fn`: `None` selects the default write / flush callbacks (as the C does with
     /// `png_default_write_data` / `png_default_flush`).
     // C: pngwio.c:png_set_write_fn
-    pub fn set_write_fn(&mut self, io_ptr: usize, write_data_fn: Option<WriteFn>, output_flush_fn: Option<FlushFn>) {
+    pub fn set_write_fn(
+        &mut self,
+        io_ptr: usize,
+        write_data_fn: Option<WriteFn>,
+        output_flush_fn: Option<FlushFn>,
+    ) {
         self.io_ptr = io_ptr;
 
         self.write_data_fn = match write_data_fn {
             Some(f) => Some(f),
-            None => Some(Box::new(|png: &mut Png, data: &[u8]| png.default_write_data(data))),
+            None => Some(Box::new(|png: &mut Png, data: &[u8]| {
+                png.default_write_data(data)
+            })),
         };
 
         self.output_flush_fn = match output_flush_fn {
@@ -84,7 +91,9 @@ impl Png {
     pub fn init_io_write(&mut self, writer: Box<dyn std::io::Write>) {
         self.wr.writer = Some(writer);
         if self.write_data_fn.is_none() {
-            self.write_data_fn = Some(Box::new(|png: &mut Png, data: &[u8]| png.default_write_data(data)));
+            self.write_data_fn = Some(Box::new(|png: &mut Png, data: &[u8]| {
+                png.default_write_data(data)
+            }));
         }
         if self.output_flush_fn.is_none() {
             self.output_flush_fn = Some(Box::new(|png: &mut Png| png.default_flush()));

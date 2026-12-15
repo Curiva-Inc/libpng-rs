@@ -27,7 +27,9 @@ pub unsafe extern "C" fn png_error(png_ptr: png_structp, error_message: *const c
     if png_ptr.is_null() {
         null_png_error("libpng error: ", error_message);
     }
-    let val = match run_core(png_ptr, |s| -> rs_libpng::Result<()> { Err(s.png.error(cstr_bytes(error_message))) }) {
+    let val = match run_core(png_ptr, |s| -> rs_libpng::Result<()> {
+        Err(s.png.error(cstr_bytes(error_message)))
+    }) {
         Err(v) => v,
         Ok(()) => 1,
     };
@@ -46,7 +48,9 @@ pub unsafe extern "C" fn png_chunk_error(png_ptr: png_structp, error_message: *c
     if png_ptr.is_null() {
         null_png_error("libpng error: ", error_message);
     }
-    let val = match run_core(png_ptr, |s| -> rs_libpng::Result<()> { Err(s.png.chunk_error(cstr_bytes(error_message))) }) {
+    let val = match run_core(png_ptr, |s| -> rs_libpng::Result<()> {
+        Err(s.png.chunk_error(cstr_bytes(error_message)))
+    }) {
         Err(v) => v,
         Ok(()) => 1,
     };
@@ -89,16 +93,23 @@ pub unsafe extern "C" fn png_benign_error(png_ptr: png_structp, error_message: *
     if png_ptr.is_null() {
         png_error(png_ptr, error_message);
     }
-    api(png_ptr, (), |s| s.png.benign_error(cstr_bytes(error_message)))
+    api(png_ptr, (), |s| {
+        s.png.benign_error(cstr_bytes(error_message))
+    })
 }
 
 // C: pngerror.c:png_chunk_benign_error
 #[no_mangle]
-pub unsafe extern "C" fn png_chunk_benign_error(png_ptr: png_structp, error_message: *const c_char) {
+pub unsafe extern "C" fn png_chunk_benign_error(
+    png_ptr: png_structp,
+    error_message: *const c_char,
+) {
     if png_ptr.is_null() {
         png_error(png_ptr, error_message);
     }
-    api(png_ptr, (), |s| s.png.chunk_benign_error(cstr_bytes(error_message)))
+    api(png_ptr, (), |s| {
+        s.png.chunk_benign_error(cstr_bytes(error_message))
+    })
 }
 
 // C: pngerror.c:png_set_benign_errors
@@ -118,7 +129,11 @@ pub unsafe extern "C" fn png_longjmp(png_ptr: png_structp, val: c_int) -> ! {
 
 // C: pngerror.c:png_set_longjmp_fn
 #[no_mangle]
-pub unsafe extern "C" fn png_set_longjmp_fn(png_ptr: png_structp, longjmp_fn: png_longjmp_ptr, jmp_buf_size: usize) -> *mut c_void {
+pub unsafe extern "C" fn png_set_longjmp_fn(
+    png_ptr: png_structp,
+    longjmp_fn: png_longjmp_ptr,
+    jmp_buf_size: usize,
+) -> *mut c_void {
     if png_ptr.is_null() {
         return std::ptr::null_mut();
     }
@@ -148,7 +163,12 @@ pub unsafe extern "C" fn png_set_longjmp_fn(png_ptr: png_structp, longjmp_fn: pn
 
 // C: pngerror.c:png_set_error_fn
 #[no_mangle]
-pub unsafe extern "C" fn png_set_error_fn(png_ptr: png_structp, error_ptr: *mut c_void, error_fn: png_error_ptr, warning_fn: png_error_ptr) {
+pub unsafe extern "C" fn png_set_error_fn(
+    png_ptr: png_structp,
+    error_ptr: *mut c_void,
+    error_fn: png_error_ptr,
+    warning_fn: png_error_ptr,
+) {
     if png_ptr.is_null() {
         return;
     }

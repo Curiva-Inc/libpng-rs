@@ -286,10 +286,18 @@ pub fn init_filter_functions_sse2(table: &mut FilterTable, bpp: u32) {
     if bpp == 3 {
         set(table, PNG_FILTER_VALUE_SUB, png_read_filter_row_sub3_sse2);
         set(table, PNG_FILTER_VALUE_AVG, png_read_filter_row_avg3_sse2);
-        set(table, PNG_FILTER_VALUE_PAETH, png_read_filter_row_paeth3_sse2);
+        set(
+            table,
+            PNG_FILTER_VALUE_PAETH,
+            png_read_filter_row_paeth3_sse2,
+        );
     } else if bpp == 4 {
         set(table, PNG_FILTER_VALUE_SUB, png_read_filter_row_sub4_sse2);
         set(table, PNG_FILTER_VALUE_AVG, png_read_filter_row_avg4_sse2);
-        set(table, PNG_FILTER_VALUE_PAETH, png_read_filter_row_paeth4_sse2);
+        set(
+            table,
+            PNG_FILTER_VALUE_PAETH,
+            png_read_filter_row_paeth4_sse2,
+        );
     }
 }

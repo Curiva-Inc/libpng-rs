@@ -115,7 +115,13 @@ pub fn png_read_filter_row_avg4_mmi(row_info: &RowInfo, row: &mut [u8], prev: &[
 
 /// One Paeth pixel step of the assembly on halfword lanes. `a` and `c` are the carried left / upper-left
 /// pixels (halfwords), `pp`/`rp` the raw prev/row bytes of the pixel.
-fn paeth_pixel(a: &mut [i16; 4], c: &mut [i16; 4], pp: [u8; 4], rp: [u8; 4], bpp: usize) -> [u8; 4] {
+fn paeth_pixel(
+    a: &mut [i16; 4],
+    c: &mut [i16; 4],
+    pp: [u8; 4],
+    rp: [u8; 4],
+    bpp: usize,
+) -> [u8; 4] {
     let mut out = [0u8; 4];
     let mut b = [0i16; 4];
     for l in 0..bpp {
@@ -192,10 +198,18 @@ pub fn init_filter_functions_mmi(table: &mut FilterTable, bpp: u32, options: u32
     if bpp == 3 {
         set(table, PNG_FILTER_VALUE_SUB, png_read_filter_row_sub3_mmi);
         set(table, PNG_FILTER_VALUE_AVG, png_read_filter_row_avg3_mmi);
-        set(table, PNG_FILTER_VALUE_PAETH, png_read_filter_row_paeth3_mmi);
+        set(
+            table,
+            PNG_FILTER_VALUE_PAETH,
+            png_read_filter_row_paeth3_mmi,
+        );
     } else if bpp == 4 {
         set(table, PNG_FILTER_VALUE_SUB, png_read_filter_row_sub4_mmi);
         set(table, PNG_FILTER_VALUE_AVG, png_read_filter_row_avg4_mmi);
-        set(table, PNG_FILTER_VALUE_PAETH, png_read_filter_row_paeth4_mmi);
+        set(
+            table,
+            PNG_FILTER_VALUE_PAETH,
+            png_read_filter_row_paeth4_mmi,
+        );
     }
 }

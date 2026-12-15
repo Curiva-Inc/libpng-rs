@@ -142,9 +142,16 @@ impl SimdState {
 
 /// C: pngrutil.c:png_read_filter_row, SIMD part, `png_struct` form. Do not call while `row`/`prev_row` borrow
 /// from `png`; use [`SimdState::read_filter_row`] with `png.pixel_depth` / `png.options` then.
-pub fn read_filter_row(png: &mut Png, row_info: &RowInfo, row: &mut [u8], prev_row: &[u8], filter: u8) -> bool {
+pub fn read_filter_row(
+    png: &mut Png,
+    row_info: &RowInfo,
+    row: &mut [u8],
+    prev_row: &[u8],
+    filter: u8,
+) -> bool {
     let (pd, opt) = (png.pixel_depth, png.options);
-    png.simd.read_filter_row(pd, opt, row_info, row, prev_row, filter)
+    png.simd
+        .read_filter_row(pd, opt, row_info, row, prev_row, filter)
 }
 
 /// Install `table[filter - 1]` (helper of the per-architecture init functions).
@@ -160,7 +167,12 @@ fn install(table: &mut FilterTable, bpp: u32, options: u32) {
     neon::init_filter_functions_neon(table, bpp, options);
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     sse2::init_filter_functions_sse2(table, bpp);
-    #[cfg(any(target_arch = "mips", target_arch = "mips32r6", target_arch = "mips64", target_arch = "mips64r6"))]
+    #[cfg(any(
+        target_arch = "mips",
+        target_arch = "mips32r6",
+        target_arch = "mips64",
+        target_arch = "mips64r6"
+    ))]
     msa::init_filter_functions_mips(table, bpp, options);
     #[cfg(target_arch = "powerpc64")]
     vsx::init_filter_functions_vsx(table, bpp, options);
@@ -197,7 +209,13 @@ pub fn riffle_palette(png: &mut Png) {
 /// C: arm/palette_neon_intrinsics.c:png_do_expand_palette_rgba8_neon. `ssp`/`ddp` are indices into `row`
 /// (`sp = row + row_width - 1`, `dp = row + row_width * 4 - 1` on entry); may end at -1 like the C pointers.
 /// Returns the number of pixels done (the C `int`).
-pub fn do_expand_palette_rgba8(png: &Png, row_info: &RowInfo, row: &mut [u8], ssp: &mut isize, ddp: &mut isize) -> u32 {
+pub fn do_expand_palette_rgba8(
+    png: &Png,
+    row_info: &RowInfo,
+    row: &mut [u8],
+    ssp: &mut isize,
+    ddp: &mut isize,
+) -> u32 {
     #[cfg(target_arch = "aarch64")]
     {
         neon_palette::png_do_expand_palette_rgba8_neon(png, row_info, row, ssp, ddp)
@@ -210,7 +228,13 @@ pub fn do_expand_palette_rgba8(png: &Png, row_info: &RowInfo, row: &mut [u8], ss
 }
 
 /// C: arm/palette_neon_intrinsics.c:png_do_expand_palette_rgb8_neon (see [`do_expand_palette_rgba8`]).
-pub fn do_expand_palette_rgb8(png: &Png, row_info: &RowInfo, row: &mut [u8], ssp: &mut isize, ddp: &mut isize) -> u32 {
+pub fn do_expand_palette_rgb8(
+    png: &Png,
+    row_info: &RowInfo,
+    row: &mut [u8],
+    ssp: &mut isize,
+    ddp: &mut isize,
+) -> u32 {
     #[cfg(target_arch = "aarch64")]
     {
         neon_palette::png_do_expand_palette_rgb8_neon(png, row_info, row, ssp, ddp)

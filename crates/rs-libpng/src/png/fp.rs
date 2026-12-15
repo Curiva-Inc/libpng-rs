@@ -174,7 +174,13 @@ fn frexp_exp(x: f64) -> i32 {
 impl Png {
     /// Format a floating point value in ASCII with a given precision; `ascii[..size]` is the buffer.
     // C: png.c:png_ascii_from_fp
-    pub fn ascii_from_fp(&mut self, ascii: &mut [u8], size: usize, fp: f64, precision: u32) -> Result<()> {
+    pub fn ascii_from_fp(
+        &mut self,
+        ascii: &mut [u8],
+        size: usize,
+        fp: f64,
+        precision: u32,
+    ) -> Result<()> {
         let mut size = size.min(ascii.len());
         let mut fp = fp;
         let mut precision = precision;
@@ -363,7 +369,9 @@ impl Png {
                         cdigits = cdigits.wrapping_add(1);
                     }
 
-                    if !(cdigits.wrapping_add(czero) < precision.wrapping_add(clead) && fp > DBL_MIN) {
+                    if !(cdigits.wrapping_add(czero) < precision.wrapping_add(clead)
+                        && fp > DBL_MIN)
+                    {
                         break;
                     }
                 }

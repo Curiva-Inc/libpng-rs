@@ -13,7 +13,11 @@ pub unsafe fn raise(p: png_structp, val: c_int) -> ! {
         (None, std::ptr::null_mut())
     } else {
         let c = &mut (*p).c;
-        let buf = if c.jmp_size != 0 { c.jmp_buf.as_mut_ptr() as *mut c_void } else { std::ptr::null_mut() };
+        let buf = if c.jmp_size != 0 {
+            c.jmp_buf.as_mut_ptr() as *mut c_void
+        } else {
+            std::ptr::null_mut()
+        };
         (c.jmp_fn, buf)
     };
     crate::shim::png_rs_raise(p, f, buf, val)
@@ -22,7 +26,10 @@ pub unsafe fn raise(p: png_structp, val: c_int) -> ! {
 /// Run `f` on the core of `p`. Errors become the longjmp value; a pending jump recorded by a warning handler is
 /// raised after a successful call (DEVIATION in docs/deviations.md); a panic is reported and treated as `png_error`.
 #[inline(never)]
-pub unsafe fn run_core<T>(p: png_structp, f: impl FnOnce(&mut PngS) -> rs_libpng::Result<T>) -> Result<T, c_int> {
+pub unsafe fn run_core<T>(
+    p: png_structp,
+    f: impl FnOnce(&mut PngS) -> rs_libpng::Result<T>,
+) -> Result<T, c_int> {
     let marker = 0u8;
     crate::shim::png_rs_trim(&marker as *const u8 as *const c_void);
     let s = &mut *p;
@@ -50,7 +57,11 @@ fn err_val(e: PngError) -> c_int {
 
 /// Entry point wrapper: NULL `p` returns `null_ret` (what the C returns for a NULL png_ptr).
 #[inline]
-pub unsafe fn api<T>(p: png_structp, null_ret: T, f: impl FnOnce(&mut PngS) -> rs_libpng::Result<T>) -> T {
+pub unsafe fn api<T>(
+    p: png_structp,
+    null_ret: T,
+    f: impl FnOnce(&mut PngS) -> rs_libpng::Result<T>,
+) -> T {
     if p.is_null() {
         return null_ret;
     }
@@ -62,7 +73,12 @@ pub unsafe fn api<T>(p: png_structp, null_ret: T, f: impl FnOnce(&mut PngS) -> r
 
 /// Like [`api`] for functions that also need a non-NULL `info_ptr` (the C returns/does nothing when it is NULL).
 #[inline]
-pub unsafe fn api_info<T>(p: png_structp, ip: png_infop, null_ret: T, f: impl FnOnce(&mut Png, &mut InfoS) -> rs_libpng::Result<T>) -> T {
+pub unsafe fn api_info<T>(
+    p: png_structp,
+    ip: png_infop,
+    null_ret: T,
+    f: impl FnOnce(&mut Png, &mut InfoS) -> rs_libpng::Result<T>,
+) -> T {
     if p.is_null() || ip.is_null() {
         return null_ret;
     }
@@ -81,7 +97,12 @@ pub unsafe fn get<T>(p: png_structp, null_ret: T, f: impl FnOnce(&Png) -> T) -> 
 
 /// Infallible getter needing the info.
 #[inline]
-pub unsafe fn get_info<T>(p: png_structp, ip: png_infop, null_ret: T, f: impl FnOnce(&Png, &mut InfoS) -> T) -> T {
+pub unsafe fn get_info<T>(
+    p: png_structp,
+    ip: png_infop,
+    null_ret: T,
+    f: impl FnOnce(&Png, &mut InfoS) -> T,
+) -> T {
     if p.is_null() || ip.is_null() {
         return null_ret;
     }

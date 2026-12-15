@@ -167,7 +167,11 @@ fn paeth_select(a: V16, b: V16, c: V16, d: V16) -> V16 {
         let pb_s = i16::from(a[l]) - i16::from(c[l]);
         let pc_s = pa_s + pb_s;
         // ADD_ABS_H3_SH
-        let (mut pa, pb, pc) = (pa_s.unsigned_abs(), pb_s.unsigned_abs(), pc_s.unsigned_abs());
+        let (mut pa, pb, pc) = (
+            pa_s.unsigned_abs(),
+            pb_s.unsigned_abs(),
+            pc_s.unsigned_abs(),
+        );
         let mut pick = a[l];
         // _sel_h0 = clt_u_h(inp1, inp0): pb < pa
         if pb < pa {
@@ -261,10 +265,18 @@ pub fn init_filter_functions_mips(table: &mut FilterTable, bpp: u32, options: u3
     if bpp == 3 {
         set(table, PNG_FILTER_VALUE_SUB, png_read_filter_row_sub3_msa);
         set(table, PNG_FILTER_VALUE_AVG, png_read_filter_row_avg3_msa);
-        set(table, PNG_FILTER_VALUE_PAETH, png_read_filter_row_paeth3_msa);
+        set(
+            table,
+            PNG_FILTER_VALUE_PAETH,
+            png_read_filter_row_paeth3_msa,
+        );
     } else if bpp == 4 {
         set(table, PNG_FILTER_VALUE_SUB, png_read_filter_row_sub4_msa);
         set(table, PNG_FILTER_VALUE_AVG, png_read_filter_row_avg4_msa);
-        set(table, PNG_FILTER_VALUE_PAETH, png_read_filter_row_paeth4_msa);
+        set(
+            table,
+            PNG_FILTER_VALUE_PAETH,
+            png_read_filter_row_paeth4_msa,
+        );
     }
 }

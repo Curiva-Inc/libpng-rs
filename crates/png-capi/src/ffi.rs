@@ -13,7 +13,8 @@ pub type png_rw_ptr = Option<unsafe extern "C" fn(png_structp, *mut u8, usize)>;
 pub type png_flush_ptr = Option<unsafe extern "C" fn(png_structp)>;
 pub type png_status_ptr = Option<unsafe extern "C" fn(png_structp, u32, c_int)>;
 pub type png_user_transform_ptr = Option<unsafe extern "C" fn(png_structp, *mut CRowInfo, *mut u8)>;
-pub type png_user_chunk_ptr = Option<unsafe extern "C" fn(png_structp, *mut CUnknownChunk) -> c_int>;
+pub type png_user_chunk_ptr =
+    Option<unsafe extern "C" fn(png_structp, *mut CUnknownChunk) -> c_int>;
 pub type png_progressive_info_ptr = Option<unsafe extern "C" fn(png_structp, png_infop)>;
 pub type png_progressive_row_ptr = Option<unsafe extern "C" fn(png_structp, *mut u8, u32, c_int)>;
 pub type png_malloc_ptr = Option<unsafe extern "C" fn(png_structp, usize) -> *mut c_void>;

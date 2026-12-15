@@ -112,9 +112,17 @@ fn filter_vsx(kind: Kind, bpp: usize, row: &mut [u8], prev_row: &[u8], lim: usiz
 
     // One scalar byte at index `k` (rp / pp advance in lock step in the C code, so pp == rp).
     let scalar = |row: &mut [u8], k: usize| {
-        let a = if k >= bpp { row.get(k - bpp).copied().unwrap_or(0) } else { 0 };
+        let a = if k >= bpp {
+            row.get(k - bpp).copied().unwrap_or(0)
+        } else {
+            0
+        };
         let b = prev_row.get(k).copied().unwrap_or(0);
-        let c = if k >= bpp { prev_row.get(k - bpp).copied().unwrap_or(0) } else { 0 };
+        let c = if k >= bpp {
+            prev_row.get(k - bpp).copied().unwrap_or(0)
+        } else {
+            0
+        };
         if k < lim {
             row[k] = row[k].wrapping_add(predictor(kind, a, b, c));
         }
@@ -237,10 +245,18 @@ pub fn init_filter_functions_vsx(table: &mut FilterTable, bpp: u32, options: u32
     if bpp == 3 {
         set(table, PNG_FILTER_VALUE_SUB, png_read_filter_row_sub3_vsx);
         set(table, PNG_FILTER_VALUE_AVG, png_read_filter_row_avg3_vsx);
-        set(table, PNG_FILTER_VALUE_PAETH, png_read_filter_row_paeth3_vsx);
+        set(
+            table,
+            PNG_FILTER_VALUE_PAETH,
+            png_read_filter_row_paeth3_vsx,
+        );
     } else if bpp == 4 {
         set(table, PNG_FILTER_VALUE_SUB, png_read_filter_row_sub4_vsx);
         set(table, PNG_FILTER_VALUE_AVG, png_read_filter_row_avg4_vsx);
-        set(table, PNG_FILTER_VALUE_PAETH, png_read_filter_row_paeth4_vsx);
+        set(
+            table,
+            PNG_FILTER_VALUE_PAETH,
+            png_read_filter_row_paeth4_vsx,
+        );
     }
 }

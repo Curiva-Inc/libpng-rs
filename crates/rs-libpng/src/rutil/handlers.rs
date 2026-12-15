@@ -86,7 +86,11 @@ impl Png {
             } else {
                 PNG_MAX_PALETTE_LENGTH
             };
-            let num: u32 = if length > 3 * max_palette_length { max_palette_length } else { length / 3 };
+            let num: u32 = if length > 3 * max_palette_length {
+                max_palette_length
+            } else {
+                length / 3
+            };
             let mut buf = [0u8; 3 * PNG_MAX_PALETTE_LENGTH as usize];
             let mut palette = [Color::default(); PNG_MAX_PALETTE_LENGTH as usize];
 
@@ -282,7 +286,10 @@ impl Png {
                 self.chunk_benign_error("out of place")?;
                 return Ok(HandleResult::Error);
             }
-            if length > u32::from(self.num_palette) || length > PNG_MAX_PALETTE_LENGTH || length == 0 {
+            if length > u32::from(self.num_palette)
+                || length > PNG_MAX_PALETTE_LENGTH
+                || length == 0
+            {
                 self.crc_finish(length)?;
                 self.chunk_benign_error("invalid")?;
                 return Ok(HandleResult::Error);
@@ -341,7 +348,11 @@ impl Png {
                     self.chunk_benign_error("invalid index")?;
                     return Ok(HandleResult::Error);
                 }
-                let p = self.palette.get(usize::from(buf[0])).copied().unwrap_or_default();
+                let p = self
+                    .palette
+                    .get(usize::from(buf[0]))
+                    .copied()
+                    .unwrap_or_default();
                 background.red = u16::from(p.red);
                 background.green = u16::from(p.green);
                 background.blue = u16::from(p.blue);
@@ -353,7 +364,8 @@ impl Png {
             background.gray = 0;
         } else if self.color_type & PNG_COLOR_MASK_COLOR == 0 {
             // GRAY
-            if self.bit_depth <= 8 && (buf[0] != 0 || u32::from(buf[1]) >= (1u32 << self.bit_depth)) {
+            if self.bit_depth <= 8 && (buf[0] != 0 || u32::from(buf[1]) >= (1u32 << self.bit_depth))
+            {
                 self.chunk_benign_error("invalid gray level")?;
                 return Ok(HandleResult::Error);
             }
@@ -461,7 +473,12 @@ impl Png {
         r
     }
 
-    fn handle_exif_body(&mut self, info: &mut Info, length: u32, buffer: &[u8]) -> Result<HandleResult> {
+    fn handle_exif_body(
+        &mut self,
+        info: &mut Info,
+        length: u32,
+        buffer: &[u8],
+    ) -> Result<HandleResult> {
         // PNGv3: the code used to check the byte order mark at the start for MM or II, however PNGv3 states that
         // the first 4 bytes should be checked. The caller ensures that there are four bytes available.
         let header = get_uint_32(buffer);
@@ -546,7 +563,12 @@ impl Png {
         r
     }
 
-    fn handle_pcal_body(&mut self, info: &mut Info, buffer: &[u8], length: usize) -> Result<HandleResult> {
+    fn handle_pcal_body(
+        &mut self,
+        info: &mut Info,
+        buffer: &[u8],
+        length: usize,
+    ) -> Result<HandleResult> {
         // Find the end of the purpose string.
         let mut buf = 0usize;
         while buffer[buf] != 0 {
@@ -637,7 +659,12 @@ impl Png {
         r
     }
 
-    fn handle_scal_body(&mut self, info: &mut Info, buffer: &[u8], length: usize) -> Result<HandleResult> {
+    fn handle_scal_body(
+        &mut self,
+        info: &mut Info,
+        buffer: &[u8],
+        length: usize,
+    ) -> Result<HandleResult> {
         // Validate the unit.
         if buffer[0] != 1 && buffer[0] != 2 {
             self.chunk_benign_error("invalid unit")?;
@@ -666,7 +693,12 @@ impl Png {
                 self.chunk_benign_error("non-positive height")?;
             } else {
                 // This is the (only) success case.
-                self.set_sCAL_s(info, i32::from(buffer[0]), cstr(&buffer[1..]), cstr(&buffer[heighti..]))?;
+                self.set_sCAL_s(
+                    info,
+                    i32::from(buffer[0]),
+                    cstr(&buffer[1..]),
+                    cstr(&buffer[heighti..]),
+                )?;
                 return Ok(HandleResult::Ok);
             }
         }

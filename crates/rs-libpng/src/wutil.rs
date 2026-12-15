@@ -74,7 +74,12 @@ struct CompressionState<'a> {
 /// `png_text_compress_init`
 // C: pngwutil.c:png_text_compress_init
 fn text_compress_init(input: &[u8], input_len: usize) -> CompressionState<'_> {
-    CompressionState { input, input_len, output_len: 0, output: [0; COMP_OUTPUT_SIZE] }
+    CompressionState {
+        input,
+        input_len,
+        output_len: 0,
+        output: [0; COMP_OUTPUT_SIZE],
+    }
 }
 
 /// `png_save_uint_32`
@@ -114,7 +119,12 @@ fn cstr(s: &[u8]) -> &[u8] {
 
 /// Run one `deflate()` call on the embedded stream; mirrors the zlib `strm->msg` into `zstream.msg`.
 /// Returns (ret, bytes of `input` consumed, bytes of `output` produced).
-fn deflate_call(zs: &mut ZStream, input: &[u8], output: &mut [u8], flush: i32) -> (i32, usize, usize) {
+fn deflate_call(
+    zs: &mut ZStream,
+    input: &[u8],
+    output: &mut [u8],
+    flush: i32,
+) -> (i32, usize, usize) {
     match zs.def.as_mut() {
         Some(d) => {
             let r = d.deflate(input, output, flush);
@@ -279,9 +289,12 @@ pub fn do_write_interlace(row_info: &mut RowInfo, row: &mut [u8], pass: i32) {
             }
         }
         // Set new row width
-        row_info.width =
-            row_info.width.wrapping_add(PNG_PASS_INC[p] as u32).wrapping_sub(1).wrapping_sub(PNG_PASS_START[p] as u32)
-                / PNG_PASS_INC[p] as u32;
+        row_info.width = row_info
+            .width
+            .wrapping_add(PNG_PASS_INC[p] as u32)
+            .wrapping_sub(1)
+            .wrapping_sub(PNG_PASS_START[p] as u32)
+            / PNG_PASS_INC[p] as u32;
 
         row_info.rowbytes = png_rowbytes(row_info.pixel_depth as usize, row_info.width as usize);
     }
@@ -295,7 +308,13 @@ fn abs_sum(v: u32) -> usize {
 }
 
 // C: pngwutil.c:png_setup_sub_row
-fn setup_sub_row(row: &[u8], try_row: &mut [u8], bpp: u32, row_bytes: usize, lmins: usize) -> usize {
+fn setup_sub_row(
+    row: &[u8],
+    try_row: &mut [u8],
+    bpp: u32,
+    row_bytes: usize,
+    lmins: usize,
+) -> usize {
     let mut sum: usize = 0;
 
     try_row[0] = PNG_FILTER_VALUE_SUB;
@@ -341,7 +360,13 @@ fn setup_sub_row_only(row: &[u8], try_row: &mut [u8], bpp: u32, row_bytes: usize
 }
 
 // C: pngwutil.c:png_setup_up_row
-fn setup_up_row(row: &[u8], prev: &[u8], try_row: &mut [u8], row_bytes: usize, lmins: usize) -> usize {
+fn setup_up_row(
+    row: &[u8],
+    prev: &[u8],
+    try_row: &mut [u8],
+    row_bytes: usize,
+    lmins: usize,
+) -> usize {
     let mut sum: usize = 0;
 
     try_row[0] = PNG_FILTER_VALUE_UP;
@@ -370,7 +395,14 @@ fn setup_up_row_only(row: &[u8], prev: &[u8], try_row: &mut [u8], row_bytes: usi
 }
 
 // C: pngwutil.c:png_setup_avg_row
-fn setup_avg_row(row: &[u8], prev: &[u8], try_row: &mut [u8], bpp: u32, row_bytes: usize, lmins: usize) -> usize {
+fn setup_avg_row(
+    row: &[u8],
+    prev: &[u8],
+    try_row: &mut [u8],
+    bpp: u32,
+    row_bytes: usize,
+    lmins: usize,
+) -> usize {
     let mut sum: usize = 0;
 
     try_row[0] = PNG_FILTER_VALUE_AVG;
@@ -384,7 +416,9 @@ fn setup_avg_row(row: &[u8], prev: &[u8], try_row: &mut [u8], bpp: u32, row_byte
     }
 
     while i < row_bytes {
-        let v = ((row[1 + i] as i32 - ((prev[1 + i] as i32 + row[1 + i - bpp as usize] as i32) / 2)) & 0xff) as u32;
+        let v = ((row[1 + i] as i32
+            - ((prev[1 + i] as i32 + row[1 + i - bpp as usize] as i32) / 2))
+            & 0xff) as u32;
         try_row[1 + i] = v as u8;
         sum = sum.wrapping_add(abs_sum(v));
 
@@ -409,8 +443,9 @@ fn setup_avg_row_only(row: &[u8], prev: &[u8], try_row: &mut [u8], bpp: u32, row
     }
 
     while i < row_bytes {
-        try_row[1 + i] =
-            ((row[1 + i] as i32 - ((prev[1 + i] as i32 + row[1 + i - bpp as usize] as i32) / 2)) & 0xff) as u8;
+        try_row[1 + i] = ((row[1 + i] as i32
+            - ((prev[1 + i] as i32 + row[1 + i - bpp as usize] as i32) / 2))
+            & 0xff) as u8;
         i += 1;
     }
 }
@@ -436,7 +471,14 @@ fn paeth_predict(a: i32, b: i32, c: i32) -> i32 {
 }
 
 // C: pngwutil.c:png_setup_paeth_row
-fn setup_paeth_row(row: &[u8], prev: &[u8], try_row: &mut [u8], bpp: u32, row_bytes: usize, lmins: usize) -> usize {
+fn setup_paeth_row(
+    row: &[u8],
+    prev: &[u8],
+    try_row: &mut [u8],
+    bpp: u32,
+    row_bytes: usize,
+    lmins: usize,
+) -> usize {
     let mut sum: usize = 0;
 
     try_row[0] = PNG_FILTER_VALUE_PAETH;
@@ -622,8 +664,10 @@ impl Png {
                     let pw = png_pass_cols(w, pass);
 
                     if pw > 0 {
-                        cb_base = cb_base
-                            .wrapping_add((png_rowbytes(pd, pw as usize) + 1).wrapping_mul(png_pass_rows(h, pass) as usize));
+                        cb_base = cb_base.wrapping_add(
+                            (png_rowbytes(pd, pw as usize) + 1)
+                                .wrapping_mul(png_pass_rows(h, pass) as usize),
+                        );
                     }
                 }
 
@@ -672,7 +716,13 @@ impl Png {
             } else {
                 PNG_Z_DEFAULT_NOFILTER_STRATEGY
             };
-            (self.zlib_level, self.zlib_method, self.zlib_window_bits, self.zlib_mem_level, strategy)
+            (
+                self.zlib_level,
+                self.zlib_method,
+                self.zlib_window_bits,
+                self.zlib_mem_level,
+                strategy,
+            )
         } else {
             // PNG_WRITE_CUSTOMIZE_ZTXT_COMPRESSION_SUPPORTED
             (
@@ -765,7 +815,12 @@ impl Png {
     /// `png_text_compress`: compress `comp.input` (a zTXt/iTXt/iCCP payload) into `comp.output` and the buffer list.
     /// Returns the zlib return code (`Z_OK` on success).
     // C: pngwutil.c:png_text_compress
-    fn text_compress(&mut self, chunk_name: u32, comp: &mut CompressionState<'_>, prefix_len: u32) -> i32 {
+    fn text_compress(
+        &mut self,
+        chunk_name: u32,
+        comp: &mut CompressionState<'_>,
+        prefix_len: u32,
+    ) -> i32 {
         // To find the length of the output it is necessary to first compress the input. The result is buffered
         // rather than using the two-pass algorithm that is used on the inflate side.
         let mut ret = self.deflate_claim(chunk_name, comp.input_len);
@@ -836,7 +891,12 @@ impl Png {
                     None => &mut comp.output[opos..olen],
                     Some(i) => &mut self.wr.zbuffer_list[i][opos..olen],
                 };
-                deflate_call(&mut self.zstream, &comp.input[ipos..ipos + avail_in], out, flush)
+                deflate_call(
+                    &mut self.zstream,
+                    &comp.input[ipos..ipos + avail_in],
+                    out,
+                    flush,
+                )
             };
             ret = r;
             ipos += consumed;
@@ -885,7 +945,7 @@ impl Png {
         let mut output_len = comp.output_len;
         let mut avail: u32 = COMP_OUTPUT_SIZE as u32;
         let mut next: usize = 0; // index of the next list buffer (`png_ptr->zbuffer_list` first)
-        // `Some(i)`: the data is in zbuffer_list[i]; `None`: comp.output
+                                 // `Some(i)`: the data is in zbuffer_list[i]; `None`: comp.output
         let mut src: Option<usize> = None;
 
         loop {
@@ -994,12 +1054,18 @@ impl Png {
                 // Write an IDAT containing the data then reset the buffer.  The first IDAT may need deflate header
                 // optimization.
                 let mut data = std::mem::take(&mut self.wr.zbuffer_list[0]);
-                if (self.mode & PNG_HAVE_IDAT) == 0 && self.compression_type == PNG_COMPRESSION_TYPE_BASE {
+                if (self.mode & PNG_HAVE_IDAT) == 0
+                    && self.compression_type == PNG_COMPRESSION_TYPE_BASE
+                {
                     let isz = self.image_size();
                     optimize_cmf(&mut data, isz);
                 }
 
-                let r = if size > 0 { self.write_complete_chunk(png_IDAT, &data[..size]) } else { Ok(()) };
+                let r = if size > 0 {
+                    self.write_complete_chunk(png_IDAT, &data[..size])
+                } else {
+                    Ok(())
+                };
                 self.wr.zbuffer_list[0] = data;
                 r?;
                 self.mode |= PNG_HAVE_IDAT;
@@ -1032,12 +1098,18 @@ impl Png {
                 let size = self.wr.zout_pos; // zbuffer_size - avail_out
 
                 let mut data = std::mem::take(&mut self.wr.zbuffer_list[0]);
-                if (self.mode & PNG_HAVE_IDAT) == 0 && self.compression_type == PNG_COMPRESSION_TYPE_BASE {
+                if (self.mode & PNG_HAVE_IDAT) == 0
+                    && self.compression_type == PNG_COMPRESSION_TYPE_BASE
+                {
                     let isz = self.image_size();
                     optimize_cmf(&mut data, isz);
                 }
 
-                let r = if size > 0 { self.write_complete_chunk(png_IDAT, &data[..size]) } else { Ok(()) };
+                let r = if size > 0 {
+                    self.write_complete_chunk(png_IDAT, &data[..size])
+                } else {
+                    Ok(())
+                };
                 self.wr.zbuffer_list[0] = data;
                 r?;
                 self.wr.zout_pos = zsize; // avail_out = 0
@@ -1138,7 +1210,8 @@ impl Png {
         // 5. The color_type is RGB or RGBA
         if !((self.mng_features_permitted & PNG_FLAG_MNG_FILTER_64 as u32) != 0
             && (self.mode & PNG_HAVE_PNG_SIGNATURE) == 0
-            && (color_type == PNG_COLOR_TYPE_RGB as i32 || color_type == PNG_COLOR_TYPE_RGB_ALPHA as i32)
+            && (color_type == PNG_COLOR_TYPE_RGB as i32
+                || color_type == PNG_COLOR_TYPE_RGB_ALPHA as i32)
             && (filter_type == PNG_INTRAPIXEL_DIFFERENCING as i32))
             && filter_type != PNG_FILTER_TYPE_BASE as i32
         {
@@ -1264,7 +1337,12 @@ impl Png {
 
     /// Write an iCCP chunk. `profile` is the C `profile` pointer (`None` = NULL), `profile_len` the C `profile_len`.
     // C: pngwutil.c:png_write_iCCP
-    pub fn write_iCCP(&mut self, name: &[u8], profile: Option<&[u8]>, profile_len: u32) -> Result<()> {
+    pub fn write_iCCP(
+        &mut self,
+        name: &[u8],
+        profile: Option<&[u8]>,
+        profile_len: u32,
+    ) -> Result<()> {
         // These are all internal problems: the profile should have been checked before when it was stored.
         let profile = match profile {
             Some(p) => p,
@@ -1342,7 +1420,12 @@ impl Png {
         }
 
         // Make sure we include the NULL after the name
-        self.write_chunk_header(png_sPLT, (name_len as usize).wrapping_add(2).wrapping_add(palette_size) as u32)?;
+        self.write_chunk_header(
+            png_sPLT,
+            (name_len as usize)
+                .wrapping_add(2)
+                .wrapping_add(palette_size) as u32,
+        )?;
 
         self.write_chunk_data(&nk[..name_len as usize + 1])?;
 
@@ -1378,7 +1461,11 @@ impl Png {
 
         // Make sure we don't depend upon the order of PNG_COLOR_8
         if (color_type & PNG_COLOR_MASK_COLOR as i32) != 0 {
-            let maxbits: u8 = if color_type == PNG_COLOR_TYPE_PALETTE as i32 { 8 } else { self.usr_bit_depth };
+            let maxbits: u8 = if color_type == PNG_COLOR_TYPE_PALETTE as i32 {
+                8
+            } else {
+                self.usr_bit_depth
+            };
 
             if sbit.red == 0
                 || sbit.red > maxbits
@@ -1441,7 +1528,13 @@ impl Png {
 
     /// Write the tRNS chunk
     // C: pngwutil.c:png_write_tRNS
-    pub fn write_tRNS(&mut self, trans_alpha: &[u8], tran: &Color16, num_trans: i32, color_type: i32) -> Result<()> {
+    pub fn write_tRNS(
+        &mut self,
+        trans_alpha: &[u8],
+        tran: &Color16,
+        num_trans: i32,
+        color_type: i32,
+    ) -> Result<()> {
         let mut buf = [0u8; 6];
 
         if color_type == PNG_COLOR_TYPE_PALETTE as i32 {
@@ -1465,7 +1558,9 @@ impl Png {
         } else if color_type == PNG_COLOR_TYPE_GRAY as i32 {
             // One 16-bit value
             if tran.gray as i32 >= (1i32.wrapping_shl(self.bit_depth as u32)) {
-                self.app_warning("Ignoring attempt to write tRNS chunk out-of-range for bit_depth")?;
+                self.app_warning(
+                    "Ignoring attempt to write tRNS chunk out-of-range for bit_depth",
+                )?;
 
                 return Ok(());
             }
@@ -1478,7 +1573,9 @@ impl Png {
             save_uint_16(&mut buf[2..], tran.green as u32);
             save_uint_16(&mut buf[4..], tran.blue as u32);
             if self.bit_depth == 8 && (buf[0] | buf[2] | buf[4]) != 0 {
-                self.app_warning("Ignoring attempt to write 16-bit tRNS chunk when bit_depth is 8")?;
+                self.app_warning(
+                    "Ignoring attempt to write 16-bit tRNS chunk when bit_depth is 8",
+                )?;
                 return Ok(());
             }
 
@@ -1495,7 +1592,8 @@ impl Png {
         let mut buf = [0u8; 6];
 
         if color_type == PNG_COLOR_TYPE_PALETTE as i32 {
-            if (self.num_palette != 0 || (self.mng_features_permitted & PNG_FLAG_MNG_EMPTY_PLTE as u32) == 0)
+            if (self.num_palette != 0
+                || (self.mng_features_permitted & PNG_FLAG_MNG_EMPTY_PLTE as u32) == 0)
                 && back.index as u16 >= self.num_palette
             {
                 self.warning("Invalid background palette index");
@@ -1538,7 +1636,12 @@ impl Png {
     ) -> Result<()> {
         self.write_chunk_header(png_cICP, 4)?;
 
-        let buf = [colour_primaries, transfer_function, matrix_coefficients, video_full_range_flag];
+        let buf = [
+            colour_primaries,
+            transfer_function,
+            matrix_coefficients,
+            video_full_range_flag,
+        ];
         self.write_chunk_data(&buf)?;
 
         self.write_chunk_end()
@@ -1904,7 +2007,12 @@ impl Png {
 
     /// Write the pHYs chunk
     // C: pngwutil.c:png_write_pHYs
-    pub fn write_pHYs(&mut self, x_pixels_per_unit: u32, y_pixels_per_unit: u32, unit_type: i32) -> Result<()> {
+    pub fn write_pHYs(
+        &mut self,
+        x_pixels_per_unit: u32,
+        y_pixels_per_unit: u32,
+        unit_type: i32,
+    ) -> Result<()> {
         let mut buf = [0u8; 9];
 
         if unit_type >= PNG_RESOLUTION_LAST as i32 {
@@ -2089,8 +2197,10 @@ impl Png {
             // Reset the row above the image for the next pass
             if self.pass < 7 {
                 if !self.big_prev_row.is_empty() {
-                    let n = png_rowbytes(self.usr_channels as usize * self.usr_bit_depth as usize, self.width as usize)
-                        + 1;
+                    let n = png_rowbytes(
+                        self.usr_channels as usize * self.usr_bit_depth as usize,
+                        self.width as usize,
+                    ) + 1;
                     let end = (ROW_OFF + n).min(self.big_prev_row.len());
                     self.big_prev_row[ROW_OFF..end].fill(0);
                 }
@@ -2123,7 +2233,8 @@ impl Png {
         if need_prev && self.big_prev_row.len() < ROW_OFF + row_bytes + 1 {
             self.big_prev_row.resize(ROW_OFF + row_bytes + 1, 0);
         }
-        if (filter_to_do & (PNG_FILTER_SUB | PNG_FILTER_UP | PNG_FILTER_AVG | PNG_FILTER_PAETH)) != 0
+        if (filter_to_do & (PNG_FILTER_SUB | PNG_FILTER_UP | PNG_FILTER_AVG | PNG_FILTER_PAETH))
+            != 0
             && self.try_row.len() < row_bytes + 1
         {
             self.try_row.resize(row_bytes + 1, 0);
@@ -2154,7 +2265,11 @@ impl Png {
 
         // (a throwaway empty slice for `prev` when no filter needs it)
         let row = &self.big_row_buf[ROW_OFF..];
-        let prev: &[u8] = if self.big_prev_row.len() > ROW_OFF { &self.big_prev_row[ROW_OFF..] } else { &[] };
+        let prev: &[u8] = if self.big_prev_row.len() > ROW_OFF {
+            &self.big_prev_row[ROW_OFF..]
+        } else {
+            &[]
+        };
 
         // Sub filter
         if filter_to_do == PNG_FILTER_SUB {

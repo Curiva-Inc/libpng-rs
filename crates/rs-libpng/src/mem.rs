@@ -235,7 +235,12 @@ impl Png {
 
     /// `png_ascii_from_fp(png_ptr, ascii, size, fp, precision)`: the produced string (without the NUL).
     // C: png.c:png_ascii_from_fp
-    pub(crate) fn br_ascii_from_fp(&mut self, size: usize, fp: f64, precision: i32) -> Result<Vec<u8>> {
+    pub(crate) fn br_ascii_from_fp(
+        &mut self,
+        size: usize,
+        fp: f64,
+        precision: i32,
+    ) -> Result<Vec<u8>> {
         let mut buf = vec![0u8; size];
         self.ascii_from_fp(&mut buf, size, fp, precision as u32)?;
         let n = buf.iter().position(|&b| b == 0).unwrap_or(size);
@@ -271,6 +276,14 @@ impl Png {
         compression_type: i32,
         filter_type: i32,
     ) -> Result<()> {
-        self.check_ihdr(width, height, bit_depth, color_type, interlace_type, compression_type, filter_type)
+        self.check_ihdr(
+            width,
+            height,
+            bit_depth,
+            color_type,
+            interlace_type,
+            compression_type,
+            filter_type,
+        )
     }
 }

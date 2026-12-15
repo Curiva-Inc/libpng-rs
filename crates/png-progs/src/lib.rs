@@ -4,7 +4,7 @@
 
 pub mod common;
 pub mod cstd;
-pub mod exutil;
 pub mod example;
+pub mod exutil;
 pub mod pngminim;
 pub mod pngvalid;

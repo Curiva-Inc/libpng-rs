@@ -18,7 +18,12 @@ fn vldrepl_w(src: &[u8], at: usize, lim: usize) -> [u8; 4] {
 
 #[inline]
 fn vadd_b(a: [u8; 4], b: [u8; 4]) -> [u8; 4] {
-    [a[0].wrapping_add(b[0]), a[1].wrapping_add(b[1]), a[2].wrapping_add(b[2]), a[3].wrapping_add(b[3])]
+    [
+        a[0].wrapping_add(b[0]),
+        a[1].wrapping_add(b[1]),
+        a[2].wrapping_add(b[2]),
+        a[3].wrapping_add(b[3]),
+    ]
 }
 
 /// `__lsx_vavg_bu`: (a + b) >> 1 per lane (truncating; the rounding variant is `vavgr`).
@@ -43,8 +48,12 @@ fn paeth_pick(a: [u8; 4], b: [u8; 4], c: [u8; 4], d: [u8; 4]) -> [u8; 4] {
         let pa_s = i16::from(b[l]) - i16::from(c[l]); // vhsubw_hu_bu(ilvl_b(b, c)) : b - c
         let pb_s = i16::from(a[l]) - i16::from(c[l]); // a - c
         let pc_s = pa_s.wrapping_add(pb_s); // vadd_h
-        let (pa, pb, pc) = (pa_s.unsigned_abs(), pb_s.unsigned_abs(), pc_s.unsigned_abs()); // vadda_h
-        // _cmph = vslt_h(in1, in0): pb < pa; _in0 = vmin_bu(in0, in1); _in3 = vbitsel_v(in3, in4, mask)
+        let (pa, pb, pc) = (
+            pa_s.unsigned_abs(),
+            pb_s.unsigned_abs(),
+            pc_s.unsigned_abs(),
+        ); // vadda_h
+           // _cmph = vslt_h(in1, in0): pb < pa; _in0 = vmin_bu(in0, in1); _in3 = vbitsel_v(in3, in4, mask)
         let mut pick = if pb < pa { b[l] } else { a[l] };
         let min = pa.min(pb);
         // _cmph = vslt_h(in2, _in0): pc < min; _in3 = vbitsel_v(_in3, in5, mask)
@@ -319,7 +328,9 @@ pub fn png_read_filter_row_paeth4_lsx(row_info: &RowInfo, row: &mut [u8], prev_r
 fn png_has_lsx() -> bool {
     const AT_HWCAP: u64 = 16;
     const LA_HWCAP_LSX: u64 = 1 << 4;
-    let Ok(data) = std::fs::read("/proc/self/auxv") else { return false };
+    let Ok(data) = std::fs::read("/proc/self/auxv") else {
+        return false;
+    };
     data.chunks_exact(16).any(|e| {
         let key = u64::from_ne_bytes(e[..8].try_into().unwrap());
         let val = u64::from_ne_bytes(e[8..].try_into().unwrap());
@@ -345,11 +356,19 @@ pub fn init_filter_functions_lsx(table: &mut FilterTable, bpp: u32) {
         if bpp == 3 {
             set(table, PNG_FILTER_VALUE_SUB, png_read_filter_row_sub3_lsx);
             set(table, PNG_FILTER_VALUE_AVG, png_read_filter_row_avg3_lsx);
-            set(table, PNG_FILTER_VALUE_PAETH, png_read_filter_row_paeth3_lsx);
+            set(
+                table,
+                PNG_FILTER_VALUE_PAETH,
+                png_read_filter_row_paeth3_lsx,
+            );
         } else if bpp == 4 {
             set(table, PNG_FILTER_VALUE_SUB, png_read_filter_row_sub4_lsx);
             set(table, PNG_FILTER_VALUE_AVG, png_read_filter_row_avg4_lsx);
-            set(table, PNG_FILTER_VALUE_PAETH, png_read_filter_row_paeth4_lsx);
+            set(
+                table,
+                PNG_FILTER_VALUE_PAETH,
+                png_read_filter_row_paeth4_lsx,
+            );
         }
     }
 }

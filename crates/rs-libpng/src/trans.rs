@@ -66,7 +66,9 @@ impl Png {
                 invalid = true;
             }
 
-            if (self.color_type & PNG_COLOR_MASK_ALPHA) != 0 && (true_bits.alpha == 0 || true_bits.alpha > bit_depth) {
+            if (self.color_type & PNG_COLOR_MASK_ALPHA) != 0
+                && (true_bits.alpha == 0 || true_bits.alpha > bit_depth)
+            {
                 invalid = true;
             }
 
@@ -160,7 +162,11 @@ impl Png {
     // C: pngtrans.c:png_do_check_palette_indexes
     pub fn do_check_palette_indexes(&mut self, row_info: &RowInfo) {
         let buf = std::mem::take(&mut self.big_row_buf);
-        let row_buf: &[u8] = if buf.len() >= ROW_OFF { &buf[ROW_OFF..] } else { &[] };
+        let row_buf: &[u8] = if buf.len() >= ROW_OFF {
+            &buf[ROW_OFF..]
+        } else {
+            &[]
+        };
         let mut max = self.num_palette_max;
         check_palette_indexes(self.num_palette, &mut max, row_info, row_buf);
         self.num_palette_max = max;
@@ -489,8 +495,17 @@ pub fn do_bgr(row_info: &mut RowInfo, row: &mut [u8]) {
 /// The body of `png_do_check_palette_indexes`: `row_buf` is `png_ptr->row_buf` (index 0 is the filter byte, pixel data
 /// follows), `num_palette_max` is `png_ptr->num_palette_max`.
 // C: pngtrans.c:png_do_check_palette_indexes
-pub fn check_palette_indexes(num_palette: u16, num_palette_max: &mut i32, row_info: &RowInfo, row_buf: &[u8]) {
-    let limit: i64 = if row_info.bit_depth < 62 { 1i64 << row_info.bit_depth } else { i64::MAX };
+pub fn check_palette_indexes(
+    num_palette: u16,
+    num_palette_max: &mut i32,
+    row_info: &RowInfo,
+    row_buf: &[u8],
+) {
+    let limit: i64 = if row_info.bit_depth < 62 {
+        1i64 << row_info.bit_depth
+    } else {
+        i64::MAX
+    };
     if (num_palette as i64) < limit && num_palette > 0 {
         // 'padding' is in *bits* within the last byte (PNG_PADBITS).
         let trailbits = (row_info.pixel_depth as u32).wrapping_mul(row_info.width % 8) % 8;

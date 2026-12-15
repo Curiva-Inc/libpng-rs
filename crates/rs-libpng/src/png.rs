@@ -106,7 +106,8 @@ pub fn save_int_32(buf: &mut [u8], i: i32) {
 // C: png.c:png_convert_to_rfc1123_buffer
 pub fn convert_to_rfc1123_buffer(out: &mut [u8; 29], ptime: &Time) -> bool {
     const SHORT_MONTHS: [&[u8; 3]; 12] = [
-        b"Jan", b"Feb", b"Mar", b"Apr", b"May", b"Jun", b"Jul", b"Aug", b"Sep", b"Oct", b"Nov", b"Dec",
+        b"Jan", b"Feb", b"Mar", b"Apr", b"May", b"Jun", b"Jul", b"Aug", b"Sep", b"Oct", b"Nov",
+        b"Dec",
     ];
     if ptime.year > 9999 /* RFC1123 limitation */
         || ptime.month == 0
@@ -163,7 +164,11 @@ pub fn build_grayscale_palette(bit_depth: i32, palette: &mut [Color]) {
 /// `png_info_init_3` (the C compares `sizeof(png_info)` with the caller's struct size; the C-ABI crate passes the
 /// size of the C struct it was built against as `sizeof_png_info`).
 // C: png.c:png_info_init_3
-pub fn info_init_3(info: &mut Option<Box<Info>>, png_info_struct_size: usize, sizeof_png_info: usize) {
+pub fn info_init_3(
+    info: &mut Option<Box<Info>>,
+    png_info_struct_size: usize,
+    sizeof_png_info: usize,
+) {
     if let Some(b) = info {
         if sizeof_png_info > png_info_struct_size {
             *info = Some(Box::new(Info::new()));
@@ -646,7 +651,8 @@ impl Png {
             if !((self.mng_features_permitted & PNG_FLAG_MNG_FILTER_64 as u32) != 0
                 && filter_type == PNG_INTRAPIXEL_DIFFERENCING as i32
                 && (self.mode & PNG_HAVE_PNG_SIGNATURE) == 0
-                && (color_type == PNG_COLOR_TYPE_RGB as i32 || color_type == PNG_COLOR_TYPE_RGB_ALPHA as i32))
+                && (color_type == PNG_COLOR_TYPE_RGB as i32
+                    || color_type == PNG_COLOR_TYPE_RGB_ALPHA as i32))
             {
                 self.warning("Unknown filter method in IHDR");
                 error = true;

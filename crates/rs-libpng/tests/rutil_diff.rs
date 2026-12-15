@@ -22,7 +22,9 @@ use std::sync::OnceLock;
 fn oracle_root() -> PathBuf {
     match std::env::var_os("LIBPNG_RS_ORACLE") {
         Some(p) => PathBuf::from(p),
-        None => PathBuf::from(std::env::var_os("HOME").expect("HOME")).join("curiva/libpng-rs/oracle"),
+        None => {
+            PathBuf::from(std::env::var_os("HOME").expect("HOME")).join("curiva/libpng-rs/oracle")
+        }
     }
 }
 
@@ -37,19 +39,28 @@ fn oracle_bin() -> &'static Path {
     static BIN: OnceLock<PathBuf> = OnceLock::new();
     BIN.get_or_init(|| {
         let o = oracle_root();
-        assert!(o.join("libpng/png.c").exists(), "oracle not found at {} (run cargo xtask fetch-oracle)", o.display());
+        assert!(
+            o.join("libpng/png.c").exists(),
+            "oracle not found at {} (run cargo xtask fetch-oracle)",
+            o.display()
+        );
         let w = work_dir();
         let bin = w.join("rutil_dump");
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/c/rutil_dump.c");
         let newer = |a: &Path, b: &Path| {
-            std::fs::metadata(a).and_then(|m| m.modified()).ok() > std::fs::metadata(b).and_then(|m| m.modified()).ok()
+            std::fs::metadata(a).and_then(|m| m.modified()).ok()
+                > std::fs::metadata(b).and_then(|m| m.modified()).ok()
         };
         if bin.exists() && newer(&bin, &src) {
             return bin;
         }
         let inc = w.join("inc");
         std::fs::create_dir_all(&inc).unwrap();
-        std::fs::copy(o.join("libpng/scripts/pnglibconf.h.prebuilt"), inc.join("pnglibconf.h")).unwrap();
+        std::fs::copy(
+            o.join("libpng/scripts/pnglibconf.h.prebuilt"),
+            inc.join("pnglibconf.h"),
+        )
+        .unwrap();
         let mut objs: Vec<PathBuf> = Vec::new();
         let mut children = Vec::new();
         let flags = |c: &mut Command| {
@@ -59,14 +70,26 @@ fn oracle_bin() -> &'static Path {
             c.arg(format!("-I{}", o.join("zlib").display()));
         };
         let png_srcs = [
-            "png", "pngerror", "pngget", "pngmem", "pngpread", "pngread", "pngrio", "pngrtran", "pngrutil", "pngset",
-            "pngtrans", "pngwio", "pngwrite", "pngwtran", "pngwutil",
+            "png", "pngerror", "pngget", "pngmem", "pngpread", "pngread", "pngrio", "pngrtran",
+            "pngrutil", "pngset", "pngtrans", "pngwio", "pngwrite", "pngwtran", "pngwutil",
         ];
-        let z_srcs = ["adler32", "crc32", "deflate", "inffast", "inflate", "inftrees", "trees", "zutil"];
+        let z_srcs = [
+            "adler32", "crc32", "deflate", "inffast", "inflate", "inftrees", "trees", "zutil",
+        ];
         let jobs: Vec<(PathBuf, PathBuf)> = png_srcs
             .iter()
-            .map(|s| (o.join("libpng").join(format!("{s}.c")), w.join(format!("{s}.o"))))
-            .chain(z_srcs.iter().map(|s| (o.join("zlib").join(format!("{s}.c")), w.join(format!("z_{s}.o")))))
+            .map(|s| {
+                (
+                    o.join("libpng").join(format!("{s}.c")),
+                    w.join(format!("{s}.o")),
+                )
+            })
+            .chain(z_srcs.iter().map(|s| {
+                (
+                    o.join("zlib").join(format!("{s}.c")),
+                    w.join(format!("z_{s}.o")),
+                )
+            }))
             .chain(std::iter::once((src.clone(), w.join("rutil_dump.o"))))
             .collect();
         for (c, obj) in jobs {
@@ -98,7 +121,14 @@ struct Opts {
 
 impl Opts {
     fn default() -> Opts {
-        Opts { strict: false, keep: -1, cache: -1, malloc_max: -1, user: -100, flags: 0 }
+        Opts {
+            strict: false,
+            keep: -1,
+            cache: -1,
+            malloc_max: -1,
+            user: -100,
+            flags: 0,
+        }
     }
     fn args(&self) -> Vec<String> {
         let mut a = Vec::new();
@@ -128,7 +158,11 @@ impl Opts {
 fn c_dump(files: &[PathBuf], o: &Opts) -> HashMap<PathBuf, Vec<u8>> {
     let mut map = HashMap::new();
     for batch in files.chunks(400) {
-        let out = Command::new(oracle_bin()).args(o.args()).args(batch).output().expect("run oracle");
+        let out = Command::new(oracle_bin())
+            .args(o.args())
+            .args(batch)
+            .output()
+            .expect("run oracle");
         assert!(out.status.success(), "oracle crashed: {:?}", out.status);
         let mut cur: Option<PathBuf> = None;
         let mut text: Vec<u8> = Vec::new();
@@ -181,7 +215,14 @@ fn s(b: &[u8]) -> String {
 }
 
 fn dump(out: &Out, png: &Png, info: &Info) {
-    outp!(out, "png.mode={:x} chunks={:x} flags={:x} zowner={:x}\n", png.mode, png.chunks, png.flags, png.zowner);
+    outp!(
+        out,
+        "png.mode={:x} chunks={:x} flags={:x} zowner={:x}\n",
+        png.mode,
+        png.chunks,
+        png.flags,
+        png.zowner
+    );
     outp!(
         out,
         "png.size={},{} bit_depth={} color_type={} channels={} pixel_depth={} rowbytes={} interlaced={} \
@@ -212,7 +253,15 @@ fn dump(out: &Out, png: &Png, info: &Info) {
         png.user_chunk_cache_max
     );
     let sb = &png.sig_bit;
-    outp!(out, "png.sig_bit={},{},{},{},{}\n", sb.red, sb.green, sb.blue, sb.gray, sb.alpha);
+    outp!(
+        out,
+        "png.sig_bit={},{},{},{},{}\n",
+        sb.red,
+        sb.green,
+        sb.blue,
+        sb.gray,
+        sb.alpha
+    );
     let c = &png.chromaticities;
     outp!(
         out,
@@ -235,7 +284,11 @@ fn dump(out: &Out, png: &Png, info: &Info) {
         out.p("\n");
     }
     if !png.trans_alpha.is_empty() && png.color_type == 3 {
-        outp!(out, "png.trans_alpha hash={:x}\n", fnv(&png.trans_alpha[..png.num_trans as usize]));
+        outp!(
+            out,
+            "png.trans_alpha hash={:x}\n",
+            fnv(&png.trans_alpha[..png.num_trans as usize])
+        );
     }
     outp!(
         out,
@@ -253,8 +306,25 @@ fn dump(out: &Out, png: &Png, info: &Info) {
         info.pixel_depth
     );
     let g = &info.signature;
-    outp!(out, "info.signature={:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}\n", g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7]);
-    outp!(out, "info.rowbytes={} num_palette={} num_trans={}\n", info.rowbytes, info.num_palette, info.num_trans);
+    outp!(
+        out,
+        "info.signature={:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}\n",
+        g[0],
+        g[1],
+        g[2],
+        g[3],
+        g[4],
+        g[5],
+        g[6],
+        g[7]
+    );
+    outp!(
+        out,
+        "info.rowbytes={} num_palette={} num_trans={}\n",
+        info.rowbytes,
+        info.num_palette,
+        info.num_trans
+    );
     if !info.palette.is_empty() {
         out.p("info.palette:");
         for i in 0..info.num_palette as usize {
@@ -264,15 +334,48 @@ fn dump(out: &Out, png: &Png, info: &Info) {
         out.p("\n");
     }
     if !info.trans_alpha.is_empty() && info.color_type == 3 {
-        outp!(out, "info.trans_alpha hash={:x}\n", fnv(&info.trans_alpha[..info.num_trans as usize]));
+        outp!(
+            out,
+            "info.trans_alpha hash={:x}\n",
+            fnv(&info.trans_alpha[..info.num_trans as usize])
+        );
     }
     let t = &info.trans_color;
-    outp!(out, "info.trans_color={},{},{},{},{}\n", t.index, t.red, t.green, t.blue, t.gray);
+    outp!(
+        out,
+        "info.trans_color={},{},{},{},{}\n",
+        t.index,
+        t.red,
+        t.green,
+        t.blue,
+        t.gray
+    );
     let b = &info.background;
-    outp!(out, "info.background={},{},{},{},{}\n", b.index, b.red, b.green, b.blue, b.gray);
+    outp!(
+        out,
+        "info.background={},{},{},{},{}\n",
+        b.index,
+        b.red,
+        b.green,
+        b.blue,
+        b.gray
+    );
     let sb = &info.sig_bit;
-    outp!(out, "info.sig_bit={},{},{},{},{}\n", sb.red, sb.green, sb.blue, sb.gray, sb.alpha);
-    outp!(out, "info.gamma={} rendering_intent={}\n", info.gamma, info.rendering_intent);
+    outp!(
+        out,
+        "info.sig_bit={},{},{},{},{}\n",
+        sb.red,
+        sb.green,
+        sb.blue,
+        sb.gray,
+        sb.alpha
+    );
+    outp!(
+        out,
+        "info.gamma={} rendering_intent={}\n",
+        info.gamma,
+        info.rendering_intent
+    );
     let c = &info.chrm;
     outp!(
         out,
@@ -311,11 +414,30 @@ fn dump(out: &Out, png: &Png, info: &Info) {
         info.mastering_min_dl
     );
     if info.valid & PNG_INFO_iCCP != 0 {
-        let h = if info.iccp_profile.is_empty() { 0 } else { fnv(&info.iccp_profile[..info.iccp_proflen as usize]) };
-        outp!(out, "info.iccp name={} proflen={} hash={:x}\n", s(&info.iccp_name), info.iccp_proflen, h);
+        let h = if info.iccp_profile.is_empty() {
+            0
+        } else {
+            fnv(&info.iccp_profile[..info.iccp_proflen as usize])
+        };
+        outp!(
+            out,
+            "info.iccp name={} proflen={} hash={:x}\n",
+            s(&info.iccp_name),
+            info.iccp_proflen,
+            h
+        );
     }
     let m = &info.mod_time;
-    outp!(out, "info.time={}-{}-{} {}:{}:{}\n", m.year, m.month, m.day, m.hour, m.minute, m.second);
+    outp!(
+        out,
+        "info.time={}-{}-{} {}:{}:{}\n",
+        m.year,
+        m.month,
+        m.day,
+        m.hour,
+        m.minute,
+        m.second
+    );
     outp!(
         out,
         "info.offs={},{} unit={} phys={},{} unit={}\n",
@@ -327,7 +449,12 @@ fn dump(out: &Out, png: &Png, info: &Info) {
         info.phys_unit_type
     );
     if info.valid & PNG_INFO_eXIf != 0 {
-        outp!(out, "info.exif num={} hash={:x}\n", info.num_exif, fnv(&info.exif[..info.num_exif as usize]));
+        outp!(
+            out,
+            "info.exif num={} hash={:x}\n",
+            info.num_exif,
+            fnv(&info.exif[..info.num_exif as usize])
+        );
     }
     if info.valid & PNG_INFO_hIST != 0 {
         out.p("info.hist:");
@@ -348,17 +475,43 @@ fn dump(out: &Out, png: &Png, info: &Info) {
             s(&info.pcal_units)
         );
         for i in 0..info.pcal_nparams as usize {
-            outp!(out, " p{}={}", i, info.pcal_params.get(i).map(|p| s(p)).unwrap_or_else(|| "(null)".into()));
+            outp!(
+                out,
+                " p{}={}",
+                i,
+                info.pcal_params
+                    .get(i)
+                    .map(|p| s(p))
+                    .unwrap_or_else(|| "(null)".into())
+            );
         }
         out.p("\n");
     }
     if info.valid & PNG_INFO_sCAL != 0 {
-        outp!(out, "info.scal unit={} width={} height={}\n", info.scal_unit, s(&info.scal_s_width), s(&info.scal_s_height));
+        outp!(
+            out,
+            "info.scal unit={} width={} height={}\n",
+            info.scal_unit,
+            s(&info.scal_s_width),
+            s(&info.scal_s_height)
+        );
     }
     for (i, t) in info.text.iter().enumerate() {
-        let lang = t.lang.as_ref().map(|l| s(l)).unwrap_or_else(|| "(null)".into());
-        let lang_key = t.lang_key.as_ref().map(|l| s(l)).unwrap_or_else(|| "(null)".into());
-        let n = if t.compression > 0 { t.itxt_length } else { t.text_length };
+        let lang = t
+            .lang
+            .as_ref()
+            .map(|l| s(l))
+            .unwrap_or_else(|| "(null)".into());
+        let lang_key = t
+            .lang_key
+            .as_ref()
+            .map(|l| s(l))
+            .unwrap_or_else(|| "(null)".into());
+        let n = if t.compression > 0 {
+            t.itxt_length
+        } else {
+            t.text_length
+        };
         let h = match &t.text {
             Some(x) => fnv(&x[..n.min(x.len())]),
             None => 0,
@@ -377,9 +530,24 @@ fn dump(out: &Out, png: &Png, info: &Info) {
         );
     }
     for (i, p) in info.splt_palettes.iter().enumerate() {
-        outp!(out, "info.splt[{}] name={} depth={} n={}", i, s(&p.name), p.depth, p.entries.len());
+        outp!(
+            out,
+            "info.splt[{}] name={} depth={} n={}",
+            i,
+            s(&p.name),
+            p.depth,
+            p.entries.len()
+        );
         for e in &p.entries {
-            outp!(out, " {},{},{},{},{}", e.red, e.green, e.blue, e.alpha, e.frequency);
+            outp!(
+                out,
+                " {},{},{},{},{}",
+                e.red,
+                e.green,
+                e.blue,
+                e.alpha,
+                e.frequency
+            );
         }
         out.p("\n");
     }
@@ -395,7 +563,16 @@ fn dump(out: &Out, png: &Png, info: &Info) {
             if u.data.is_empty() { 0 } else { fnv(&u.data) }
         );
     }
-    outp!(out, "png.unknown_default={} read_buffer={}\n", png.unknown_default, if png.read_buffer.is_some() { "yes" } else { "no" });
+    outp!(
+        out,
+        "png.unknown_default={} read_buffer={}\n",
+        png.unknown_default,
+        if png.read_buffer.is_some() {
+            "yes"
+        } else {
+            "no"
+        }
+    );
 }
 
 fn drive(png: &mut Png, info: &mut Info) -> Result<()> {
@@ -407,7 +584,8 @@ fn drive(png: &mut Png, info: &mut Info) -> Result<()> {
             if !seen_idat {
                 if png.mode & PNG_HAVE_IHDR == 0 {
                     return Err(png.chunk_error("Missing IHDR before IDAT"));
-                } else if png.color_type == PNG_COLOR_TYPE_PALETTE && png.mode & PNG_HAVE_PLTE == 0 {
+                } else if png.color_type == PNG_COLOR_TYPE_PALETTE && png.mode & PNG_HAVE_PLTE == 0
+                {
                     return Err(png.chunk_error("Missing PLTE before IDAT"));
                 } else if png.mode & PNG_AFTER_IDAT != 0 {
                     png.chunk_benign_error("Too many IDATs found")?;
@@ -457,7 +635,9 @@ fn rust_dump(file: &Path, data: &[u8], o: &Opts) -> Vec<u8> {
         o2.p(format!("WARN: {}\n", s(m)));
         None
     });
-    let mut png = Png::create_read_struct(png::PNG_LIBPNG_VER_STRING, 0, Some(err_fn), Some(warn_fn)).unwrap();
+    let mut png =
+        Png::create_read_struct(png::PNG_LIBPNG_VER_STRING, 0, Some(err_fn), Some(warn_fn))
+            .unwrap();
     let mut info = Info::new();
     let data = Rc::new(data.to_vec());
     let pos = Rc::new(RefCell::new(0usize));
@@ -496,7 +676,12 @@ fn rust_dump(file: &Path, data: &[u8], o: &Opts) -> Vec<u8> {
             0,
             Some(Box::new(move |_p, c| {
                 let n = c.name.iter().position(|&x| x == 0).unwrap_or(5);
-                o3.p(format!("USERCHUNK name={} size={} location={}\n", s(&c.name[..n]), c.data.len(), c.location));
+                o3.p(format!(
+                    "USERCHUNK name={} size={} location={}\n",
+                    s(&c.name[..n]),
+                    c.data.len(),
+                    c.location
+                ));
                 *nuser.borrow_mut() += 1;
                 Ok(ret)
             })),
@@ -511,7 +696,11 @@ fn rust_dump(file: &Path, data: &[u8], o: &Opts) -> Vec<u8> {
     }
     dump(&out, &png, &info);
     // every char written is either ASCII or a Latin-1 char produced by `s()` (paths and numbers are ASCII)
-    let v = String::from_utf8(out.0.borrow().clone()).unwrap().chars().map(|c| c as u32 as u8).collect();
+    let v = String::from_utf8(out.0.borrow().clone())
+        .unwrap()
+        .chars()
+        .map(|c| c as u32 as u8)
+        .collect();
     v
 }
 
@@ -520,7 +709,10 @@ fn rust_dump(file: &Path, data: &[u8], o: &Opts) -> Vec<u8> {
 // ---------------------------------------------------------------------------------------------------------------
 
 fn png_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let mut ents: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    let mut ents: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
     ents.sort();
     for p in ents {
         if p.is_dir() {
@@ -546,7 +738,9 @@ fn compare(files: &[PathBuf], o: &Opts, label: &str) {
     for f in files {
         let data = std::fs::read(f).unwrap();
         let r = rust_dump(f, &data, o);
-        let cc = c.get(f).unwrap_or_else(|| panic!("no C output for {}", f.display()));
+        let cc = c
+            .get(f)
+            .unwrap_or_else(|| panic!("no C output for {}", f.display()));
         if &r != cc {
             bad += 1;
             if first.is_empty() {
@@ -558,11 +752,22 @@ fn compare(files: &[PathBuf], o: &Opts, label: &str) {
                     .take(6)
                     .map(|(a, b)| format!("  rust: {a}\n  c   : {b}"))
                     .collect();
-                first = format!("{}\n{}\n(rust {} lines, c {} lines)", f.display(), diff.join("\n"), rs.lines().count(), cs.lines().count());
+                first = format!(
+                    "{}\n{}\n(rust {} lines, c {} lines)",
+                    f.display(),
+                    diff.join("\n"),
+                    rs.lines().count(),
+                    cs.lines().count()
+                );
             }
         }
     }
-    assert!(bad == 0, "{label}: {bad}/{} files differ (opts {:?}); first:\n{first}", files.len(), o);
+    assert!(
+        bad == 0,
+        "{label}: {bad}/{} files differ (opts {:?}); first:\n{first}",
+        files.len(),
+        o
+    );
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -573,24 +778,61 @@ fn option_sets() -> Vec<Opts> {
     let d = Opts::default;
     vec![
         d(),
-        Opts { strict: true, ..d() },
+        Opts {
+            strict: true,
+            ..d()
+        },
         Opts { keep: 3, ..d() },
         Opts { keep: 2, ..d() },
         Opts { keep: 1, ..d() },
         Opts { user: 0, ..d() },
         Opts { user: 1, ..d() },
         Opts { user: -1, ..d() },
-        Opts { user: 0, keep: 3, ..d() },
+        Opts {
+            user: 0,
+            keep: 3,
+            ..d()
+        },
         Opts { cache: 3, ..d() },
-        Opts { cache: 2, keep: 3, ..d() },
-        Opts { malloc_max: 100, ..d() },
-        Opts { malloc_max: 20, keep: 3, ..d() },
-        Opts { flags: 0x300, ..d() },
-        Opts { flags: 0x200, ..d() },
-        Opts { flags: 0x100, ..d() },
-        Opts { flags: 0x800, ..d() },
-        Opts { flags: 0x400, ..d() },
-        Opts { flags: 0xc00, strict: true, ..d() },
+        Opts {
+            cache: 2,
+            keep: 3,
+            ..d()
+        },
+        Opts {
+            malloc_max: 100,
+            ..d()
+        },
+        Opts {
+            malloc_max: 20,
+            keep: 3,
+            ..d()
+        },
+        Opts {
+            flags: 0x300,
+            ..d()
+        },
+        Opts {
+            flags: 0x200,
+            ..d()
+        },
+        Opts {
+            flags: 0x100,
+            ..d()
+        },
+        Opts {
+            flags: 0x800,
+            ..d()
+        },
+        Opts {
+            flags: 0x400,
+            ..d()
+        },
+        Opts {
+            flags: 0xc00,
+            strict: true,
+            ..d()
+        },
     ]
 }
 
@@ -646,7 +888,12 @@ fn parse(data: &[u8]) -> Vec<Chunk> {
             break;
         }
         let crc = u32::from_be_bytes(data[end..end + 4].try_into().unwrap());
-        v.push(Chunk { len, name, data: data[p + 8..end].to_vec(), crc });
+        v.push(Chunk {
+            len,
+            name,
+            data: data[p + 8..end].to_vec(),
+            crc,
+        });
         p = end + 4;
     }
     v
@@ -729,7 +976,8 @@ fn mutate(base: &[u8], rng: &mut Rng) -> Vec<u8> {
                 chunks[i].crc = crc_of(&chunks[i].name, &chunks[i].data);
             }
             9 => {
-                chunks[i].len = rng.next() as u32 & if rng.below(2) == 0 { 0x7fff_ffff } else { 0xff };
+                chunks[i].len =
+                    rng.next() as u32 & if rng.below(2) == 0 { 0x7fff_ffff } else { 0xff };
             }
             10 => {
                 // plausible new content: copy a payload from another chunk
@@ -780,11 +1028,32 @@ fn mutated_corpus_matches_c() {
     let d = Opts::default;
     let sets = [
         d(),
-        Opts { strict: true, ..d() },
-        Opts { keep: 3, user: 0, ..d() },
-        Opts { keep: 2, cache: 4, malloc_max: 64, ..d() },
-        Opts { user: -1, flags: 0x300, ..d() },
-        Opts { keep: 1, flags: 0xc00, strict: true, ..d() },
+        Opts {
+            strict: true,
+            ..d()
+        },
+        Opts {
+            keep: 3,
+            user: 0,
+            ..d()
+        },
+        Opts {
+            keep: 2,
+            cache: 4,
+            malloc_max: 64,
+            ..d()
+        },
+        Opts {
+            user: -1,
+            flags: 0x300,
+            ..d()
+        },
+        Opts {
+            keep: 1,
+            flags: 0xc00,
+            strict: true,
+            ..d()
+        },
     ];
     for o in sets {
         compare(&mutants, &o, "mutants");

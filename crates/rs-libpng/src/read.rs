@@ -175,7 +175,6 @@ impl Png {
     /// `png_read_row(png_ptr, row, dsp_row)`; `None` is NULL.
     // C: pngread.c:png_read_row
     pub fn read_row(&mut self, row: Option<&mut [u8]>, dsp_row: Option<&mut [u8]>) -> Result<()> {
-
         // png_read_start_row sets the information (in particular iwidth) for this interlace pass.
         if self.flags & PNG_FLAG_ROW_INIT == 0 {
             self.read_start_row()?;

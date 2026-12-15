@@ -211,15 +211,30 @@ pub fn xyz_from_xy(xyz: &mut Xyz, xy: &Xy) -> i32 {
     // (the subtracts just calculate the corresponding z values.)
     md!(xyz.red_x, xy.redx, PNG_FP_1, red_inverse);
     md!(xyz.red_y, xy.redy, PNG_FP_1, red_inverse);
-    md!(xyz.red_z, PNG_FP_1 - xy.redx - xy.redy, PNG_FP_1, red_inverse);
+    md!(
+        xyz.red_z,
+        PNG_FP_1 - xy.redx - xy.redy,
+        PNG_FP_1,
+        red_inverse
+    );
 
     md!(xyz.green_x, xy.greenx, PNG_FP_1, green_inverse);
     md!(xyz.green_y, xy.greeny, PNG_FP_1, green_inverse);
-    md!(xyz.green_z, PNG_FP_1 - xy.greenx - xy.greeny, PNG_FP_1, green_inverse);
+    md!(
+        xyz.green_z,
+        PNG_FP_1 - xy.greenx - xy.greeny,
+        PNG_FP_1,
+        green_inverse
+    );
 
     md!(xyz.blue_x, xy.bluex, blue_scale, PNG_FP_1);
     md!(xyz.blue_y, xy.bluey, blue_scale, PNG_FP_1);
-    md!(xyz.blue_z, PNG_FP_1 - xy.bluex - xy.bluey, blue_scale, PNG_FP_1);
+    md!(
+        xyz.blue_z,
+        PNG_FP_1 - xy.bluex - xy.bluey,
+        blue_scale,
+        PNG_FP_1
+    );
 
     0 // success
 }
@@ -267,7 +282,9 @@ fn is_icc_signature(it: u64) -> bool {
 
 /// Encoded value of D50 as an ICC XYZNumber.
 // C: png.c:D50_nCIEXYZ
-const D50_NCIEXYZ: [u8; 12] = [0x00, 0x00, 0xf6, 0xd6, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0xd3, 0x2d];
+const D50_NCIEXYZ: [u8; 12] = [
+    0x00, 0x00, 0xf6, 0xd6, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0xd3, 0x2d,
+];
 
 /// `png_get_uint_32` at `off` (missing bytes read as 0: the C callers guarantee the bytes exist).
 fn u32_at(p: &[u8], off: usize) -> u32 {
@@ -381,7 +398,11 @@ impl Png {
         // however the profile contains a record of the illuminant so perhaps ICC expects to be able to change this
         // in the future. Consequently the following is just a warning.
         if profile.get(68..80) != Some(&D50_NCIEXYZ[..]) {
-            self.icc_profile_error(name, 0 /* no tag value */, b"PCS illuminant is not D50")?;
+            self.icc_profile_error(
+                name,
+                0, /* no tag value */
+                b"PCS illuminant is not D50",
+            )?;
         }
 
         // The PNG spec requires an RGB colour space for colour images and a greyscale one for greyscale images.
@@ -400,11 +421,19 @@ impl Png {
             0x47524159 => {
                 // 'GRAY'
                 if (color_type & PNG_COLOR_MASK_COLOR as i32) != 0 {
-                    return self.icc_profile_error(name, temp as u64, b"Gray color space not permitted on RGB PNG");
+                    return self.icc_profile_error(
+                        name,
+                        temp as u64,
+                        b"Gray color space not permitted on RGB PNG",
+                    );
                 }
             }
             _ => {
-                return self.icc_profile_error(name, temp as u64, b"invalid ICC profile color space");
+                return self.icc_profile_error(
+                    name,
+                    temp as u64,
+                    b"invalid ICC profile color space",
+                );
             }
         }
 
@@ -415,15 +444,27 @@ impl Png {
             0x73636e72 | 0x6d6e7472 | 0x70727472 | 0x73706163 => {}
             0x61627374 => {
                 // 'abst': may not be embedded in an image
-                return self.icc_profile_error(name, temp as u64, b"invalid embedded Abstract ICC profile");
+                return self.icc_profile_error(
+                    name,
+                    temp as u64,
+                    b"invalid embedded Abstract ICC profile",
+                );
             }
             0x6c696e6b => {
                 // 'link': DeviceLink profiles cannot be interpreted in a non-device specific fashion
-                return self.icc_profile_error(name, temp as u64, b"unexpected DeviceLink ICC profile class");
+                return self.icc_profile_error(
+                    name,
+                    temp as u64,
+                    b"unexpected DeviceLink ICC profile class",
+                );
             }
             0x6e6d636c => {
                 // 'nmcl': a NamedColor profile is also device specific
-                self.icc_profile_error(name, temp as u64, b"unexpected NamedColor ICC profile class")?;
+                self.icc_profile_error(
+                    name,
+                    temp as u64,
+                    b"unexpected NamedColor ICC profile class",
+                )?;
             }
             _ => {
                 // To allow for future enhancements to the profile accept unrecognized profile classes with a
@@ -446,7 +487,12 @@ impl Png {
 
     /// `profile` holds the header plus the whole tag table.
     // C: png.c:png_icc_check_tag_table
-    pub fn icc_check_tag_table(&mut self, name: &[u8], profile_length: u32, profile: &[u8]) -> Result<bool> {
+    pub fn icc_check_tag_table(
+        &mut self,
+        name: &[u8],
+        profile_length: u32,
+        profile: &[u8],
+    ) -> Result<bool> {
         let tag_count = u32_at(profile, 128);
         let mut tag: usize = 132; // The first tag
 
@@ -459,13 +505,21 @@ impl Png {
 
             // This is a hard error; potentially it can cause read outside the profile.
             if tag_start > profile_length || tag_length > profile_length - tag_start {
-                return self.icc_profile_error(name, tag_id as u64, b"ICC profile tag outside profile");
+                return self.icc_profile_error(
+                    name,
+                    tag_id as u64,
+                    b"ICC profile tag outside profile",
+                );
             }
 
             if (tag_start & 3) != 0 {
                 // CNHP730S.icc shipped with Microsoft Windows 64 violates this; it is only a warning here because
                 // libpng does not care about the alignment.
-                self.icc_profile_error(name, tag_id as u64, b"ICC profile tag start not a multiple of 4")?;
+                self.icc_profile_error(
+                    name,
+                    tag_id as u64,
+                    b"ICC profile tag start not a multiple of 4",
+                )?;
             }
             itag += 1;
             tag += 12;
