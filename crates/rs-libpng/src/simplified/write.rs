@@ -149,9 +149,18 @@ fn row_at(d: &Display, y: u32) -> usize {
 /// `png_write_image_16bit`: write `png_uint_16` input (with alpha) to a 16-bit PNG, undoing the pre-multiplication;
 /// the png_ptr has already been set to do any necessary byte swapping.
 // C: pngwrite.c:png_write_image_16bit
-fn write_image_16bit(png: &mut Png, p: &Params, d: &mut Display, local_row: &mut [u8]) -> Result<bool> {
+fn write_image_16bit(
+    png: &mut Png,
+    p: &Params,
+    d: &mut Display,
+    local_row: &mut [u8],
+) -> Result<bool> {
     let format = p.format;
-    let channels: usize = if format & FORMAT_FLAG_COLOR != 0 { 3 } else { 1 };
+    let channels: usize = if format & FORMAT_FLAG_COLOR != 0 {
+        3
+    } else {
+        1
+    };
     let mut aindex: isize = 0;
     let mut in_off: usize = 0; // element offset of the first component (the `++input_row` of C)
     let mut out_off: usize = 0;
@@ -224,9 +233,18 @@ fn write_image_16bit(png: &mut Png, p: &Params, d: &mut Display, local_row: &mut
 
 /// `png_write_image_8bit`: 16-bit input (1 to 4 channels) to 8-bit sRGB output, removing pre-multiplication.
 // C: pngwrite.c:png_write_image_8bit
-fn write_image_8bit(png: &mut Png, p: &Params, d: &mut Display, local_row: &mut [u8]) -> Result<bool> {
+fn write_image_8bit(
+    png: &mut Png,
+    p: &Params,
+    d: &mut Display,
+    local_row: &mut [u8],
+) -> Result<bool> {
     let format = p.format;
-    let channels: usize = if format & FORMAT_FLAG_COLOR != 0 { 3 } else { 1 };
+    let channels: usize = if format & FORMAT_FLAG_COLOR != 0 {
+        3
+    } else {
+        1
+    };
 
     if format & FORMAT_FLAG_ALPHA != 0 {
         let aindex: isize;
@@ -263,7 +281,8 @@ fn write_image_8bit(png: &mut Png, p: &Params, d: &mut Display, local_row: &mut 
 
                 let mut c = channels as i32;
                 loop {
-                    local_row[op] = unpremultiply(rd16(d.buffer, in_base + 2 * ip) as u32, alpha, reciprocal);
+                    local_row[op] =
+                        unpremultiply(rd16(d.buffer, in_base + 2 * ip) as u32, alpha, reciprocal);
                     op += 1;
                     ip += 1;
                     c -= 1;
@@ -311,7 +330,11 @@ fn write_image_8bit(png: &mut Png, p: &Params, d: &mut Display, local_row: &mut 
 // C: pngwrite.c:png_image_set_PLTE
 fn image_set_plte(png: &mut Png, info: &mut Info, p: &mut Params, d: &Display) -> Result<()> {
     let cmap = d.colormap.unwrap_or(&[]);
-    let entries: usize = if p.colormap_entries > 256 { 256 } else { p.colormap_entries as usize };
+    let entries: usize = if p.colormap_entries > 256 {
+        256
+    } else {
+        p.colormap_entries as usize
+    };
 
     // NOTE: the caller must check for cmap != NULL and entries != 0
     let format = p.format;
@@ -429,13 +452,20 @@ fn required_pixel_bytes(p: &Params, row_stride: i32, linear: bool) -> Option<u64
     let ch = image_pixel_channels(p.format) as u64;
     let comp = if linear { 2u64 } else { 1u64 };
     let stride = (row_stride as i64).unsigned_abs();
-    let samples = (p.height as u64 - 1).checked_mul(stride)?.checked_add(p.width as u64 * ch)?;
+    let samples = (p.height as u64 - 1)
+        .checked_mul(stride)?
+        .checked_add(p.width as u64 * ch)?;
     samples.checked_mul(comp)
 }
 
 /// `png_image_write_main`: the body shared by every destination.
 // C: pngwrite.c:png_image_write_main
-fn image_write_main(png: &mut Png, info: &mut Info, p: &mut Params, d: &mut Display) -> Result<bool> {
+fn image_write_main(
+    png: &mut Png,
+    info: &mut Info,
+    p: &mut Params,
+    d: &mut Display,
+) -> Result<bool> {
     let mut format = p.format;
 
     // The following four ints are actually booleans
@@ -445,7 +475,7 @@ fn image_write_main(png: &mut Png, info: &mut Info, p: &mut Params, d: &mut Disp
     let write_16bit = linear && d.convert_to_8bit == 0;
 
     // Make sure we error out on any bad situation
-    png.set_benign_errors(false /*error*/);
+    png.set_benign_errors(0 /*error*/);
 
     // Default the 'row_stride' parameter if required, also check the row stride and total image size to ensure that
     // they are within the system limits.
@@ -494,7 +524,8 @@ fn image_write_main(png: &mut Png, info: &mut Info, p: &mut Params, d: &mut Disp
             let entries = p.colormap_entries;
 
             // DEVIATION: as above, for the colour-map.
-            let need = (if entries > 256 { 256 } else { entries }) as u64 * image_sample_size(format) as u64;
+            let need = (if entries > 256 { 256 } else { entries }) as u64
+                * image_sample_size(format) as u64;
             if need > d.colormap.map_or(0, |c| c.len()) as u64 {
                 return Err(png.error("png_image_write: supplied color-map too small"));
             }
@@ -528,8 +559,15 @@ fn image_write_main(png: &mut Png, info: &mut Info, p: &mut Params, d: &mut Disp
             p.width,
             p.height,
             if write_16bit { 16 } else { 8 },
-            (if format & FORMAT_FLAG_COLOR != 0 { PNG_COLOR_MASK_COLOR as i32 } else { 0 })
-                + (if format & FORMAT_FLAG_ALPHA != 0 { PNG_COLOR_MASK_ALPHA as i32 } else { 0 }),
+            (if format & FORMAT_FLAG_COLOR != 0 {
+                PNG_COLOR_MASK_COLOR as i32
+            } else {
+                0
+            }) + (if format & FORMAT_FLAG_ALPHA != 0 {
+                PNG_COLOR_MASK_ALPHA as i32
+            } else {
+                0
+            }),
             PNG_INTERLACE_NONE,
             PNG_COMPRESSION_TYPE_BASE as i32,
             PNG_FILTER_TYPE_BASE as i32,
@@ -541,19 +579,19 @@ fn image_write_main(png: &mut Png, info: &mut Info, p: &mut Params, d: &mut Disp
     // interlaced image.
     if write_16bit {
         // The gamma here is 1.0 (linear) and the cHRM chunk matches sRGB.
-        png.set_gAMA_fixed(info, PNG_GAMMA_LINEAR)?;
+        png.set_gAMA_fixed(info, PNG_GAMMA_LINEAR);
 
         if p.flags & PNG_IMAGE_FLAG_COLORSPACE_NOT_sRGB as u32 == 0 {
             png.set_cHRM_fixed(
-                info, /* white */ 31270, 32900, /* red   */ 64000, 33000, /* green */ 30000, 60000,
-                /* blue  */ 15000, 6000,
-            )?;
+                info, /* white */ 31270, 32900, /* red   */ 64000, 33000,
+                /* green */ 30000, 60000, /* blue  */ 15000, 6000,
+            );
         }
     } else if p.flags & PNG_IMAGE_FLAG_COLORSPACE_NOT_sRGB as u32 == 0 {
-        png.set_sRGB(info, PNG_sRGB_INTENT_PERCEPTUAL)?;
+        png.set_sRGB(info, PNG_sRGB_INTENT_PERCEPTUAL);
     } else {
         // Else writing an 8-bit file and the *colors* aren't sRGB, but the 8-bit space must still be gamma encoded.
-        png.set_gAMA_fixed(info, PNG_GAMMA_sRGB_INVERSE)?;
+        png.set_gAMA_fixed(info, PNG_GAMMA_sRGB_INVERSE);
     }
 
     // Write the file header.
@@ -591,7 +629,9 @@ fn image_write_main(png: &mut Png, info: &mut Info, p: &mut Params, d: &mut Disp
     }
 
     // That should have handled all (both) the transforms.
-    if format & !(FORMAT_FLAG_COLOR | FORMAT_FLAG_LINEAR | FORMAT_FLAG_ALPHA | FORMAT_FLAG_COLORMAP) != 0 {
+    if format & !(FORMAT_FLAG_COLOR | FORMAT_FLAG_LINEAR | FORMAT_FLAG_ALPHA | FORMAT_FLAG_COLORMAP)
+        != 0
+    {
         return Err(png.error("png_write_image: unsupported transformation"));
     }
 
@@ -604,7 +644,10 @@ fn image_write_main(png: &mut Png, info: &mut Info, p: &mut Params, d: &mut Disp
         }
 
         if row_step < 0 {
-            row = row.wrapping_add(((p.height as u64).wrapping_sub(1)).wrapping_mul(row_step.unsigned_abs() as u64) as usize);
+            row = row.wrapping_add(
+                ((p.height as u64).wrapping_sub(1)).wrapping_mul(row_step.unsigned_abs() as u64)
+                    as usize,
+            );
         }
 
         d.first_row = row;
@@ -717,7 +760,8 @@ impl Image {
                 Some(c) => c,
                 None => return Ok(false),
             };
-            c.png.set_write_fn(0, Some(memory_write_fn(sink)), Some(memory_flush_fn()));
+            c.png
+                .set_write_fn(0, Some(memory_write_fn(sink)), Some(memory_flush_fn()));
             image_write_main(&mut c.png, &mut c.info, &mut p, display)
         });
 
@@ -903,7 +947,13 @@ impl Image {
         row_stride: i32,
         colormap: Option<&[u8]>,
     ) -> bool {
-        self.write_to_stdio_c(Some(file), convert_to_8bit as i32, Some(buffer), row_stride, colormap) != 0
+        self.write_to_stdio_c(
+            Some(file),
+            convert_to_8bit as i32,
+            Some(buffer),
+            row_stride,
+            colormap,
+        ) != 0
     }
 
     /// `png_image_write_to_file` with the C semantics (`None` is a NULL `file_name` / `buffer`).
@@ -931,7 +981,14 @@ impl Image {
         };
         let mut out = std::io::BufWriter::new(fp);
 
-        if self.write_to_stdio_c(Some(&mut out), convert_to_8bit, Some(buffer), row_stride, colormap) != 0 {
+        if self.write_to_stdio_c(
+            Some(&mut out),
+            convert_to_8bit,
+            Some(buffer),
+            row_stride,
+            colormap,
+        ) != 0
+        {
             // Make sure the file is flushed correctly.
             match out.flush() {
                 Ok(()) => {
@@ -965,6 +1022,12 @@ impl Image {
         row_stride: i32,
         colormap: Option<&[u8]>,
     ) -> bool {
-        self.write_to_file_c(Some(file_name), convert_to_8bit as i32, Some(buffer), row_stride, colormap) != 0
+        self.write_to_file_c(
+            Some(file_name),
+            convert_to_8bit as i32,
+            Some(buffer),
+            row_stride,
+            colormap,
+        ) != 0
     }
 }
