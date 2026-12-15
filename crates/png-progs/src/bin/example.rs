@@ -29,22 +29,7 @@ fn dump(im: &ReadImage, out: &[u8]) -> i32 {
         Ok(f) => f,
         Err(_) => return 3,
     };
-    let mut buf = format!(
-        "{} {} {} {} {} {} {} valid={}\n",
-        im.width,
-        im.height,
-        im.bit_depth,
-        im.color_type,
-        im.interlace_type,
-        im.channels,
-        im.rowbytes,
-        im.valid
-    )
-    .into_bytes();
-    for r in &im.rows {
-        buf.extend_from_slice(r);
-    }
-    let _ = f.write_all(&buf);
+    let _ = f.write_all(&dump_bytes(im));
     0
 }
 

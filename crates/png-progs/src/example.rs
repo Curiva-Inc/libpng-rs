@@ -304,7 +304,27 @@ pub fn hilevel_read_transforms(xf: &str) -> i32 {
     t
 }
 
-fn capture(png: &Png, info: &Info, rows: &[Vec<u8>]) -> ReadImage {
+/// The dump the drivers write for a read image: one header line, then the rows back to back.
+pub fn dump_bytes(im: &ReadImage) -> Vec<u8> {
+    let mut buf = format!(
+        "{} {} {} {} {} {} {} valid={}\n",
+        im.width,
+        im.height,
+        im.bit_depth,
+        im.color_type,
+        im.interlace_type,
+        im.channels,
+        im.rowbytes,
+        im.valid
+    )
+    .into_bytes();
+    for r in &im.rows {
+        buf.extend_from_slice(r);
+    }
+    buf
+}
+
+pub(crate) fn capture(png: &Png, info: &Info, rows: &[Vec<u8>]) -> ReadImage {
     let rowbytes = png.get_rowbytes(info);
     let height = png.get_image_height(info);
     let mut out = Vec::with_capacity(rows.len());

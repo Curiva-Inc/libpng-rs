@@ -5,3 +5,4 @@
 pub mod common;
 pub mod exutil;
 pub mod example;
+pub mod pngminim;

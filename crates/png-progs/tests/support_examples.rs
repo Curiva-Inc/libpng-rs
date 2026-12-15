@@ -232,6 +232,26 @@ pub fn run_in_scratch(
     }
 }
 
+/// Rewrites an output file (name, bytes) before comparison.
+pub type Normalizer = dyn Fn(&str, &[u8]) -> Vec<u8>;
+
+/// How strictly two outcomes are compared.
+pub struct Cmp<'a> {
+    /// compare stderr (the minimal C libraries are built without error/warning message text)
+    pub stderr: bool,
+    /// rewrite every output file before comparing
+    pub norm: Option<&'a Normalizer>,
+}
+
+impl Default for Cmp<'_> {
+    fn default() -> Self {
+        Cmp {
+            stderr: true,
+            norm: None,
+        }
+    }
+}
+
 pub struct Diff<'a> {
     pub c: &'a Path,
     pub rs: &'a Path,
@@ -257,8 +277,34 @@ impl Diff<'_> {
         dirs: &[&str],
         stdin: Option<&[u8]>,
     ) -> Outcome {
-        let c = run_in_scratch(self.c, args, files, dirs, stdin);
-        let r = run_in_scratch(self.rs, args, files, dirs, stdin);
+        self.check_cmp(label, args, files, dirs, stdin, &Cmp::default())
+    }
+
+    /// Like `check_stdin` with a relaxed comparison (see [`Cmp`]).
+    pub fn check_cmp(
+        &self,
+        label: &str,
+        args: &[&str],
+        files: &[(&str, &[u8])],
+        dirs: &[&str],
+        stdin: Option<&[u8]>,
+        cmp: &Cmp,
+    ) -> Outcome {
+        let mut c = run_in_scratch(self.c, args, files, dirs, stdin);
+        let mut r = run_in_scratch(self.rs, args, files, dirs, stdin);
+        if !cmp.stderr {
+            c.stderr.clear();
+            r.stderr.clear();
+        }
+        if let Some(n) = cmp.norm {
+            for o in [&mut c, &mut r] {
+                for (k, v) in o.files.iter_mut() {
+                    if let Some(b) = v {
+                        *b = n(k, b);
+                    }
+                }
+            }
+        }
         if c != r {
             let argv: Vec<String> = args.iter().map(|a| a.to_string()).collect();
             let mut msg = format!("MISMATCH [{label}] args={argv:?}\n");
@@ -291,6 +337,16 @@ impl Diff<'_> {
                         Some(Some(b)) => format!("{} bytes", b.len()),
                     };
                     msg += &format!("  file {k}: C={} Rust={}\n", d(&c), d(&r));
+                    if let (Some(Some(a)), Some(Some(b))) = (c.files.get(k), r.files.get(k)) {
+                        if let Some(i) = a.iter().zip(b.iter()).position(|(x, y)| x != y) {
+                            let lo = i.saturating_sub(4);
+                            msg += &format!(
+                                "    first difference at byte {i}: C={:02x?} Rust={:02x?}\n",
+                                &a[lo..(i + 8).min(a.len())],
+                                &b[lo..(i + 8).min(b.len())]
+                            );
+                        }
+                    }
                 }
             }
             panic!("{msg}");
@@ -371,4 +427,93 @@ pub fn dims(data: &[u8]) -> Option<(u32, u32)> {
     } else {
         None
     }
+}
+
+static MIN_LOCK: Mutex<()> = Mutex::new(());
+
+/// Build the real minimal C libpng+zlib of `contrib/pngminim/<name>` (makefile + pngusr.dfa + pngusr.h, generated
+/// `pnglibconf.h`) in `target/pngminim-c/<name>` and return (directory, object files). The makefile's own program does
+/// not link (see `png_progs::pngminim`), so `make -k` is run and its failure ignored; only the library objects count.
+pub fn minimal_lib(name: &str) -> (PathBuf, Vec<PathBuf>) {
+    let _g = MIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let lp = oracle_libpng();
+    let zl = lp.parent().unwrap().join("zlib");
+    let dir = root().join("target/pngminim-c").join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    for f in ["makefile", "pngusr.dfa", "pngusr.h"] {
+        std::fs::copy(lp.join("contrib/pngminim").join(name).join(f), dir.join(f)).unwrap();
+    }
+    for _attempt in 0..3 {
+        if dir.join("pnglibconf.h").is_file()
+            && dir.join("png.o").is_file()
+            && dir.join("zutil.o").is_file()
+        {
+            break;
+        }
+        // the makefile's own program does not link; the library objects are what is wanted
+        let out = Command::new("make")
+            .current_dir(&dir)
+            .arg("-k")
+            .arg(format!("PNGSRC={}", lp.display()))
+            .arg(format!("ZLIBSRC={}", zl.display()))
+            .output()
+            .expect("run make");
+        let _ = out;
+    }
+    assert!(
+        dir.join("pnglibconf.h").is_file(),
+        "minimal pnglibconf.h was not generated in {}",
+        dir.display()
+    );
+    let skip = ["pngm2pnm.o", "pnm2pngm.o", "rpng2-x.o", "readpng2.o"];
+    let mut objs: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "o"))
+        .filter(|p| !skip.contains(&p.file_name().unwrap().to_str().unwrap()))
+        .collect();
+    objs.sort();
+    assert!(
+        objs.len() > 10,
+        "too few objects built in {}",
+        dir.display()
+    );
+    (dir, objs)
+}
+
+/// Compile `src` with `-D<define>` against the minimal library objects of `minimal_lib` (`-DPNG_USER_CONFIG` etc. like
+/// the makefile).
+pub fn build_c_minimal(
+    name: &str,
+    src: &Path,
+    define: &str,
+    lib: &(PathBuf, Vec<PathBuf>),
+) -> PathBuf {
+    let _g = BUILD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = root().join("target/progs-c");
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join(name);
+    let tmp = dir.join(format!("{name}.tmp{}", std::process::id()));
+    let mut cmd = Command::new("gcc");
+    cmd.args(["-O1", "-w", "-I"]).arg(&lib.0);
+    cmd.args([
+        "-DPNG_USER_CONFIG",
+        "-DNO_GZCOMPRESS",
+        "-DZ_SOLO",
+        "-DNO_GZIP",
+    ]);
+    cmd.arg(format!("-D{define}"));
+    cmd.arg(src);
+    cmd.arg("-o").arg(&tmp);
+    cmd.args(&lib.1);
+    cmd.arg("-lm");
+    let out = cmd.output().expect("run gcc");
+    assert!(
+        out.status.success(),
+        "gcc failed for {name}:\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    std::fs::rename(&tmp, &exe).unwrap();
+    exe
 }
