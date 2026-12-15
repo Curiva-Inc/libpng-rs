@@ -413,10 +413,7 @@ impl Sessions<'_> {
             // every other line must still match exactly.
             let runs: Vec<String> = [3usize, 9, 17, 25, 33, 40]
                 .iter()
-                .map(|&k| {
-                    scramble_heap(k);
-                    read_session(v, case)
-                })
+                .map(|&k| read_session_perturbed(v, case, k))
                 .collect();
             let lines = |t: &str| t.lines().map(str::to_string).collect::<Vec<_>>();
             let (l0, lr) = (lines(&cs), lines(&rs));
@@ -542,6 +539,32 @@ fn mask_trns_alpha(t: &str) -> String {
         out.push('\n');
     }
     out
+}
+
+/// The C session on a fresh thread whose stack was first scribbled over (pattern depends on `k`) and with a scrambled
+/// heap: uninitialised locals and malloc'ed bytes of the C original then take different values from run to run.
+fn read_session_perturbed(v: Variant, case: &ReadCase, k: usize) -> String {
+    std::thread::scope(|sc| {
+        std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn_scoped(sc, || {
+                scramble_heap(k);
+                scribble_stack(k as u8 * 7 + 1);
+                read_session(v, case)
+            })
+            .expect("spawn")
+            .join()
+            .expect("C session thread")
+    })
+}
+
+#[inline(never)]
+fn scribble_stack(pattern: u8) {
+    let mut buf = [0u8; 1 << 18];
+    for (i, b) in buf.iter_mut().enumerate() {
+        *b = pattern.wrapping_add(i as u8);
+    }
+    std::hint::black_box(&mut buf);
 }
 
 /// Fills and frees heap blocks of assorted sizes with a pattern depending on `k`, so that a later uninitialised
