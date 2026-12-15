@@ -293,7 +293,7 @@ pub fn test_encodings() -> Vec<ColorEncoding> {
 }
 
 /// C `atoi`
-fn c_atoi(s: &str) -> i32 {
+pub fn c_atoi(s: &str) -> i32 {
     let t = s.trim_start();
     let mut end = 0;
     for (i, c) in t.char_indices() {
@@ -307,7 +307,7 @@ fn c_atoi(s: &str) -> i32 {
 }
 
 /// C `atof`: the longest prefix that parses as a number, else 0.
-fn c_atof(s: &str) -> f64 {
+pub fn c_atof(s: &str) -> f64 {
     let t = s.trim_start();
     let mut best = 0.0;
     for end in (1..=t.len()).rev() {
