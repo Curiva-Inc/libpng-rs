@@ -52,12 +52,28 @@ pub fn oracle_c() -> (PathBuf, PathBuf, PathBuf) {
 /// `target/progs-c/<name>` and return the path.  `-ffp-contract=off` keeps the floating point arithmetic of the C
 /// programs the plain IEEE double arithmetic that the Rust ports perform (no fused multiply-add).
 pub fn build_c(name: &str) -> PathBuf {
+    build_c_patched(name, &[])
+}
+
+/// As [`build_c`], but applies exact-text replacements to a copy of the source first (used only for the one-line
+/// syntax error of the pinned `makepng.c`, see `makepng_diff.rs`).  Each replacement must match exactly once.
+pub fn build_c_patched(name: &str, patches: &[(&str, &str)]) -> PathBuf {
     let (inc, png, z) = oracle_c();
     let _g = BUILD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let outdir = target_dir().join("progs-c");
     std::fs::create_dir_all(&outdir).unwrap();
     let out = outdir.join(name);
-    let src = oracle_src().join("contrib/libtests").join(format!("{name}.c"));
+    let mut src = oracle_src().join("contrib/libtests").join(format!("{name}.c"));
+    if !patches.is_empty() {
+        let mut text = std::fs::read_to_string(&src).unwrap();
+        for (from, to) in patches {
+            assert_eq!(text.matches(from).count(), 1, "patch text must match exactly once: {from}");
+            text = text.replace(from, to);
+        }
+        let psrc = outdir.join(format!("{name}-patched.c"));
+        std::fs::write(&psrc, text).unwrap();
+        src = psrc;
+    }
     let newer = match (std::fs::metadata(&out), std::fs::metadata(&png)) {
         (Ok(o), Ok(p)) => o.modified().unwrap() > p.modified().unwrap(),
         _ => false,
