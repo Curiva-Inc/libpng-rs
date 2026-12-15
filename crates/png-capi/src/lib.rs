@@ -36,6 +36,7 @@ pub mod info_get;
 pub mod info_set;
 pub mod io;
 pub mod mem;
+pub mod misc;
 pub mod progressive;
 pub mod read;
 pub mod shim;

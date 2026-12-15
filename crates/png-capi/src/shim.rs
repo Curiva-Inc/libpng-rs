@@ -3,6 +3,7 @@
 use crate::ffi::*;
 use std::os::raw::{c_char, c_int, c_void};
 
+#[allow(improper_ctypes)]
 extern "C" {
     /// `png_longjmp` semantics: jump to the guard of `png` if a user callback is running, else call
     /// `longjmp_fn(buf, val)`, else `abort()`.  Never returns.
