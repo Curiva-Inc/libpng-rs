@@ -215,8 +215,7 @@ pub(crate) fn xy_from_xyz(xyz: &Xyz) -> Option<Xy> {
 /// `png_check_fp_string`
 // C: png.c:png_check_fp_string
 pub(crate) fn check_fp_string(string: &[u8]) -> bool {
-    let _ = string;
-    todo!("BRIDGE-TODO png::check_fp_string")
+    crate::png::fp::check_fp_string(string, string.len()) != 0 // LOCAL-TEMP
 }
 
 impl Png {
@@ -256,8 +255,7 @@ impl Png {
     /// `png_free_data(png_ptr, info_ptr, mask, num)`
     // C: png.c:png_free_data
     pub(crate) fn br_free_data(&mut self, info: &mut Info, mask: u32, num: i32) {
-        let _ = (info, mask, num);
-        todo!("BRIDGE-TODO Png::free_data")
+        self.free_data(info, mask, num) // LOCAL-TEMP
     }
 
     /// `png_check_IHDR(...)`
@@ -272,15 +270,6 @@ impl Png {
         compression_type: i32,
         filter_type: i32,
     ) -> Result<()> {
-        let _ = (
-            width,
-            height,
-            bit_depth,
-            color_type,
-            interlace_type,
-            compression_type,
-            filter_type,
-        );
-        todo!("BRIDGE-TODO Png::check_IHDR")
+        self.check_ihdr(width, height, bit_depth, color_type, interlace_type, compression_type, filter_type) // LOCAL-TEMP
     }
 }
