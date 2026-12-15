@@ -15,7 +15,9 @@
 
 use super::*;
 use crate::consts::*;
-use crate::png::{gamma_16bit_correct, gamma_significant, muldiv, reciprocal, PNG_LIBPNG_VER_STRING};
+use crate::png::{
+    gamma_16bit_correct, gamma_significant, muldiv, reciprocal, PNG_LIBPNG_VER_STRING,
+};
 use crate::types::*;
 use std::io::Read;
 
@@ -75,7 +77,9 @@ fn div51(v8: u32) -> u32 {
 /// `PNG_RGB_INDEX(r,g,b)`: a palette index into the 6x6x6 cube given three 8-bit sRGB values.
 #[inline]
 fn rgb_index(r: u32, g: u32, b: u32) -> u32 {
-    (6u32.wrapping_mul(6u32.wrapping_mul(div51(r)).wrapping_add(div51(g))).wrapping_add(div51(b))) as u8 as u32
+    (6u32
+        .wrapping_mul(6u32.wrapping_mul(div51(r)).wrapping_add(div51(g)))
+        .wrapping_add(div51(b))) as u8 as u32
 }
 
 /// `png_sRGB_table[v]` (an index past the table, which is UB in C, reads the last entry).
@@ -191,15 +195,16 @@ impl Image {
                     let memory = data.to_vec();
                     let mut pos = 0usize;
                     if let Some(c) = self.opaque.as_mut() {
-                        c.png.read_data_fn = Some(Box::new(move |png: &mut Png, out: &mut [u8]| {
-                            let need = out.len();
-                            if memory.len() - pos >= need {
-                                out.copy_from_slice(&memory[pos..pos + need]);
-                                pos += need;
-                                return Ok(());
-                            }
-                            Err(png.error("read beyond end of data"))
-                        }));
+                        c.png.read_data_fn =
+                            Some(Box::new(move |png: &mut Png, out: &mut [u8]| {
+                                let need = out.len();
+                                if memory.len() - pos >= need {
+                                    out.copy_from_slice(&memory[pos..pos + need]);
+                                    pos += need;
+                                    return Ok(());
+                                }
+                                Err(png.error("read beyond end of data"))
+                            }));
                     }
                     return self.safe_execute(read_header);
                 }
@@ -300,7 +305,9 @@ fn png_gamma_not_srgb(g: i32) -> bool {
         return false; // Includes the uninitialized value 0
     }
 
-    gamma_significant(g.wrapping_mul(11).wrapping_add(2) / 5 /* i.e. *2.2, rounded */)
+    gamma_significant(
+        g.wrapping_mul(11).wrapping_add(2) / 5, /* i.e. *2.2, rounded */
+    )
 }
 
 /// Does the colorspace **not** match sRGB?  Only true if the answer can be determined reliably.
@@ -332,7 +339,7 @@ fn read_header(image: &mut Image) -> Result<bool> {
     let png_ptr = &mut ctl.png;
     let info_ptr = &mut ctl.info;
 
-    png_ptr.set_benign_errors(true /*warn*/)?;
+    png_ptr.set_benign_errors(1 /*warn*/);
     png_ptr.read_info(info_ptr)?;
 
     // Do this the fast way; just read directly out of png_struct.
@@ -425,7 +432,12 @@ fn set_file_encoding(display: &mut Display, png_ptr: &mut Png) -> Result<()> {
 }
 
 // C: pngread.c:decode_gamma
-fn decode_gamma(display: &mut Display, png_ptr: &mut Png, value: u32, encoding: i32) -> Result<u32> {
+fn decode_gamma(
+    display: &mut Display,
+    png_ptr: &mut Png,
+    value: u32,
+    encoding: i32,
+) -> Result<u32> {
     let mut encoding = encoding;
     if encoding == P_FILE {
         // double check
@@ -465,7 +477,9 @@ fn png_colormap_compose(
 
     // The alpha is always an 8-bit value (it comes from the palette), the value scaled by 255 is what
     // PNG_sRGB_FROM_LINEAR requires.
-    f = f.wrapping_mul(alpha).wrapping_add(b.wrapping_mul(255u32.wrapping_sub(alpha)));
+    f = f
+        .wrapping_mul(alpha)
+        .wrapping_add(b.wrapping_mul(255u32.wrapping_sub(alpha)));
 
     if encoding == P_LINEAR {
         // Scale to 65535; divide by 255, approximately.
@@ -500,8 +514,13 @@ fn png_create_colormap_entry(
     alpha: u32,
     encoding: i32,
 ) -> Result<()> {
-    let (mut red, mut green, mut blue, mut alpha, mut encoding) = (red, green, blue, alpha, encoding);
-    let output_encoding = if format & FORMAT_FLAG_LINEAR != 0 { P_LINEAR } else { P_SRGB };
+    let (mut red, mut green, mut blue, mut alpha, mut encoding) =
+        (red, green, blue, alpha, encoding);
+    let output_encoding = if format & FORMAT_FLAG_LINEAR != 0 {
+        P_LINEAR
+    } else {
+        P_SRGB
+    };
     let convert_to_y = format & FORMAT_FLAG_COLOR == 0 && (red != green || green != blue);
 
     if ip > 255 {
@@ -588,7 +607,11 @@ fn png_create_colormap_entry(
     }
 
     // Store the value.
-    let afirst: usize = if format & FORMAT_FLAG_AFIRST != 0 && format & FORMAT_FLAG_ALPHA != 0 { 1 } else { 0 };
+    let afirst: usize = if format & FORMAT_FLAG_AFIRST != 0 && format & FORMAT_FLAG_ALPHA != 0 {
+        1
+    } else {
+        0
+    };
     let bgr: usize = if format & FORMAT_FLAG_BGR != 0 { 2 } else { 0 };
     let channels = image_sample_channels(format) as usize;
 
@@ -705,7 +728,17 @@ fn make_ga_colormap(display: &mut Display, png_ptr: &mut Png, format: u32) -> Re
 
     for a in 1..5u32 {
         for g in 0..6u32 {
-            png_create_colormap_entry(display, png_ptr, format, i, g * 51, g * 51, g * 51, a * 51, P_SRGB)?;
+            png_create_colormap_entry(
+                display,
+                png_ptr,
+                format,
+                i,
+                g * 51,
+                g * 51,
+                g * 51,
+                a * 51,
+                P_SRGB,
+            )?;
             i += 1;
         }
     }
@@ -720,7 +753,17 @@ fn make_rgb_colormap(display: &mut Display, png_ptr: &mut Png, format: u32) -> R
     for r in 0..6u32 {
         for g in 0..6u32 {
             for b in 0..6u32 {
-                png_create_colormap_entry(display, png_ptr, format, i, r * 51, g * 51, b * 51, 255, P_SRGB)?;
+                png_create_colormap_entry(
+                    display,
+                    png_ptr,
+                    format,
+                    i,
+                    r * 51,
+                    g * 51,
+                    b * 51,
+                    255,
+                    P_SRGB,
+                )?;
                 i += 1;
             }
         }
@@ -735,7 +778,11 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
     let png_ptr = &mut ctl.png;
     let output_format = image.format;
     let fmt = output_format;
-    let output_encoding = if output_format & FORMAT_FLAG_LINEAR != 0 { P_LINEAR } else { P_SRGB };
+    let output_encoding = if output_format & FORMAT_FLAG_LINEAR != 0 {
+        P_LINEAR
+    } else {
+        P_SRGB
+    };
 
     let mut cmap_entries: u32 = 0;
     let mut output_processing: u32 = PNG_CMAP_NONE; // Output processing option
@@ -762,7 +809,9 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
             back_r = 0;
         } else if display.background.is_none() {
             // no way to remove it
-            return Err(png_ptr.error("background color must be supplied to remove alpha/transparency"));
+            return Err(
+                png_ptr.error("background color must be supplied to remove alpha/transparency")
+            );
         }
         // Get a copy of the background color (this avoids repeating the checks below.)  The encoding is 8-bit sRGB
         // or 16-bit linear, depending on the output format.
@@ -821,7 +870,11 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
                         trans = png_ptr.trans_color.gray as u32;
 
                         if output_format & FORMAT_FLAG_ALPHA == 0 {
-                            back_alpha = if output_encoding == P_LINEAR { 65535 } else { 255 };
+                            back_alpha = if output_encoding == P_LINEAR {
+                                65535
+                            } else {
+                                255
+                            };
                         }
                     }
 
@@ -833,7 +886,8 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
                         // encoded files it is necessary to have non-gamma corrected values to do tRNS handling.
                         if i != trans {
                             png_create_colormap_entry(
-                                display, png_ptr, fmt, i, val, val, val, 255, P_FILE, /*8-bit with file gamma*/
+                                display, png_ptr, fmt, i, val, val, val, 255,
+                                P_FILE, /*8-bit with file gamma*/
                             )?;
                         }
                         // Else this entry is transparent.  The colors don't matter if there is an alpha channel
@@ -844,7 +898,15 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
                         // it is used.
                         else {
                             png_create_colormap_entry(
-                                display, png_ptr, fmt, i, back_r, back_g, back_b, back_alpha, output_encoding,
+                                display,
+                                png_ptr,
+                                fmt,
+                                i,
+                                back_r,
+                                back_g,
+                                back_b,
+                                back_alpha,
+                                output_encoding,
                             )?;
                         }
                         val = val.wrapping_add(step);
@@ -887,7 +949,8 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
 
                                     // And make sure the corresponding palette entry matches.
                                     png_create_colormap_entry(
-                                        display, png_ptr, fmt, gray, back_g, back_g, back_g, 65535, P_LINEAR,
+                                        display, png_ptr, fmt, gray, back_g, back_g, back_g, 65535,
+                                        P_LINEAR,
                                     )?;
                                 }
 
@@ -911,7 +974,11 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
                                 output_processing = PNG_CMAP_NONE;
                                 break 'sw;
                             }
-                            back_alpha = if output_encoding == P_LINEAR { 65535 } else { 255 };
+                            back_alpha = if output_encoding == P_LINEAR {
+                                65535
+                            } else {
+                                255
+                            };
                         }
 
                         // output_processing means that the libpng-processed row will be 8-bit GA and it has to be
@@ -924,7 +991,15 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
 
                         // And set (overwrite) color-map entry 254 to the actual background color at full precision.
                         png_create_colormap_entry(
-                            display, png_ptr, fmt, 254, back_r, back_g, back_b, back_alpha, output_encoding,
+                            display,
+                            png_ptr,
+                            fmt,
+                            254,
+                            back_r,
+                            back_g,
+                            back_b,
+                            back_alpha,
+                            output_encoding,
                         )?;
                     } else {
                         output_processing = PNG_CMAP_NONE;
@@ -960,7 +1035,9 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
                     // If the background is gray, however, we only need a 256 entry gray level color map.  It is
                     // sufficient to make the entry generated for the background color be exactly the color
                     // specified.
-                    if output_format & FORMAT_FLAG_COLOR == 0 || (back_r == back_g && back_g == back_b) {
+                    if output_format & FORMAT_FLAG_COLOR == 0
+                        || (back_r == back_g && back_g == back_b)
+                    {
                         // Background is gray; no special processing will be required.
                         let mut gray = back_g;
 
@@ -974,7 +1051,10 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
                             gray = srgb_from_linear(gray.wrapping_mul(255)) as u32;
 
                             // And make sure the corresponding palette entry matches.
-                            png_create_colormap_entry(display, png_ptr, fmt, gray, back_g, back_g, back_g, 65535, P_LINEAR)?;
+                            png_create_colormap_entry(
+                                display, png_ptr, fmt, gray, back_g, back_g, back_g, 65535,
+                                P_LINEAR,
+                            )?;
                         }
 
                         // The background passed to libpng, however, must be the sRGB value.
@@ -1003,7 +1083,9 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
                         let mut i: u32 = 0;
                         while i < 231 {
                             let gray = (i * 256 + 115) / 231;
-                            png_create_colormap_entry(display, png_ptr, fmt, i, gray, gray, gray, 255, P_SRGB)?;
+                            png_create_colormap_entry(
+                                display, png_ptr, fmt, i, gray, gray, gray, 255, P_SRGB,
+                            )?;
                             i += 1;
                         }
 
@@ -1017,7 +1099,11 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
                             back_r,
                             back_g,
                             back_b,
-                            if output_encoding == P_LINEAR { 65535 } else { 255 },
+                            if output_encoding == P_LINEAR {
+                                65535
+                            } else {
+                                255
+                            },
                             output_encoding,
                         )?;
                         i += 1;
@@ -1143,7 +1229,14 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
                                 // And make sure the corresponding palette entry contains exactly the required sRGB
                                 // value.
                                 png_create_colormap_entry(
-                                    display, png_ptr, fmt, gray, back_g, back_g, back_g, 0, /*unused*/
+                                    display,
+                                    png_ptr,
+                                    fmt,
+                                    gray,
+                                    back_g,
+                                    back_g,
+                                    back_g,
+                                    0, /*unused*/
                                     output_encoding,
                                 )?;
                             } else if output_encoding == P_LINEAR {
@@ -1151,7 +1244,8 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
 
                                 // And make sure the corresponding palette entry matches.
                                 png_create_colormap_entry(
-                                    display, png_ptr, fmt, gray, back_g, back_g, back_g, 0, /*unused*/ P_LINEAR,
+                                    display, png_ptr, fmt, gray, back_g, back_g, back_g, 0,
+                                    /*unused*/ P_LINEAR,
                                 )?;
                             }
 
@@ -1196,7 +1290,17 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
                             cmap_entries = make_rgb_colormap(display, png_ptr, fmt)?;
 
                             // Add a transparent entry.
-                            png_create_colormap_entry(display, png_ptr, fmt, cmap_entries, 255, 255, 255, 0, P_SRGB)?;
+                            png_create_colormap_entry(
+                                display,
+                                png_ptr,
+                                fmt,
+                                cmap_entries,
+                                255,
+                                255,
+                                255,
+                                0,
+                                P_SRGB,
+                            )?;
 
                             // This is stored as the background index for the processing algorithm.
                             background_index = cmap_entries;
@@ -1245,7 +1349,14 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
                             cmap_entries = make_rgb_colormap(display, png_ptr, fmt)?;
 
                             png_create_colormap_entry(
-                                display, png_ptr, fmt, cmap_entries, back_r, back_g, back_b, 0, /*unused*/
+                                display,
+                                png_ptr,
+                                fmt,
+                                cmap_entries,
+                                back_r,
+                                back_g,
+                                back_b,
+                                0, /*unused*/
                                 output_encoding,
                             )?;
 
@@ -1287,13 +1398,31 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
                                         b = 0;
                                         while b < 256 {
                                             let cr = png_colormap_compose(
-                                                display, png_ptr, r, P_SRGB, 128, back_r, output_encoding,
+                                                display,
+                                                png_ptr,
+                                                r,
+                                                P_SRGB,
+                                                128,
+                                                back_r,
+                                                output_encoding,
                                             )?;
                                             let cg = png_colormap_compose(
-                                                display, png_ptr, g, P_SRGB, 128, back_g, output_encoding,
+                                                display,
+                                                png_ptr,
+                                                g,
+                                                P_SRGB,
+                                                128,
+                                                back_g,
+                                                output_encoding,
                                             )?;
                                             let cb = png_colormap_compose(
-                                                display, png_ptr, b, P_SRGB, 128, back_b, output_encoding,
+                                                display,
+                                                png_ptr,
+                                                b,
+                                                P_SRGB,
+                                                128,
+                                                back_b,
+                                                output_encoding,
                                             )?;
                                             png_create_colormap_entry(
                                                 display,
@@ -1353,7 +1482,11 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
             PNG_COLOR_TYPE_PALETTE => {
                 // It's already got a color-map.  It may be necessary to eliminate the tRNS entries though.
                 let mut num_trans = png_ptr.num_trans as u32;
-                let trans: Option<Vec<u8>> = if num_trans > 0 { Some(png_ptr.trans_alpha.clone()) } else { None };
+                let trans: Option<Vec<u8>> = if num_trans > 0 {
+                    Some(png_ptr.trans_alpha.clone())
+                } else {
+                    None
+                };
                 let colormap: Vec<Color> = png_ptr.palette.clone();
                 let do_background = trans.is_some() && output_format & FORMAT_FLAG_ALPHA == 0;
 
@@ -1374,23 +1507,60 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
                 }
 
                 let trans_at = |i: u32| -> u32 {
-                    trans.as_ref().and_then(|t| t.get(i as usize)).copied().unwrap_or(255) as u32
+                    trans
+                        .as_ref()
+                        .and_then(|t| t.get(i as usize))
+                        .copied()
+                        .unwrap_or(255) as u32
                 };
-                let pal_at = |i: u32| -> Color { colormap.get(i as usize).copied().unwrap_or_default() };
+                let pal_at =
+                    |i: u32| -> Color { colormap.get(i as usize).copied().unwrap_or_default() };
 
                 for i in 0..cmap_entries {
                     if do_background && i < num_trans && trans_at(i) < 255 {
                         if trans_at(i) == 0 {
                             png_create_colormap_entry(
-                                display, png_ptr, fmt, i, back_r, back_g, back_b, 0, output_encoding,
+                                display,
+                                png_ptr,
+                                fmt,
+                                i,
+                                back_r,
+                                back_g,
+                                back_b,
+                                0,
+                                output_encoding,
                             )?;
                         } else {
                             // Must compose the PNG file color in the color-map entry on the sRGB color in 'back'.
                             let p = pal_at(i);
                             let t = trans_at(i);
-                            let cr = png_colormap_compose(display, png_ptr, p.red as u32, P_FILE, t, back_r, output_encoding)?;
-                            let cg = png_colormap_compose(display, png_ptr, p.green as u32, P_FILE, t, back_g, output_encoding)?;
-                            let cb = png_colormap_compose(display, png_ptr, p.blue as u32, P_FILE, t, back_b, output_encoding)?;
+                            let cr = png_colormap_compose(
+                                display,
+                                png_ptr,
+                                p.red as u32,
+                                P_FILE,
+                                t,
+                                back_r,
+                                output_encoding,
+                            )?;
+                            let cg = png_colormap_compose(
+                                display,
+                                png_ptr,
+                                p.green as u32,
+                                P_FILE,
+                                t,
+                                back_g,
+                                output_encoding,
+                            )?;
+                            let cb = png_colormap_compose(
+                                display,
+                                png_ptr,
+                                p.blue as u32,
+                                P_FILE,
+                                t,
+                                back_b,
+                                output_encoding,
+                            )?;
                             png_create_colormap_entry(
                                 display,
                                 png_ptr,
@@ -1399,7 +1569,11 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
                                 cr,
                                 cg,
                                 cb,
-                                if output_encoding == P_LINEAR { t * 257 } else { t },
+                                if output_encoding == P_LINEAR {
+                                    t * 257
+                                } else {
+                                    t
+                                },
                                 output_encoding,
                             )?;
                         }
@@ -1460,7 +1634,9 @@ fn png_image_read_colormap(image: &mut Image, display: &mut Display) -> Result<b
     let bad_background = match output_processing {
         PNG_CMAP_NONE => background_index != PNG_CMAP_NONE_BACKGROUND,
         PNG_CMAP_GA => background_index != PNG_CMAP_GA_BACKGROUND,
-        PNG_CMAP_TRANS => background_index >= cmap_entries || background_index != PNG_CMAP_TRANS_BACKGROUND,
+        PNG_CMAP_TRANS => {
+            background_index >= cmap_entries || background_index != PNG_CMAP_TRANS_BACKGROUND
+        }
         PNG_CMAP_RGB => background_index != PNG_CMAP_RGB_BACKGROUND,
         PNG_CMAP_RGB_ALPHA => background_index != PNG_CMAP_RGB_ALPHA_BACKGROUND,
         _ => return Err(png_ptr.error("bad processing option (internal error)")),
@@ -1589,7 +1765,11 @@ fn png_image_read_and_map(image: &mut Image, display: &mut Display) -> Result<bo
 
                     PNG_CMAP_RGB => {
                         while o < row_end {
-                            out[o] = rgb_index(inrow[ip] as u32, inrow[ip + 1] as u32, inrow[ip + 2] as u32) as u8;
+                            out[o] = rgb_index(
+                                inrow[ip] as u32,
+                                inrow[ip + 1] as u32,
+                                inrow[ip + 2] as u32,
+                            ) as u8;
                             ip += 3;
                             o += stepx as usize;
                         }
@@ -1602,7 +1782,11 @@ fn png_image_read_and_map(image: &mut Image, display: &mut Display) -> Result<bo
                             // Because the alpha entries only hold alpha==0.5 values split the processing at
                             // alpha==0.25 (64) and 0.75 (196).
                             if alpha >= 196 {
-                                out[o] = rgb_index(inrow[ip] as u32, inrow[ip + 1] as u32, inrow[ip + 2] as u32) as u8;
+                                out[o] = rgb_index(
+                                    inrow[ip] as u32,
+                                    inrow[ip + 1] as u32,
+                                    inrow[ip + 2] as u32,
+                                ) as u8;
                             } else if alpha < 64 {
                                 out[o] = PNG_CMAP_RGB_ALPHA_BACKGROUND as u8;
                             } else {
@@ -1664,7 +1848,9 @@ fn setup_rows(image_height: u32, display: &mut Display, comp_size: isize) {
     // The following adjustment is to ensure that calculations are correct, regardless whether row_step is positive or
     // negative.
     if row_step < 0 {
-        first_row += (image_height as usize).wrapping_sub(1).wrapping_mul((-row_step) as usize);
+        first_row += (image_height as usize)
+            .wrapping_sub(1)
+            .wrapping_mul((-row_step) as usize);
     }
 
     display.first_row = first_row;
@@ -1693,7 +1879,8 @@ fn png_image_read_colormapped(image: &mut Image, display: &mut Display) -> Resul
     let ok = match display.colormap_processing {
         PNG_CMAP_NONE => {
             // Output must be one channel and one byte per pixel, the output encoding can be anything.
-            (info_ptr.color_type == PNG_COLOR_TYPE_PALETTE || info_ptr.color_type == PNG_COLOR_TYPE_GRAY)
+            (info_ptr.color_type == PNG_COLOR_TYPE_PALETTE
+                || info_ptr.color_type == PNG_COLOR_TYPE_GRAY)
                 && info_ptr.bit_depth == 8
         }
 
@@ -1806,7 +1993,11 @@ fn png_image_read_composite(image: &mut Image, display: &mut Display) -> Result<
     {
         let height = image.height;
         let width = image.width;
-        let channels: u32 = if image.format & FORMAT_FLAG_COLOR != 0 { 3 } else { 1 };
+        let channels: u32 = if image.format & FORMAT_FLAG_COLOR != 0 {
+            3
+        } else {
+            1
+        };
         let optimize_alpha = png_ptr.flags & PNG_FLAG_OPTIMIZE_ALPHA != 0;
         let interlaced = png_ptr.interlaced as i32 == PNG_INTERLACE_ADAM7;
 
@@ -1843,8 +2034,10 @@ fn png_image_read_composite(image: &mut Image, display: &mut Display) -> Result<
                                     // Combine this with the current outrow[c] value which is sRGB encoded.
                                     // Arithmetic here is 16-bits to preserve the output values correctly.
                                     component = component.wrapping_mul(257 * 255); // =65535
-                                    component = component
-                                        .wrapping_add((255 - alpha as u32).wrapping_mul(srgb_table(out[o + c] as u32)));
+                                    component = component.wrapping_add(
+                                        (255 - alpha as u32)
+                                            .wrapping_mul(srgb_table(out[o + c] as u32)),
+                                    );
 
                                     // Clamp to the valid range to defend against unforeseen cases where the data
                                     // might be sRGB instead of linear premultiplied.  (Belt-and-suspenders for
@@ -1861,8 +2054,9 @@ fn png_image_read_composite(image: &mut Image, display: &mut Display) -> Result<
                                     // premultiplied on black.  Composite with the background in sRGB space.  This is
                                     // not gamma-correct, but matches what was done to the palette.
                                     let background = out[o + c] as u32;
-                                    component =
-                                        component.wrapping_add(((255 - alpha as u32) * background + 127) / 255);
+                                    component = component.wrapping_add(
+                                        ((255 - alpha as u32) * background + 127) / 255,
+                                    );
                                     if component > 255 {
                                         component = 255;
                                     }
@@ -1954,8 +2148,9 @@ fn png_image_read_background(image: &mut Image, display: &mut Display) -> Result
                                     // Since PNG_OPTIMIZED_ALPHA was not set it is necessary to invert the sRGB
                                     // transfer function and multiply the alpha out.
                                     component = srgb_table(component).wrapping_mul(alpha as u32);
-                                    component = component
-                                        .wrapping_add(srgb_table(out[o] as u32).wrapping_mul(255 - alpha as u32));
+                                    component = component.wrapping_add(
+                                        srgb_table(out[o] as u32).wrapping_mul(255 - alpha as u32),
+                                    );
                                     component = srgb_from_linear(component) as u32;
                                 }
 
@@ -1994,7 +2189,8 @@ fn png_image_read_background(image: &mut Image, display: &mut Display) -> Result
                                 if alpha < 255 {
                                     // else just use component
                                     component = srgb_table(component).wrapping_mul(alpha as u32);
-                                    component = component.wrapping_add(background.wrapping_mul(255 - alpha as u32));
+                                    component = component
+                                        .wrapping_add(background.wrapping_mul(255 - alpha as u32));
                                     component = srgb_from_linear(component) as u32;
                                 }
 
@@ -2020,7 +2216,11 @@ fn png_image_read_background(image: &mut Image, display: &mut Display) -> Result
             // get row_step.
             let row_step = display.row_step / 2; // in components
             let first_row16 = display.first_row / 2;
-            let preserve_alpha: u32 = if image.format & FORMAT_FLAG_ALPHA != 0 { 1 } else { 0 };
+            let preserve_alpha: u32 = if image.format & FORMAT_FLAG_ALPHA != 0 {
+                1
+            } else {
+                0
+            };
             let outchannels: u32 = 1 + preserve_alpha;
             let mut swap_alpha: usize = 0;
 
@@ -2036,7 +2236,9 @@ fn png_image_read_background(image: &mut Image, display: &mut Display) -> Result
                 };
 
                 while y < height {
-                    let base = (first_row16 as isize).wrapping_add((y as isize).wrapping_mul(row_step)) as usize;
+                    let base = (first_row16 as isize)
+                        .wrapping_add((y as isize).wrapping_mul(row_step))
+                        as usize;
                     let row_end = base + (width * outchannels) as usize;
 
                     // Read the row, which is packed:
@@ -2048,7 +2250,8 @@ fn png_image_read_background(image: &mut Image, display: &mut Display) -> Result
                     // Now do the pre-multiplication on each pixel in this row.
                     let mut o = base + startx as usize;
                     while o < row_end {
-                        let mut component = u16::from_ne_bytes([inrow[2 * ip], inrow[2 * ip + 1]]) as u32;
+                        let mut component =
+                            u16::from_ne_bytes([inrow[2 * ip], inrow[2 * ip + 1]]) as u32;
                         let alpha = u16::from_ne_bytes([inrow[2 * ip + 2], inrow[2 * ip + 3]]);
 
                         if alpha > 0 {
@@ -2124,7 +2327,11 @@ fn png_image_read_direct(image: &mut Image, display: &mut Display) -> Result<boo
                     do_local_background = 1 /*maybe*/;
                 }
 
-                png_ptr.set_rgb_to_gray_fixed(PNG_ERROR_ACTION_NONE, PNG_RGB_TO_GRAY_DEFAULT, PNG_RGB_TO_GRAY_DEFAULT)?;
+                png_ptr.set_rgb_to_gray_fixed(
+                    PNG_ERROR_ACTION_NONE,
+                    PNG_RGB_TO_GRAY_DEFAULT,
+                    PNG_RGB_TO_GRAY_DEFAULT,
+                )?;
             }
 
             change &= !FORMAT_FLAG_COLOR;
@@ -2362,7 +2569,8 @@ fn png_image_read_direct(image: &mut Image, display: &mut Display) -> Result<boo
         }
 
         if png_ptr.transformations & PNG_SWAP_ALPHA != 0
-            || (png_ptr.transformations & PNG_ADD_ALPHA != 0 && png_ptr.flags & PNG_FLAG_FILLER_AFTER == 0)
+            || (png_ptr.transformations & PNG_ADD_ALPHA != 0
+                && png_ptr.flags & PNG_FLAG_FILLER_AFTER == 0)
         {
             if do_local_background == 2 {
                 return Err(png_ptr.error("unexpected alpha swap transformation"));
@@ -2425,7 +2633,12 @@ fn png_image_read_direct(image: &mut Image, display: &mut Display) -> Result<boo
 
 impl Image {
     /// `png_image_finish_read` without a background colour.
-    pub fn finish_read(&mut self, buffer: &mut [u8], row_stride: i32, colormap: Option<&mut [u8]>) -> bool {
+    pub fn finish_read(
+        &mut self,
+        buffer: &mut [u8],
+        row_stride: i32,
+        colormap: Option<&mut [u8]>,
+    ) -> bool {
         self.finish_read_with_background(None, buffer, row_stride, colormap)
     }
 
@@ -2463,7 +2676,8 @@ impl Image {
 
                 // Buffer needed by the Rust API (the C trusts the caller): the last row must fit.
                 let comp = image_pixel_component_size(self.format) as usize;
-                let needed = (self.height as usize).saturating_sub(1)
+                let needed = (self.height as usize)
+                    .saturating_sub(1)
                     .saturating_mul(check as usize)
                     .saturating_mul(comp)
                     .saturating_add(self.width as usize * image_pixel_size(self.format) as usize);
@@ -2486,7 +2700,9 @@ impl Image {
                         let cm_needed = image_colormap_size(self);
                         let cm_ok = self.format & FORMAT_FLAG_COLORMAP == 0
                             || (self.colormap_entries > 0
-                                && colormap.as_ref().map_or(false, |c| c.len() >= cm_needed as usize));
+                                && colormap
+                                    .as_ref()
+                                    .map_or(false, |c| c.len() >= cm_needed as usize));
                         if cm_ok {
                             let mut display = Display {
                                 buffer,
@@ -2504,10 +2720,15 @@ impl Image {
                             // Choose the correct 'end' routine; for the color-map case all the setup has already
                             // been done.
                             let result = if self.format & FORMAT_FLAG_COLORMAP != 0 {
-                                self.safe_execute(|image| png_image_read_colormap(image, &mut display))
-                                    && self.safe_execute(|image| png_image_read_colormapped(image, &mut display))
+                                self.safe_execute(|image| {
+                                    png_image_read_colormap(image, &mut display)
+                                }) && self.safe_execute(|image| {
+                                    png_image_read_colormapped(image, &mut display)
+                                })
                             } else {
-                                self.safe_execute(|image| png_image_read_direct(image, &mut display))
+                                self.safe_execute(|image| {
+                                    png_image_read_direct(image, &mut display)
+                                })
                             };
 
                             self.free();
