@@ -3,3 +3,4 @@
 #![forbid(unsafe_code)]
 
 pub mod cutil;
+pub mod srgb;

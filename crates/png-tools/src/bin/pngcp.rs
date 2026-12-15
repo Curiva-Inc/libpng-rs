@@ -9,6 +9,7 @@
 
 use png_tools::cutil::*;
 use rs_libpng::*;
+use rs_libpng::png::PNG_LIBPNG_VER_STRING;
 use std::cell::RefCell;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
@@ -70,7 +71,7 @@ fn result_relaxed(r: u32) -> bool {
 /// The `longjmp(dp->error_return, level)`; the level itself is in `Shared::errlevel`.
 #[derive(Debug, Clone, Copy)]
 struct Jump;
-type R<T = ()> = Result<T, Jump>;
+type R<T = ()> = std::result::Result<T, Jump>;
 
 // ------------------------------------------------------------------------------------------------------------------
 // option tables
@@ -226,7 +227,7 @@ fn build_options() -> Vec<OptionDef> {
 }
 
 fn cts(ct: u8) -> &'static str {
-    match ct as u32 {
+    match ct {
         PNG_COLOR_TYPE_PALETTE => "P",
         PNG_COLOR_TYPE_GRAY => "G",
         PNG_COLOR_TYPE_GRAY_ALPHA => "GA",
@@ -422,7 +423,7 @@ fn close_in(s: &mut Shared) {
     s.fp_in = None;
 }
 /// `fclose(dp->fp)` for the write side: returns true on failure.
-fn close_out(s: &mut Shared) -> Result<(), std::io::Error> {
+fn close_out(s: &mut Shared) -> std::result::Result<(), std::io::Error> {
     match s.fp_out.take() {
         Some(Output::File(mut f)) => f.flush(),
         Some(Output::Stdout) => {
@@ -1146,7 +1147,7 @@ impl Display {
         let sh_r = self.sh.clone();
         let read_fn: ReadFn = Box::new(move |_pp, data| {
             let size = data.len();
-            let res: Result<(), std::io::Error> = {
+            let res: std::result::Result<(), std::io::Error> = {
                 let mut s = sh_r.borrow_mut();
                 if size == 0 {
                     Ok(())
@@ -1659,15 +1660,15 @@ impl Display {
 }
 
 /// `access(path, R_OK)`
-fn access_r(p: &str) -> Result<(), std::io::Error> {
+fn access_r(p: &str) -> std::result::Result<(), std::io::Error> {
     File::open(path_of(p.as_bytes())).map(|_| ())
 }
 /// `access(path, W_OK)`
-fn access_w(p: &str) -> Result<(), std::io::Error> {
+fn access_w(p: &str) -> std::result::Result<(), std::io::Error> {
     std::fs::OpenOptions::new().write(true).open(path_of(p.as_bytes())).map(|_| ())
 }
 /// `access(destname, W_OK) != 0 && errno != ENOENT` as an `Err` carrying the failure when it is not ENOENT.
-fn access_w_exists(p: &str) -> Result<(), std::io::Error> {
+fn access_w_exists(p: &str) -> std::result::Result<(), std::io::Error> {
     match access_w(p) {
         Ok(()) => Ok(()),
         Err(e) if is_enoent(&e) => Ok(()),
