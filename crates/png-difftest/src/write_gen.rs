@@ -224,13 +224,22 @@ fn decode_c(data: &[u8]) -> Option<(u32, u32, i32, i32, Vec<u8>, usize)> {
             ..Default::default()
         },
     );
-    if !t.contains("\nDONE\n") {
+    // The driver always dumps an empty end_info last, which ends in an (expected) error: judge only what precedes
+    // (and includes) the last pixel row.
+    let all: Vec<&str> = t.lines().collect();
+    let last_row = all.iter().rposition(|l| l.starts_with("R png "))?;
+    let lines = &all[..=last_row];
+    if lines.iter().any(|l| l.starts_with("E ")) {
         return None;
     }
     let mut hdr = None;
     let mut rows: Vec<(usize, Vec<u8>)> = Vec::new();
-    for l in t.lines() {
-        if let Some(r) = l.strip_prefix("I fin IHDR ret=1 ") {
+    for l in lines.iter().copied() {
+        if let Some(r) = l
+            .strip_prefix("I ")
+            .and_then(|x| x.split_once(" IHDR ret=1 "))
+            .map(|x| x.1)
+        {
             let f: Vec<&str> = r.split(' ').collect();
             let num = |s: &str| s.rsplit('=').next().unwrap().parse::<i32>().unwrap();
             hdr = Some((
