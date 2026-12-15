@@ -512,23 +512,10 @@ fn image_write_main(
         }
     }
 
-    // DEVIATION: C reads past the end of an undersized application buffer; Rust refuses (docs/deviations.md).
-    match required_pixel_bytes(p, d.row_stride, linear) {
-        Some(n) if n <= d.buffer.len() as u64 => {}
-        _ => return Err(png.error("png_image_write: supplied buffer too small")),
-    }
-
     // Set the required transforms then write the rows in the correct order.
     if format & FORMAT_FLAG_COLORMAP != 0 {
         if d.colormap.is_some() && p.colormap_entries > 0 {
             let entries = p.colormap_entries;
-
-            // DEVIATION: as above, for the colour-map.
-            let need = (if entries > 256 { 256 } else { entries }) as u64
-                * image_sample_size(format) as u64;
-            if need > d.colormap.map_or(0, |c| c.len()) as u64 {
-                return Err(png.error("png_image_write: supplied color-map too small"));
-            }
 
             png.set_IHDR(
                 info,
@@ -548,6 +535,13 @@ fn image_write_main(
                 PNG_COMPRESSION_TYPE_BASE as i32,
                 PNG_FILTER_TYPE_BASE as i32,
             )?;
+
+            // DEVIATION: C reads past the end of an undersized colour-map; Rust refuses (docs/deviations.md).
+            let need = (if entries > 256 { 256 } else { entries }) as u64
+                * image_sample_size(format) as u64;
+            if need > d.colormap.map_or(0, |c| c.len()) as u64 {
+                return Err(png.error("png_image_write: supplied color-map too small"));
+            }
 
             image_set_plte(png, info, p, d)?;
         } else {
@@ -652,6 +646,13 @@ fn image_write_main(
 
         d.first_row = row;
         d.row_step = row_step;
+    }
+
+    // DEVIATION: C reads past the end of an undersized application buffer; Rust refuses before the first row is
+    // touched (docs/deviations.md).
+    match required_pixel_bytes(p, d.row_stride, linear) {
+        Some(n) if n <= d.buffer.len() as u64 => {}
+        _ => return Err(png.error("png_image_write: supplied buffer too small")),
     }
 
     // Apply 'fast' options if the flag is set.
