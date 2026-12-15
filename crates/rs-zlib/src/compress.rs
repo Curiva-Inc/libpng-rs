@@ -10,7 +10,7 @@ pub fn compress2(dest: &mut [u8], source: &[u8], level: i32) -> (i32, usize) {
     let mut source_len = source.len();
     let mut stream = match Deflater::new(level, Z_DEFLATED, MAX_WBITS, DEF_MEM_LEVEL, Z_DEFAULT_STRATEGY) {
         Ok(s) => s,
-        Err(e) => return (e, 0),
+        Err(e) => return (e, dest.len()), // C: *destLen is left unchanged
     };
     let (mut opos, mut ipos) = (0usize, 0usize);
     let mut avail_out = 0usize;

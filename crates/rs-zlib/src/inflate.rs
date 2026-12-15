@@ -3,8 +3,7 @@
 // The C `z_stream` + `inflate_state` pair is one `Inflater`. The C API passes `next_in/avail_in` and
 // `next_out/avail_out` through the stream; here `inflate()` takes the input and output slices of one call and
 // reports how many bytes were consumed and produced (C: inlen - avail_in, outcap - avail_out).
-// DEVIATIONS: inflateBack, inflateUndermine (INFLATE_ALLOW_INVALID_DISTANCE_TOOFAR_ARRR is not defined in the
-// reference build, so `sane` is always 1) and allocation failures (Z_MEM_ERROR) are not ported.
+// DEVIATIONS: inflateBack lives in infback.rs; allocation failures (Z_MEM_ERROR) are not ported.
 use crate::adler32::adler32_z;
 use crate::consts::*;
 use crate::crc32::crc32_z;
@@ -262,7 +261,7 @@ impl Inflater {
     }
 
     // C: inflate.c:fixedtables
-    fn fixedtables(&mut self) {
+    pub(crate) fn fixedtables(&mut self) {
         self.lencode = CodeRef::LenFix;
         self.lenbits = 9;
         self.distcode = CodeRef::DistFix;
@@ -1178,6 +1177,11 @@ impl Inflater {
         (Z_OK, v)
     }
 
+    /// C: inflate.c:inflateGetDictionary's `*dictLength` (always `whave`, whatever the buffer capacity)
+    pub fn dictionary_length(&self) -> u32 {
+        self.whave
+    }
+
     /// C: inflate.c:inflateSetDictionary
     pub fn set_dictionary(&mut self, dictionary: &[u8]) -> i32 {
         if self.wrap != 0 && self.mode != Mode::Dict {
@@ -1287,6 +1291,28 @@ impl Inflater {
     /// C: inflate.c:inflateCopy
     pub fn copy(&mut self) -> Result<Inflater, i32> {
         Ok(self.clone())
+    }
+
+    /// C: inflate.c:inflateUndermine. Without the cargo feature `allow-invalid-distance-toofar-arrr` (C:
+    /// `INFLATE_ALLOW_INVALID_DISTANCE_TOOFAR_ARRR`, off in the reference build) it returns `Z_DATA_ERROR` and
+    /// does nothing, like the C.
+    pub fn undermine(&mut self, subvert: i32) -> i32 {
+        #[cfg(feature = "allow-invalid-distance-toofar-arrr")]
+        {
+            self.sane = (subvert == 0) as i32;
+            Z_OK
+        }
+        #[cfg(not(feature = "allow-invalid-distance-toofar-arrr"))]
+        {
+            let _ = subvert;
+            self.sane = 1;
+            Z_DATA_ERROR
+        }
+    }
+
+    /// C: inflate.c:inflateEnd
+    pub fn end(self) -> i32 {
+        Z_OK
     }
 
     /// C: inflate.c:inflateValidate
