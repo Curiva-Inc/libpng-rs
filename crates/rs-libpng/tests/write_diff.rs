@@ -284,10 +284,10 @@ fn interp(png: &mut Png, info: &mut Info, script: &str, log: &Rc<RefCell<String>
             }
             "offs" => png.set_oFFs(info, i(1), i(2), i(3)),
             "pcal" => {
-                let n = i(6);
+                let n = i(5);
                 let params: Vec<Vec<u8>> = (0..n.min(8)).map(|k| format!("{}.5", k * 3 + 1).into_bytes()).collect();
                 let prefs: Vec<&[u8]> = params.iter().map(|v| v.as_slice()).collect();
-                png.set_pCAL(info, tok[1].as_bytes(), i(2), i(3), i(4), n, tok[5].as_bytes(), &prefs)?;
+                png.set_pCAL(info, tok[1].as_bytes(), i(2), i(3), i(4), n, tok[6].as_bytes(), &prefs)?;
             }
             "scal" => png.set_sCAL_s(info, i(1), tok[2].as_bytes(), tok[3].as_bytes())?,
             "phys" => png.set_pHYs(info, u(1), u(2), i(3)),
@@ -342,7 +342,9 @@ fn interp(png: &mut Png, info: &mut Info, script: &str, log: &Rc<RefCell<String>
                 if tok[1] == "ALL" {
                     png.set_keep_unknown_chunks(i(2), None, 0)?;
                 } else {
-                    png.set_keep_unknown_chunks(i(2), Some(tok[1].as_bytes()), 1)?;
+                    let mut cl = tok[1].as_bytes().to_vec();
+                    cl.push(0);
+                    png.set_keep_unknown_chunks(i(2), Some(&cl), 1)?;
                 }
             }
             "filter" => png.set_filter(i(1), i(2))?,
@@ -380,6 +382,7 @@ fn interp(png: &mut Png, info: &mut Info, script: &str, log: &Rc<RefCell<String>
                     Ok(())
                 })));
             }
+            "sig" => png.set_sig_bytes(i(1))?,
             "mng" => {
                 png.permit_mng_features(u(1));
             }
@@ -612,7 +615,8 @@ fn error_paths() {
     check("double-info", "ihdr 3 3 8 0 0\nrows 1 0 1 8 0\nwrite_info\nwrite_info\nwrite_image\nwrite_end\n");
     // MNG
     check("mng-warn", "ihdr 3 3 8 2 0\nmng 4\nrows 1 0 3 8 0\nwrite_info\nwrite_image\nwrite_end\n");
-    check("mng-filter64", "ihdr 5 4 8 2 0 0 0 64\nrows 1 0 3 8 0\nwrite_info\nwrite_image\nwrite_end\n");
+    check("mng-filter64-no-permit", "ihdr 5 4 8 2 0 0 64\nrows 1 0 3 8 0\nwrite_info\nwrite_image\nwrite_end\n");
+    check("mng-filter64-signature", "mng 4\nihdr 5 4 8 2 0 0 64\nrows 1 0 3 8 0\nwrite_info\nwrite_image\nwrite_end\n");
     check("hdr-after-end", "ihdr 3 3 8 0 0\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\nwrite_end\n");
 }
 
@@ -635,7 +639,7 @@ fn ancillary_chunks_all() {
                 0 | 4 => pre.push_str("trns_color 0 0 0 1\nbkgd 0 0 0 0 1\n"),
                 _ => pre.push_str("trns_color 1 2 3 0\nbkgd 0 7 8 9 0\n"),
             }
-            pre.push_str("exif 24\noffs 10 -20 1\npcal purpose 0 100 0 2 unitname 2\nscal 1 1.5 2.5\nphys 2835 2835 1\ntime 2024 2 29 23 59 58\n");
+            pre.push_str("exif 24\noffs 10 -20 1\npcal purpose 0 100 0 2 unitname\nscal 1 1.5 2.5\nphys 2835 2835 1\ntime 2024 2 29 23 59 58\n");
             pre.push_str("splt pal8 8 5\nsplt pal16 16 3\n");
             pre.push_str("text -1 Author Someone\ntext 0 Comment compressed_text_here\ntext 1 Intl itext en-US rotulo\ntext 2 IntlC citext\n");
             pre.push_str("unknown teSt 1 0102030405\nunknown prVt 2 aabbcc\nunknown ruNk 8 99\n");
@@ -652,7 +656,7 @@ fn chunk_subsets() {
         "iccp x 132\n", "iccp bad 131\n", "cicp 9 16 0 1\n", "clli 0 0\n", "clli 10000 5000\n",
         "mdcv 15635 16450 34000 16000 13250 34500 7500 3000 1000 1\n", "exif 4\n", "offs 0 0 0\n", "offs -1 2147483647 1\n",
         "phys 0 0 0\n", "phys 4294967295 1 1\n", "time 1995 12 31 23 59 60\n", "time 0 0 0 0 0 0\n", "time 65535 13 32 24 60 61\n",
-        "scal 2 0.001 1e3\n", "pcal p 1 2 3 4 5\n", "text -1 k v\n", "text 0 k vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\n",
+        "scal 2 0.001 1e3\n", "scal 1 1 1\n", "scal 3 1 1\n", "scal 1 -1 1\n", "pcal p 0 100 0 2 u\n", "pcal p 0 100 1 3 u\n", "pcal p 0 100 2 3 u\n", "pcal p 0 100 3 4 u\n", "pcal p 0 100 4 3 u\n", "pcal p 5 5 0 2 u\n", "pcal p 1 2 3 4 u\n", "text -1 k v\n", "text 0 k vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\n",
         "text 1 k v en k2\n", "text 2 k v en k2\n", "text -1 k\n", "unknown aBcD 1 00\n", "unknown aBcd 1\n", "unknown ABCD 1 ff\n",
         "unknown aBcd 8 ff\n", "unknown aBcd 2 ff\n", "unknown zzzz 8 ff\nkeep zzzz 3\n", "unknown aBCd 2 ff\nkeep aBCd 1\n",
         "keep ALL 3\nunknown aBCd 2 ff\n", "unknown aBCd 8 ff\nkeep ALL 3\n", "unknown aBCd 8 ff\nkeep ALL 1\n",
@@ -722,6 +726,39 @@ fn row_apis_and_status() {
             );
         }
     }
+}
+
+#[test]
+fn mng_intrapixel() {
+    // filter method 64 without a PNG signature: intrapixel differencing runs on RGB / RGBA rows
+    for &(ct, d) in &[(2, 8), (2, 16), (6, 8), (6, 16), (0, 8), (4, 8), (3, 8)] {
+        for &il in &[0, 1] {
+            let ch = channels(ct);
+            let pal = if ct == 3 { "palette 8\n" } else { "" };
+            check(
+                &format!("intrapixel {ct}/{d} il{il}"),
+                &format!(
+                    "mng 4\nihdr 7 5 {d} {ct} {il} 0 64\n{pal}sig 8\nrows 2 1 {ch} {d} 0\nwrite_info\nwrite_image\nwrite_end\n"
+                ),
+            );
+            check(
+                &format!("intrapixel-filter {ct}/{d} il{il}"),
+                &format!(
+                    "mng 4\nihdr 7 5 {d} {ct} {il} 0 64\n{pal}sig 8\nfilter 64 248\nrows 2 1 {ch} {d} 0\nwrite_info\nwrite_image\nwrite_end\n"
+                ),
+            );
+        }
+    }
+}
+
+#[test]
+fn deprecated_and_misc_setters() {
+    check("heur", "ihdr 4 4 8 0 0\nheur 1\nheur_fixed 2\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n");
+    // flush after everything has been written does nothing
+    check("flush-after-all", "ihdr 4 4 8 0 0\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nflush\nwrite_end\n");
+    check("flush-before-rows", "ihdr 4 4 8 0 0\nrows 1 0 1 8 0\nwrite_info\nflush\nwrite_image\nwrite_end\n");
+    check("sig-partial", "ihdr 4 4 8 0 0\nsig 3\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n");
+    check("sig-full", "ihdr 4 4 8 0 0\nsig 8\nrows 1 0 1 8 0\nwrite_info\nwrite_image\nwrite_end\n");
 }
 
 #[test]

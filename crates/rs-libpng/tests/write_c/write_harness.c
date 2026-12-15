@@ -136,9 +136,9 @@ int main(int argc, char **argv)
          png_set_eXIf_1(png, info, n, e); free(e); }
       else if (IS("hist")) { png_uint_16 h[256]; int i; for (i = 0; i < 256; i++) h[i] = (i * 257 + 3) & 0xffff; png_set_hIST(png, info, h); }
       else if (IS("offs")) png_set_oFFs(png, info, I(1), I(2), I(3));
-      else if (IS("pcal")) { png_charp params[8]; int i, n = I(6); char buf[8][16];
+      else if (IS("pcal")) { png_charp params[8]; int i, n = I(5); char buf[8][16];
          for (i = 0; i < n && i < 8; i++) { sprintf(buf[i], "%d.5", i * 3 + 1); params[i] = buf[i]; }
-         png_set_pCAL(png, info, tok[1], I(2), I(3), I(4), n, tok[5], params); }
+         png_set_pCAL(png, info, tok[1], I(2), I(3), I(4), n, tok[6], params); }
       else if (IS("scal")) png_set_sCAL_s(png, info, I(1), tok[2], tok[3]);
       else if (IS("phys")) png_set_pHYs(png, info, U(1), U(2), I(3));
       else if (IS("time")) { png_time t; t.year = U(1); t.month = U(2); t.day = U(3); t.hour = U(4); t.minute = U(5); t.second = U(6); png_set_tIME(png, info, &t); }
@@ -173,6 +173,7 @@ int main(int argc, char **argv)
       else if (IS("set_flush")) png_set_flush(png, I(1));
       else if (IS("status")) png_set_write_status_fn(png, status_fn);
       else if (IS("user_tr")) png_set_write_user_transform_fn(png, user_tr);
+      else if (IS("sig")) png_set_sig_bytes(png, I(1));
       else if (IS("mng")) png_permit_mng_features(png, U(1));
       else if (IS("invert_mono")) png_set_invert_mono(png);
       else if (IS("shift")) { png_color_8 c; c.red = U(1); c.green = U(2); c.blue = U(3); c.gray = U(4); c.alpha = U(5); png_set_shift(png, &c); }
