@@ -768,9 +768,10 @@ impl Png {
 
         if self.interlaced != 0 {
             self.row_number = 0;
-            let n = (self.rowbytes + 1).min(self.big_prev_row.len().saturating_sub(ROW_OFF));
-            if !self.big_prev_row.is_empty() {
-                self.big_prev_row[ROW_OFF..ROW_OFF + n].fill(0);
+            let want = self.rowbytes.wrapping_add(1);
+            if let Some(prev) = self.big_prev_row.get_mut(ROW_OFF..) {
+                let n = want.min(prev.len());
+                prev[..n].fill(0);
             }
 
             loop {
