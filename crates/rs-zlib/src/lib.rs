@@ -1,6 +1,33 @@
 //! Pure-Rust port of zlib 1.3.1 (madler/zlib tag v1.3.1). Zero dependencies, no `unsafe`.
 //! Compressed bytes and inflate behaviour are checked against the original C by the differential tests in
-//! `crates/webp-difftest/tests/zlib_*.rs` (see `cargo xtask fetch-zlib-png`).
+//! `tests/diff_*.rs` (they need the C sources: `cargo xtask fetch-oracle`).
+//!
+//! The API is zlib's: [`compress()`] / [`uncompress()`] for whole buffers, [`Deflater`] (`deflateInit2`, `deflate`)
+//! and [`Inflater`] (`inflateInit2`, `inflate`) for streams, [`GzFile`] for `.gz` files, [`crc32()`] and
+//! [`adler32()`]. Results are zlib's return codes (`Z_OK`, `Z_STREAM_END`, `Z_DATA_ERROR`, ...).
+//!
+//! ```
+//! use rs_zlib::*;
+//!
+//! let data = b"hello, hello, hello, hello!".repeat(10);
+//!
+//! // whole buffers
+//! let mut packed = vec![0u8; compress_bound(data.len() as u64) as usize];
+//! let (ret, len) = compress2(&mut packed, &data, Z_BEST_COMPRESSION);
+//! assert_eq!(ret, Z_OK);
+//! assert!(len < data.len());
+//! let (ret, back) = uncompress(&packed[..len], data.len());
+//! assert_eq!((ret, back), (Z_OK, data.clone()));
+//!
+//! // a stream: windowBits 15 = zlib wrapper, -15 = raw deflate, 31 = gzip
+//! let mut inflater = Inflater::new(15).expect("inflateInit2");
+//! let mut out = vec![0u8; data.len()];
+//! let (ret, consumed, produced) = inflater.inflate(&packed[..len], &mut out, Z_NO_FLUSH);
+//! assert_eq!((ret, consumed, produced), (Z_STREAM_END, len, data.len()));
+//!
+//! // damaged input is an error code, not a panic
+//! assert_eq!(uncompress(b"not zlib data", 100).0, Z_DATA_ERROR);
+//! ```
 #![forbid(unsafe_code)]
 // The code follows the C line by line (ranges as `a < 0 || a > n`, index loops over the static tables, ...); these
 // style lints would rewrite it away from the C it mirrors.

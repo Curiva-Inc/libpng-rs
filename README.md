@@ -1,73 +1,123 @@
 # libpng-rs
 
-A Rust port of [libpng](https://github.com/pnggroup/libpng) v1.6.59 (commit `cd952f49`) together with zlib 1.3.1, with
-the goal of behaving bit-identically to the C library: decoded pixels, written PNG bytes (filters, levels, strategies,
-interlace, ancillary chunks), error and warning message text, limits and benign-error behaviour. Licences: libpng
-licence 2 (`LICENSE`) and zlib licence (`LICENSE.zlib`).
+A Rust port of [libpng](https://github.com/pnggroup/libpng) v1.6.59 (commit `cd952f49`) together with zlib 1.3.1:
+the PNG reader and writer, the transforms, the progressive reader, the simplified API, the programs of the libpng
+repository and a C ABI.
 
-## Layout
+- **No dependencies.** `rs-libpng` and `rs-zlib` use only the Rust standard library and are safe Rust, except
+  the SIMD module of `rs-libpng`. No C is compiled when they are built.
+- **Same output as the C library.** The goal is bit-identical behaviour: decoded pixels, written PNG bytes, error
+  and warning texts, limits. It is checked by running both on the same inputs. See [Status](#status).
+- **Same API as the C library.** `png_read_info(png_ptr, info_ptr)` is `png.read_info(&mut info)`, `png_set_IHDR`
+  is `Png::set_IHDR`, `png_image_finish_read` is `Image::finish_read`; the libpng manual applies.
 
-| crate | what |
-|-------|------|
-| `rs-zlib` | zlib 1.3.1 (deflate, inflate, inflateBack, gz*, checksums), `#![forbid(unsafe_code)]` |
-| `rs-libpng` | the libpng port (module per C file, see `PORTING.md` and `docs/status.md`); safe Rust except the arch SIMD module |
-| `zlib-capi`, `png-capi` | C ABI crates (cdylib + staticlib) exporting the whole zlib / png.h API with the ORIGINAL headers; the only non-Rust code is a ~150 line C shim for setjmp/longjmp |
-| `png-oracle` | the original C libpng + zlib compiled by `cc` (4 variants) for differential testing |
-| `png-difftest`, `png-fuzz` | differential tests and a deterministic std-only mutation fuzzer, C vs Rust |
-| `png-tools`, `png-progs` | Rust ports of every program of the libpng repo (see "What is Rust and what is not") |
-| `xtask` | all scripting: `cargo xtask --help` |
+## Install
+
+```toml
+[dependencies]
+libpng-rs = "0.1"
+```
+
+The package is `libpng-rs`; the library inside it is named `rs_libpng`, so code says `use rs_libpng::...`.
+For zlib alone, depend on `rs-zlib = "0.1"`.
 
 ## Quick start
 
+```rust
+use rs_libpng::simplified::{image_size, Image};
+use rs_libpng::PNG_FORMAT_RGBA;
+
+// write: `rgba` holds packed R,G,B,A rows
+let mut image = Image::new();
+image.width = width;
+image.height = height;
+image.format = PNG_FORMAT_RGBA as u32;
+let file: Vec<u8> = image.write_to_memory(false, &rgba, 0, None).expect("encode");
+
+// read: the header first, then the pixels in the layout you ask for
+let mut image = Image::new();
+assert!(image.begin_read_from_memory(&file));
+image.format = PNG_FORMAT_RGBA as u32;
+let mut pixels = vec![0u8; image_size(&image) as usize];
+assert!(image.finish_read(&mut pixels, 0, None));
+assert_eq!(pixels, rgba); // PNG is lossless
 ```
-cargo xtask fetch-oracle            # pinned C originals into oracle/ (git-ignored, read-only)
-cargo xtask upstream-tests          # libpng's own C tests, compiled unchanged, run against png-capi + zlib-capi,
-                                    # compared with the same run against the C original
-cargo xtask zlib-upstream-tests     # same for zlib's own test programs
-cargo xtask difftest                # rs-libpng vs the C original (read + write), default and full config
-cargo xtask fuzz --count 20000      # fixed-seed mutants, C vs Rust transcripts
-cargo xtask ci                      # lint + everything
+
+## What to use for what
+
+| Task | Start at | Example |
+|---|---|---|
+| Read or write a whole image in one call, any pixel layout | `simplified::Image` | `simple` |
+| Write with a chosen colour type, bit depth, interlacing, filters, compression | `Png::create_write_struct`, `set_IHDR`, `write_info`, `write_image`, `write_end` | `write_png` |
+| Read row by row and convert anything to 8-bit RGBA | `Png::create_read_struct`, `read_info`, the `set_*` transforms, `read_image`, `read_end` | `read_png` |
+| Decode while the bytes arrive | `Png::set_progressive_read_fn`, `Png::process_data` | `progressive` |
+| Text, time, resolution, gamma, sRGB, EXIF, private chunks | `Png::set_*` / `Png::get_*` | `metadata` |
+| zlib: deflate, inflate, gzip files, CRC-32, Adler-32 | `rs_zlib::{compress, uncompress, Deflater, Inflater, GzFile}` | |
+
+The examples are in `crates/rs-libpng/examples`. Each runs with no arguments and also accepts file paths:
+
+```
+cargo run --release -p libpng-rs --example simple
+cargo run --release -p libpng-rs --example read_png -- photo.png photo.pam
+cargo doc -p libpng-rs --no-deps     # API documentation, in target/doc/rs_libpng
 ```
 
-## Results (commands run on the final tree)
+A function that can fail returns `Result<_, PngError>` (the simplified API returns `false` or `None` and keeps
+the message in the `Image`). A malformed file is an error, not a panic.
 
-* `cargo xtask upstream-tests`: `53/53 passed (impl=rust; baseline C: 53/53)` (pngtest, pngvalid, pngstest, pngunknown,
-  pngimage, pnggetset, ... the CMake ctest list, plus the autotools extras).
-* `cargo xtask zlib-upstream-tests`: `C 136/136; Rust static 136/136; identical 136/136; Rust shared 19/19`.
-* `cargo xtask capi-symbols`: all 256 PNG_EXPORTs of png.h (both config header variants) exported, nothing extra.
-* Differential tests: PngSuite + testpngs through ~90 transform configurations, sequential and progressive reads
-  (read_diff: 24,442 cases), the write path (~51,000 write configurations, written bytes and message traces
-  identical, default and full config), simplified API (204 files x 128 formats; 18 write-side tests), zlib
-  (2,400-case + 1,200-grid deflate sweeps, byte-identical).
-* Fuzz: `cargo test -p png-fuzz --release` runs 20,000 distinct fixed-seed mutants (188,375 session comparisons), 0
-  divergences, 0 panics; a 200,000-mutant run (seed 0xdecaf0200) also had 0 failures and 0 panics.
-* The full `cargo xtask ci` run at the final commit is recorded in the git log message of the last commit if it
-  completed; see the lead's report.
+## Command-line tools
 
-## What is Rust and what is not
+The programs of the libpng repository are ported in `crates/png-tools` and `crates/png-progs`:
 
-Rust: every `.c` file of libpng and zlib (library, simplified API, arch filters), the C-ABI crates, and the programs
-`pngtest`, `pngimage`, `pnggetset`, `pngunknown`, `pngvalid`, `tarith`, `pngstest`, `makepng`, `fakepng`, `timepng`,
-`readpng`, `pngcp`, `pngfix`, `png-fix-itxt`, `checksum-icc`, `cvtcolor`, `genpng`, `makesRGB`, `png2pnm`, `pnm2png`,
-`pngtopng`, `iccfrompng`, `pngpixel`, `simpleover`, `example`, the gregbook non-GUI programs, the oss-fuzz harness
-bodies and the pngminim feature-set smoke programs.
+```
+cargo run --release -p png-tools --bin png2pnm -- photo.png photo.pnm
+cargo run --release -p png-tools --bin pnm2png -- photo.pnm photo.png
+cargo run --release -p png-tools --bin pngfix -- photo.png
+cargo run --release -p png-progs --bin pngtest -- photo.png out.png
+```
 
-Not Rust (test side only): the oracle build (`png-oracle`, original C), the C test programs compiled against the
-Rust build, the C shim of `png-capi` (setjmp/longjmp; unavoidable for the C ABI) and C drivers/harnesses under
-`tests/`. `png-capi`/`zlib-capi` are `unsafe` FFI by nature; `rs-libpng`, `rs-zlib`, `png-tools`, `png-progs` are
-`forbid(unsafe_code)` apart from the architecture SIMD module.
+Also there: `png-fix-itxt`, `checksum-icc`, `cvtcolor`, `genpng`, `makesRGB`, `wpng`, `pngvalid`, `pngstest`,
+`pngimage`, `pngunknown`, `pnggetset`, `makepng`, `timepng`, `readpng`, `pngtopng`, `iccfrompng`, `pngpixel`,
+`simpleover`, `tarith`. The GUI viewers of libpng's `contrib` are not ported.
 
-## Honest gaps
+## Repository layout
 
-See `docs/deviations.md` for the complete list. Headlines:
+| Crate | What it is |
+|---|---|
+| `crates/rs-libpng` | The PNG library (one module per C file, see [PORTING.md](PORTING.md)) |
+| `crates/rs-zlib` | zlib 1.3.1: deflate, inflate, inflateBack, gz files, checksums |
+| `crates/png-capi`, `zlib-capi` | C ABI libraries exporting the png.h and zlib.h functions, with the original headers |
+| `crates/png-tools`, `png-progs` | The command-line and test programs of the libpng repository |
+| `crates/png-oracle`, `png-difftest`, `png-fuzz` | The original C code and the tests that compare the port with it |
+| `crates/xtask` | All scripting: `cargo xtask --help` |
 
-* GUI programs (`rpng-x`, `rpng2-x`, Win32 ones, `visupng`) are not ported; only their decoding code is.
-* SSE2 and the MIPS/POWER/LoongArch/RISC-V SIMD paths cannot be executed on the aarch64 development host; MSA/MMI/VSX/LSX/RVV
-  are scalar lane models checked against the scalar reference.
-* `pngvalid`: `--memory` statistics are zero and the random background colours of the `--gamma-background*` families
-  are not reproduced (verdict only compared).
-* Differential tests avoid inputs where the C library has undefined behaviour; some upstream programs do not compile
-  as shipped and the tests build patched copies (listed in `docs/deviations.md`).
-* `minizip` round trips of zlib's contrib are not covered; `blast`/`puff` skipped (no zlib use).
-* The simplified write API has no colormap round trip in the fuzzer; the fuzzer's round trips cover pixels plus a few
-  synthetic ancillary chunks.
+## Tests
+
+These need nothing but the repository:
+
+```
+cargo test --release -p libpng-rs --test api_roundtrip
+cargo test --release -p libpng-rs --doc
+cargo test --release -p rs-zlib --test api_roundtrip --test example
+```
+
+Every other test compares the port with the original C code. Those need the C sources (`cargo xtask
+fetch-oracle`) and a C compiler; without them `cargo test -p libpng-rs` fails in the `*_diff` tests. The commands
+and their recorded results are in [docs/status.md](docs/status.md).
+
+## Status
+
+- Every `.c` file of libpng and zlib is ported, with the programs of the libpng repository except the GUI viewers.
+- The comparison against the C libraries was done on aarch64 Linux: libpng's own test suite run against the C
+  ABI build, differential read and write tests, and a mutation fuzzer. The counts are in
+  [docs/status.md](docs/status.md).
+- On macOS (Apple silicon) the library crates build and the tests listed above pass. The comparison tests have
+  not been run there.
+- SSE2 and the MIPS, POWER, LoongArch and RISC-V SIMD paths have not been executed on real hardware. This and the
+  other known gaps are listed in [docs/status.md](docs/status.md) and [docs/deviations.md](docs/deviations.md).
+
+More: [docs/difftest.md](docs/difftest.md), [PORTING.md](PORTING.md) (conventions for contributors).
+
+## Licence
+
+Licences: libpng licence 2 (`LICENSE`) and zlib licence (`LICENSE.zlib`).

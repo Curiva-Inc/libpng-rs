@@ -1,4 +1,42 @@
 //! pngread.c (non-simplified): `png_read_info`, `png_read_row(s)`, `png_read_image`, `png_read_end`, `png_read_png`, ... Owner: worker "read".
+//!
+//! # Reading a PNG
+//!
+//! The sequence is the one of the libpng manual: create the struct, say where the bytes come from, read the
+//! header, choose transforms, read the rows, read the end.
+//!
+//! ```
+//! use rs_libpng::png::PNG_LIBPNG_VER_STRING;
+//! use rs_libpng::*;
+//!
+//! # fn main() -> Result<()> {
+//! # let file = {
+//! #     let mut image = simplified::Image::new();
+//! #     (image.width, image.height, image.format) = (3, 2, PNG_FORMAT_GRAY as u32);
+//! #     image.write_to_memory(false, &[10, 20, 30, 40, 50, 60], 0, None).unwrap()
+//! # };
+//! let mut png = Png::create_read_struct(PNG_LIBPNG_VER_STRING, 0, None, None).expect("version");
+//! let mut info = Info::new();
+//! png.init_io_read(Box::new(std::io::Cursor::new(file))); // any `std::io::Read`
+//!
+//! png.read_info(&mut info)?;
+//! let ihdr = png.get_IHDR(&info)?;
+//! assert_eq!((ihdr.width, ihdr.height, ihdr.bit_depth), (3, 2, 8));
+//!
+//! png.set_gray_to_rgb()?; // transforms go here
+//! png.set_interlace_handling();
+//! png.read_update_info(&mut info)?; // `info` now describes the rows as delivered
+//!
+//! let mut rows = vec![vec![0u8; png.get_rowbytes(&info)]; ihdr.height as usize];
+//! let mut refs: Vec<&mut [u8]> = rows.iter_mut().map(|r| r.as_mut_slice()).collect();
+//! png.read_image(&mut refs)?;
+//! png.read_end(Some(&mut info))?;
+//! assert_eq!(rows[1], [40, 40, 40, 50, 50, 50, 60, 60, 60]);
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! [`Png::read_png`] does all of this in one call and leaves the rows in `info` ([`Png::get_rows`]).
 use crate::consts::*;
 use crate::rrow::{do_read_interlace, read_filter_row};
 use crate::types::*;
@@ -66,7 +104,10 @@ impl Png {
         }
     }
 
-    /// `png_create_read_struct`
+    /// `png_create_read_struct`: a new read struct. `user_png_ver` is the version the caller was built against,
+    /// normally [`crate::png::PNG_LIBPNG_VER_STRING`]; `None` is returned when it does not match this library.
+    /// `error_fn` / `warn_fn` replace the default handlers, which print to stderr; `error_ptr` is an opaque token
+    /// (pass 0).
     // C: pngread.c:png_create_read_struct
     pub fn create_read_struct(
         user_png_ver: &str,
@@ -99,7 +140,8 @@ impl Png {
         Some(png)
     }
 
-    /// `png_read_info`
+    /// `png_read_info`: reads the signature and every chunk in front of the image data into `info`. Afterwards the
+    /// `get_*` accessors work and the read transforms can be set.
     // C: pngread.c:png_read_info
     pub fn read_info(&mut self, info: &mut Info) -> Result<()> {
         // Read and check the PNG file signature.
@@ -148,7 +190,9 @@ impl Png {
         Ok(())
     }
 
-    /// `png_read_update_info`
+    /// `png_read_update_info`: applies the transforms requested so far to `info`, so that
+    /// [`Png::get_rowbytes`], [`Png::get_channels`] and [`Png::get_bit_depth`] describe the rows the reader will
+    /// deliver. Call it once, after the last `set_*` transform and before reading rows.
     // C: pngread.c:png_read_update_info
     pub fn read_update_info(&mut self, info: &mut Info) -> Result<()> {
         if self.flags & PNG_FLAG_ROW_INIT == 0 {
@@ -172,7 +216,9 @@ impl Png {
         Ok(())
     }
 
-    /// `png_read_row(png_ptr, row, dsp_row)`; `None` is NULL.
+    /// `png_read_row(png_ptr, row, dsp_row)`; `None` is NULL. Reads the next row into `row` (at least
+    /// [`Png::get_rowbytes`] bytes). For an interlaced file call [`Png::set_interlace_handling`] first and read
+    /// every row once per pass it returned, into the same buffers.
     // C: pngread.c:png_read_row
     pub fn read_row(&mut self, row: Option<&mut [u8]>, dsp_row: Option<&mut [u8]>) -> Result<()> {
         // png_read_start_row sets the information (in particular iwidth) for this interlace pass.
@@ -358,7 +404,8 @@ impl Png {
         Ok(())
     }
 
-    /// `png_read_image(png_ptr, image)`
+    /// `png_read_image(png_ptr, image)`: reads the whole image, one slice per row, each at least
+    /// [`Png::get_rowbytes`] bytes. Interlaced files are assembled here.
     // C: pngread.c:png_read_image
     pub fn read_image(&mut self, image: &mut [&mut [u8]]) -> Result<()> {
         let pass;
@@ -389,7 +436,8 @@ impl Png {
         Ok(())
     }
 
-    /// `png_read_end(png_ptr, info_ptr)`; `None` is a NULL `info_ptr`.
+    /// `png_read_end(png_ptr, info_ptr)`; `None` is a NULL `info_ptr`. Reads the chunks after the image data
+    /// (into `info` when given) up to IEND; a file cut short after its pixels is detected here.
     // C: pngread.c:png_read_end
     pub fn read_end(&mut self, info: Option<&mut Info>) -> Result<()> {
         let mut info = info;
@@ -505,7 +553,9 @@ impl Png {
         self.read_row_fn = read_row_fn;
     }
 
-    /// `png_read_png(png_ptr, info_ptr, transforms, params)` (`params` is unused by C)
+    /// `png_read_png(png_ptr, info_ptr, transforms, params)` (`params` is unused by C): the whole file in one
+    /// call. `transforms` is a combination of `PNG_TRANSFORM_*` bits; the rows are left in `info`
+    /// ([`Png::get_rows`]).
     // C: pngread.c:png_read_png
     pub fn read_png(&mut self, info: &mut Info, transforms: i32) -> Result<()> {
         // png_read_info() gives us all of the information from the PNG file before the first IDAT.

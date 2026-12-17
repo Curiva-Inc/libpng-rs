@@ -25,12 +25,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
+name = "libpng-rs"
+version = "0.1.0"
+dependencies = [
+ "rs-zlib",
+]
+
+[[package]]
 name = "png-capi"
 version = "0.1.0"
 dependencies = [
  "cc",
  "libc",
- "rs-libpng",
+ "libpng-rs",
  "rs-zlib",
 ]
 
@@ -38,8 +45,8 @@ dependencies = [
 name = "png-difftest"
 version = "0.1.0"
 dependencies = [
+ "libpng-rs",
  "png-oracle",
- "rs-libpng",
  "rs-zlib",
 ]
 
@@ -47,9 +54,9 @@ dependencies = [
 name = "png-fuzz"
 version = "0.1.0"
 dependencies = [
+ "libpng-rs",
  "png-difftest",
  "png-oracle",
- "rs-libpng",
 ]
 
 [[package]]
@@ -64,7 +71,7 @@ dependencies = [
 name = "png-progs"
 version = "0.1.0"
 dependencies = [
- "rs-libpng",
+ "libpng-rs",
  "rs-zlib",
 ]
 
@@ -72,14 +79,7 @@ dependencies = [
 name = "png-tools"
 version = "0.1.0"
 dependencies = [
- "rs-libpng",
- "rs-zlib",
-]
-
-[[package]]
-name = "rs-libpng"
-version = "0.1.0"
-dependencies = [
+ "libpng-rs",
  "rs-zlib",
 ]
 

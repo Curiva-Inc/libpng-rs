@@ -83,6 +83,9 @@ impl Png {
         Ok(())
     }
 
+    /// `png_set_interlace_handling`: let the library deal with Adam7 interlacing and return the number of
+    /// passes (7 for an interlaced image, otherwise 1). When rows are read or written one at a time, every row
+    /// must then be passed once per pass.
     // C: pngtrans.c:png_set_interlace_handling
     pub fn set_interlace_handling(&mut self) -> i32 {
         if self.interlaced != 0 {

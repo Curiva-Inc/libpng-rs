@@ -353,6 +353,9 @@ impl Png {
         info.valid |= PNG_INFO_hIST;
     }
 
+    /// `png_set_IHDR`: the image header. `color_type` is a `PNG_COLOR_TYPE_*`, `interlace_type`
+    /// `PNG_INTERLACE_NONE` or `PNG_INTERLACE_ADAM7`; the last two are `PNG_COMPRESSION_TYPE_BASE` and
+    /// `PNG_FILTER_TYPE_BASE` (both 0). An invalid combination is the error "Invalid IHDR data".
     // C: pngset.c:png_set_IHDR
     pub fn set_IHDR(
         &mut self,
@@ -722,6 +725,9 @@ impl Png {
         Ok(())
     }
 
+    /// `png_set_text`: adds text chunks. [`Text::compression`] selects the chunk type:
+    /// `PNG_TEXT_COMPRESSION_NONE` (tEXt), `PNG_TEXT_COMPRESSION_zTXt` (zTXt), `PNG_ITXT_COMPRESSION_NONE` /
+    /// `PNG_ITXT_COMPRESSION_zTXt` (iTXt, UTF-8, with `lang` and `lang_key`).
     // C: pngset.c:png_set_text
     pub fn set_text(&mut self, info: &mut Info, text: &[Text]) -> Result<()> {
         let v: Vec<Option<&Text>> = text.iter().map(Some).collect();
