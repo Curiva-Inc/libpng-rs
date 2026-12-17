@@ -1,4 +1,58 @@
 //! pngpread.c: the progressive reader. Owner: worker "pread".
+//!
+//! # Reading as the bytes arrive
+//!
+//! Instead of the library asking for bytes, the caller pushes whatever has arrived with [`Png::process_data`],
+//! and three callbacks report progress: header complete, one row, end of file.
+//!
+//! ```
+//! use rs_libpng::png::PNG_LIBPNG_VER_STRING;
+//! use rs_libpng::*;
+//! use std::cell::RefCell;
+//! use std::rc::Rc;
+//!
+//! # fn main() -> Result<()> {
+//! # let file = {
+//! #     let mut image = simplified::Image::new();
+//! #     (image.width, image.height, image.format) = (3, 2, PNG_FORMAT_GRAY as u32);
+//! #     image.write_to_memory(false, &[10, 20, 30, 40, 50, 60], 0, None).unwrap()
+//! # };
+//! let rows = Rc::new(RefCell::new(Vec::<Vec<u8>>::new()));
+//! let done = Rc::new(RefCell::new(false));
+//! let mut png = Png::create_read_struct(PNG_LIBPNG_VER_STRING, 0, None, None).expect("version");
+//! let mut info = Info::new();
+//!
+//! let (r1, r2, d) = (rows.clone(), rows.clone(), done.clone());
+//! png.set_progressive_read_fn(
+//!     0,
+//!     // the header is complete: choose transforms, allocate
+//!     Some(Box::new(move |png: &mut Png, info: &mut Info| {
+//!         png.set_interlace_handling();
+//!         png.read_update_info(info)?;
+//!         *r1.borrow_mut() = vec![vec![0; png.get_rowbytes(info)]; png.get_image_height(info) as usize];
+//!         Ok(())
+//!     })),
+//!     // one row (of one interlace pass) is ready
+//!     Some(Box::new(move |png: &mut Png, new_row: Option<&mut [u8]>, row: u32, _pass: i32| {
+//!         png.progressive_combine_row(&mut r2.borrow_mut()[row as usize], new_row.as_deref())
+//!     })),
+//!     // IEND was read
+//!     Some(Box::new(move |_: &mut Png, _: &mut Info| {
+//!         *d.borrow_mut() = true;
+//!         Ok(())
+//!     })),
+//! );
+//!
+//! for piece in file.chunks(16) {
+//!     png.process_data(&mut info, piece)?; // `Err`: the data is not a valid PNG
+//! }
+//! assert!(*done.borrow());
+//! assert_eq!(*rows.borrow(), [[10, 20, 30], [40, 50, 60]]);
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! A file that simply stops is not an error for this reader: the end callback is never called.
 // C: pngpread.c
 use crate::consts::*;
 use crate::png::sig_cmp;
@@ -62,6 +116,8 @@ impl Png {
         (self.pr.push_length.wrapping_add(4) as usize) > self.pr.buffer_size
     }
 
+    /// `png_process_data`: feed the next piece of the file, of any size. The callbacks installed with
+    /// [`Png::set_progressive_read_fn`] run from inside this call. `Err` means the data is not a valid PNG.
     // C: pngpread.c:png_process_data
     pub fn process_data(&mut self, info: &mut Info, buffer: &[u8]) -> Result<()> {
         self.push_restore_buffer(buffer);
@@ -898,6 +954,10 @@ impl Png {
         Ok(())
     }
 
+    /// `png_set_progressive_read_fn`: switch the read struct to push mode and install the callbacks. `info_fn`
+    /// runs once when everything in front of the image data has been read (set transforms and call
+    /// [`Png::read_update_info`] there), `row_fn` for every row of every pass, `end_fn` after IEND.
+    /// `progressive_ptr` is an opaque token (pass 0).
     // C: pngpread.c:png_set_progressive_read_fn
     pub fn set_progressive_read_fn(
         &mut self,

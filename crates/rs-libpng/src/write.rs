@@ -4,6 +4,44 @@
 //! [`Png::create_write_struct`], [`Png::write_info`], [`Png::write_row`] (`row` is the user's row, at least
 //! `PNG_ROWBYTES(usr_channels * usr_bit_depth, usr_width)` bytes), [`Png::write_rows`], [`Png::write_image`] (one slice
 //! per image row), [`Png::write_end`], [`Png::write_png`], [`Png::destroy_write_struct`].
+//!
+//! # Writing a PNG
+//!
+//! ```
+//! use rs_libpng::png::PNG_LIBPNG_VER_STRING;
+//! use rs_libpng::*;
+//! use std::cell::RefCell;
+//! use std::rc::Rc;
+//!
+//! # fn main() -> Result<()> {
+//! let mut png = Png::create_write_struct(PNG_LIBPNG_VER_STRING, 0, None, None).expect("version");
+//! let mut info = Info::new();
+//!
+//! // Where the bytes go: a callback, or `png.init_io_write(Box::new(file))` for any `std::io::Write`.
+//! let out = Rc::new(RefCell::new(Vec::new()));
+//! let sink = out.clone();
+//! let write: WriteFn = Box::new(move |_: &mut Png, bytes: &[u8]| {
+//!     sink.borrow_mut().extend_from_slice(bytes);
+//!     Ok(())
+//! });
+//! png.set_write_fn(0, Some(write), None);
+//!
+//! png.set_IHDR(&mut info, 2, 2, 8, PNG_COLOR_TYPE_RGB as i32, PNG_INTERLACE_NONE, 0, 0)?;
+//! png.set_gAMA(&mut info, 0.45455)?; // metadata and encoder settings go before write_info
+//! png.set_compression_level(9);
+//! png.write_info(&mut info)?;
+//!
+//! let rows: [&[u8]; 2] = [&[255, 0, 0, 0, 255, 0], &[0, 0, 255, 255, 255, 255]];
+//! png.write_image(&rows)?;
+//! png.write_end(None)?;
+//!
+//! let file = out.borrow().clone();
+//! assert_eq!(&file[..8], b"\x89PNG\r\n\x1a\n");
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! [`Png::write_png`] does the same from rows stored in `info` with [`Png::set_rows`].
 use crate::consts::*;
 use crate::types::*;
 
@@ -133,6 +171,10 @@ pub(crate) fn do_write_intrapixel(row_info: &RowInfo, row: &mut [u8]) {
 const PNG_RELEASE_BUILD: bool = true;
 
 impl Png {
+    /// `png_create_write_struct`: a new write struct. `user_png_ver` is the version the caller was built against,
+    /// normally [`crate::png::PNG_LIBPNG_VER_STRING`]; `None` is returned when it does not match this library.
+    /// `error_fn` / `warn_fn` replace the default handlers, which print to stderr; `error_ptr` is an opaque token
+    /// (pass 0).
     // C: pngwrite.c:png_create_write_struct
     pub fn create_write_struct(
         user_png_ver: &str,
@@ -298,6 +340,9 @@ impl Png {
         Ok(())
     }
 
+    /// `png_write_info`: writes the signature, IHDR and every chunk set on `info` that belongs in front of the
+    /// image data. Set the image header ([`Png::set_IHDR`]), palette, metadata, filters and compression before
+    /// this call, and write transforms (`set_bgr`, `set_packing`, ...) after it.
     // C: pngwrite.c:png_write_info
     pub fn write_info(&mut self, info: &mut Info) -> Result<()> {
         self.write_info_before_plte(info)?;
@@ -429,6 +474,8 @@ impl Png {
         self.write_unknown_chunks(info, PNG_HAVE_PLTE)
     }
 
+    /// `png_write_end`: finishes the image data, writes the text / time / unknown chunks of `info` that have not
+    /// been written yet (pass a second `Info` to put chunks after the pixels) and the IEND chunk.
     // C: pngwrite.c:png_write_end
     pub fn write_end(&mut self, info: Option<&mut Info>) -> Result<()> {
         if self.mode & PNG_HAVE_IDAT == 0 {
@@ -703,7 +750,9 @@ impl Png {
         self.destroy_png_struct();
     }
 
-    /// Allow the application to select one or more row filters to use.
+    /// `png_set_filter`: allow the application to select one or more row filters to use. `method` is
+    /// `PNG_FILTER_TYPE_BASE`; `filters` is a combination of `PNG_FILTER_NONE`, `_SUB`, `_UP`, `_AVG`, `_PAETH`
+    /// (or `PNG_ALL_FILTERS`), from which the writer picks per row.
     // C: pngwrite.c:png_set_filter
     pub fn set_filter(&mut self, method: i32, filters: i32) -> Result<()> {
         let mut method = method;
@@ -819,6 +868,7 @@ impl Png {
         let _ = (heuristic_method, num_weights, filter_weights, filter_costs);
     }
 
+    /// `png_set_compression_level`: the zlib level for the image data, 0 (stored) to 9 (smallest).
     // C: pngwrite.c:png_set_compression_level
     pub fn set_compression_level(&mut self, level: i32) {
         self.zlib_level = level;

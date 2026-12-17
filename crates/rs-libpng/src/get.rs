@@ -115,6 +115,8 @@ impl Png {
         info.valid & flag
     }
 
+    /// `png_get_rowbytes`: the number of bytes in one row, after [`Png::read_update_info`] as the reader will
+    /// deliver it.
     // C: pngget.c:png_get_rowbytes
     pub fn get_rowbytes(&self, info: &Info) -> usize {
         info.rowbytes

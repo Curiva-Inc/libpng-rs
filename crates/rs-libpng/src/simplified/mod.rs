@@ -1,7 +1,34 @@
 //! The simplified API (`png_image_*`): the `png_image` struct ([`Image`]) and the shared helpers (format macros,
 //! `png_image_free`, `png_image_error`, `png_safe_execute`, the sRGB tables) used by both the read side
-//! ([`read`], pngread.c) and the write side ([`write`], pngwrite.c).
+//! ([`mod@read`], pngread.c) and the write side ([`mod@write`], pngwrite.c).
 //! Owner: worker "simpread" (this file, `read.rs`, `tables.rs`); worker "simpwrite" owns `write.rs`.
+//!
+//! # Use
+//!
+//! Reading takes two calls on an [`Image`]: `begin_read_from_memory` / `begin_read_from_file` /
+//! `begin_read_from_reader` reads the header and fills `width`, `height` and `format`; then set `format` to the
+//! layout wanted (`PNG_FORMAT_RGBA`, `PNG_FORMAT_BGR`, `PNG_FORMAT_GRAY`, the 16-bit `PNG_FORMAT_LINEAR_*`, a
+//! `*_COLORMAP` format) and call `finish_read` with a buffer of [`image_size`] bytes. Writing is one call:
+//! fill in `width`, `height` and `format`, then `write_to_memory` or `write_to_file`.
+//!
+//! ```
+//! use rs_libpng::simplified::{image_size, Image};
+//! use rs_libpng::{PNG_FORMAT_BGRA, PNG_FORMAT_RGB};
+//!
+//! let rgb = [255u8, 0, 0, 0, 255, 0]; // a red and a green pixel
+//! let mut image = Image::new();
+//! (image.width, image.height, image.format) = (2, 1, PNG_FORMAT_RGB as u32);
+//! let file = image.write_to_memory(false, &rgb, 0, None).expect("encode");
+//!
+//! let mut image = Image::new();
+//! assert!(image.begin_read_from_memory(&file), "{}", String::from_utf8_lossy(image.message_bytes()));
+//! image.format = PNG_FORMAT_BGRA as u32; // converted on the way out
+//! let mut bgra = vec![0u8; image_size(&image) as usize];
+//! assert!(image.finish_read(&mut bgra, 0, None));
+//! assert_eq!(bgra, [0, 0, 255, 255, 0, 255, 0, 255]);
+//! ```
+//!
+//! Every call returns `false` / `None` on failure and leaves the reason in [`Image::message_bytes`].
 //!
 //! # Error model
 //!

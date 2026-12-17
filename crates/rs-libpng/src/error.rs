@@ -321,7 +321,7 @@ impl Png {
         }
     }
 
-    /// `png_fixed_error()`: "fixed point overflow in <name>".
+    /// `png_fixed_error()`: "fixed point overflow in `name`".
     // C: pngerror.c:png_fixed_error
     pub fn fixed_error(&mut self, name: &str) -> PngError {
         let mut msg = b"fixed point overflow in ".to_vec();
