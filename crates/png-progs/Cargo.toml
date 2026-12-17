@@ -7,7 +7,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-rs-libpng = { path = "../rs-libpng" }
+rs-libpng = { path = "../rs-libpng", package = "libpng-rs" }
 rs-zlib = { path = "../rs-zlib" }
 
 [features]

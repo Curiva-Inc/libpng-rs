@@ -2,7 +2,7 @@
 //! resolution, gamma, sRGB, background colour, EXIF and a private chunk of your own.
 //!
 //! ```text
-//! cargo run --release -p rs-libpng --example metadata [input.png]
+//! cargo run --release -p libpng-rs --example metadata [input.png]
 //! ```
 //!
 //! Without an input file a small PNG carrying all of these is made in memory and then inspected.

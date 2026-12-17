@@ -2,7 +2,7 @@
 //! callbacks fire when the header is complete, for every row, and at the end.
 //!
 //! ```text
-//! cargo run --release -p rs-libpng --example progressive [input.png [chunk_bytes]]
+//! cargo run --release -p libpng-rs --example progressive [input.png [chunk_bytes]]
 //! ```
 //!
 //! Without an input file an interlaced test picture is made in memory.

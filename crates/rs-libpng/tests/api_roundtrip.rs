@@ -1,7 +1,7 @@
 //! Self-contained tests of the public API: write a PNG with the port, read it back with the port, check the result.
 //!
 //! These need no C oracle, no downloads and no test corpus, so they run in a bare
-//! `cargo test -p rs-libpng --test api_roundtrip`. They do not show exactness with the C library (that is the job
+//! `cargo test -p libpng-rs --test api_roundtrip`. They do not show exactness with the C library (that is the job
 //! of the `*_diff` tests and of `png-difftest`); they show that the documented entry points work together and
 //! that bad input is reported as an error instead of a panic.
 

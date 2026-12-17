@@ -2,7 +2,7 @@
 //! interlaced, with or without transparency) into plain 8-bit RGBA using read transforms.
 //!
 //! ```text
-//! cargo run --release -p rs-libpng --example read_png [input.png [output.pam]]
+//! cargo run --release -p libpng-rs --example read_png [input.png [output.pam]]
 //! ```
 //!
 //! Without an input file a small interlaced palette image with transparency is made in memory. With an output

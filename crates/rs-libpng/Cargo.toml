@@ -1,13 +1,21 @@
 [package]
-name = "rs-libpng"
+# The package is `libpng-rs` on crates.io; the library keeps the name `rs_libpng`, so code says
+# `use rs_libpng::...` and the workspace crates depend on it with `package = "libpng-rs"`.
+name = "libpng-rs"
+readme = "../../README.md"
+repository.workspace = true
+keywords = ["png", "libpng", "image", "decoder", "encoder"]
+categories = ["multimedia::images", "multimedia::encoding"]
 description = "Pure-Rust port of libpng 1.6.59 (whole library), on top of rs-zlib."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish = false
+
+[lib]
+name = "rs_libpng"
 
 [dependencies]
-rs-zlib = { path = "../rs-zlib" }
+rs-zlib = { path = "../rs-zlib", version = "0.1.0" }
 
 [features]
 default = []

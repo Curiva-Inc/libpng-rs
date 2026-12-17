@@ -13,14 +13,13 @@ repository and a C ABI.
 
 ## Install
 
-The crates are not on crates.io. Use a git dependency:
-
 ```toml
 [dependencies]
-rs-libpng = { git = "https://github.com/Curiva-Inc/libpng-rs" }
+libpng-rs = "0.1"
 ```
 
-Code says `use rs_libpng::...`. For zlib alone, depend on `rs-zlib` the same way.
+The package is `libpng-rs`; the library inside it is named `rs_libpng`, so code says `use rs_libpng::...`.
+For zlib alone, depend on `rs-zlib = "0.1"`.
 
 ## Quick start
 
@@ -58,9 +57,9 @@ assert_eq!(pixels, rgba); // PNG is lossless
 The examples are in `crates/rs-libpng/examples`. Each runs with no arguments and also accepts file paths:
 
 ```
-cargo run --release -p rs-libpng --example simple
-cargo run --release -p rs-libpng --example read_png -- photo.png photo.pam
-cargo doc -p rs-libpng --no-deps     # API documentation, in target/doc/rs_libpng
+cargo run --release -p libpng-rs --example simple
+cargo run --release -p libpng-rs --example read_png -- photo.png photo.pam
+cargo doc -p libpng-rs --no-deps     # API documentation, in target/doc/rs_libpng
 ```
 
 A function that can fail returns `Result<_, PngError>` (the simplified API returns `false` or `None` and keeps
@@ -97,13 +96,13 @@ Also there: `png-fix-itxt`, `checksum-icc`, `cvtcolor`, `genpng`, `makesRGB`, `w
 These need nothing but the repository:
 
 ```
-cargo test --release -p rs-libpng --test api_roundtrip
-cargo test --release -p rs-libpng --doc
+cargo test --release -p libpng-rs --test api_roundtrip
+cargo test --release -p libpng-rs --doc
 cargo test --release -p rs-zlib --test api_roundtrip --test example
 ```
 
 Every other test compares the port with the original C code. Those need the C sources (`cargo xtask
-fetch-oracle`) and a C compiler; without them `cargo test -p rs-libpng` fails in the `*_diff` tests. The commands
+fetch-oracle`) and a C compiler; without them `cargo test -p libpng-rs` fails in the `*_diff` tests. The commands
 and their recorded results are in [docs/status.md](docs/status.md).
 
 ## Status

@@ -2,7 +2,7 @@
 //! and compression level, then hand over the rows.
 //!
 //! ```text
-//! cargo run --release -p rs-libpng --example write_png [output.png]
+//! cargo run --release -p libpng-rs --example write_png [output.png]
 //! ```
 //!
 //! Without an output path the file is written to memory and only its size is printed.

@@ -2,7 +2,7 @@
 //! one call each way, and the library converts to whatever pixel layout you ask for.
 //!
 //! ```text
-//! cargo run --release -p rs-libpng --example simple [output.png]
+//! cargo run --release -p libpng-rs --example simple [output.png]
 //! ```
 
 use rs_libpng::simplified::{image_size, Image};

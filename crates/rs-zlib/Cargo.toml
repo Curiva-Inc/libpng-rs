@@ -4,7 +4,9 @@ description = "Pure-Rust port of zlib 1.3.1 (deflate, inflate, crc32, adler32), 
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish = false
+repository.workspace = true
+keywords = ["zlib", "deflate", "inflate", "gzip", "compression"]
+categories = ["compression"]
 
 [features]
 # C: -DINFLATE_ALLOW_INVALID_DISTANCE_TOOFAR_ARRR (inflateUndermine works; used by the infcover test build)
