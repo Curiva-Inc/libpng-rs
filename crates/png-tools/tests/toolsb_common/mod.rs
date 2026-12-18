@@ -99,6 +99,9 @@ fn ensure_oracle_c() {
 
 /// Compile `contrib/tools/<name>.c` (once; rebuilt when the source is newer) into `target/tools-c/<name>`.
 pub fn c_tool(name: &str) -> PathBuf {
+    // Test threads share one pid, so the temp name below collides without this.
+    static BUILD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _g = BUILD.lock().unwrap_or_else(|e| e.into_inner());
     let out_dir = target_dir().join("tools-c");
     fs::create_dir_all(&out_dir).unwrap();
     let out = out_dir.join(name);

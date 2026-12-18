@@ -158,7 +158,10 @@ fn compile(cc_args: &[String], src: &Path, obj: &Path, deps: &[&Path]) -> Result
 pub fn build(cfg: Cfg, jobs: usize) -> Result<OracleC> {
     let lp = oracle_libpng()?;
     let zl = oracle_zlib()?;
-    let base = root().join("target/oracle-c").join(cfg.name());
+    // Same place the tests look: $CARGO_TARGET_DIR, else <workspace>/target.
+    let target = std::env::var_os("CARGO_TARGET_DIR")
+        .map_or_else(|| root().join("target"), std::path::PathBuf::from);
+    let base = target.join("oracle-c").join(cfg.name());
     let inc = base.join("include");
     let obj = base.join("obj");
     let lib = base.join("lib");

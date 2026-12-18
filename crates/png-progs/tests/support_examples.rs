@@ -61,7 +61,9 @@ pub fn oracle_c() -> &'static OracleC {
     use std::sync::OnceLock;
     static O: OnceLock<OracleC> = OnceLock::new();
     O.get_or_init(|| {
-        let base = root().join("target/oracle-c/default");
+        let base = std::env::var_os("CARGO_TARGET_DIR")
+            .map_or_else(|| root().join("target"), PathBuf::from)
+            .join("oracle-c/default");
         let o = OracleC {
             include: base.join("include"),
             libpng: base.join("lib/libpng.a"),
