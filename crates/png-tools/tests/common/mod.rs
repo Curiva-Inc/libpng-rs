@@ -60,9 +60,13 @@ pub fn oracle_libpng() -> PathBuf {
 
 /// Build (once) the C original of `contrib/tools/<name>.c` into `target/tools-c/<name>` and return its path.
 pub fn c_tool(name: &str) -> PathBuf {
+    // Test threads share one pid, so the temp name below collides without this.
+    static BUILD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _g = BUILD.lock().unwrap_or_else(|e| e.into_inner());
     let r = root();
-    let o = r.join("target/oracle-c/default");
-    let out_dir = r.join("target/tools-c");
+    let t = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| r.join("target"), PathBuf::from);
+    let o = t.join("oracle-c/default");
+    let out_dir = t.join("tools-c");
     let out = out_dir.join(name);
     if out.is_file() {
         return out;

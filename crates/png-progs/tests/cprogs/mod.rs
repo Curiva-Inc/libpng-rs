@@ -56,7 +56,10 @@ static BUILD_LOCK: Mutex<()> = Mutex::new(());
 
 /// Build (once) and return the C oracle libraries of `flavour` (`default`, `full`, `default-simd`, `full-simd`).
 pub fn oracle_c(flavour: &str) -> OracleC {
-    let dir = root().join("target/oracle-c").join(flavour);
+    let dir = std::env::var_os("CARGO_TARGET_DIR")
+        .map_or_else(|| root().join("target"), PathBuf::from)
+        .join("oracle-c")
+        .join(flavour);
     let o = OracleC {
         include: dir.join("include"),
         libpng: dir.join("lib/libpng.a"),

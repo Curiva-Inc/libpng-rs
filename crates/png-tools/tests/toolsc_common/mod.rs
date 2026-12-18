@@ -47,7 +47,9 @@ static BUILD_LOCK: Mutex<()> = Mutex::new(());
 /// `(include dir, libpng.a, libz.a)` of the original C libpng + zlib, built on demand with `cargo xtask build-oracle-c`.
 pub fn oracle_c() -> (PathBuf, PathBuf, PathBuf) {
     let _g = BUILD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let base = root().join("target/oracle-c/default");
+    let base = std::env::var_os("CARGO_TARGET_DIR")
+        .map_or_else(|| root().join("target"), PathBuf::from)
+        .join("oracle-c/default");
     let (inc, lp, lz) = (
         base.join("include"),
         base.join("lib/libpng.a"),
@@ -271,9 +273,15 @@ pub fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     m
 }
 
-/// A fresh empty scratch directory `target/tools-c/work/<test>/<tag>`.
+/// A fresh empty scratch directory `target/tools-c/work/<test>/<tag>-<pid>-<n>`, unique per call so parallel
+/// tests sharing a `test` name never delete each other's working directory.
 pub fn scratch(test: &str, tag: &str) -> PathBuf {
-    let d = root().join("target/tools-c/work").join(test).join(tag);
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let d = root()
+        .join("target/tools-c/work")
+        .join(test)
+        .join(format!("{tag}-{}-{n}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(&d).unwrap();
     d
